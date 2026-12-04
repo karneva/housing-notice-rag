@@ -1,0 +1,47 @@
+[project]
+name = "housing-rag"
+version = "0.1.0"
+description = "청약 모집·정정공고 대용량 RAG 에이전트"
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic>=2.8",
+    "psycopg[binary]>=3.2",
+    "pgvector>=0.3",
+    "neo4j>=5.20",
+    "langgraph>=0.2",
+    "anthropic>=0.70",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "httpx>=0.27",
+    "pdfplumber>=0.11",
+    "pyarrow>=16",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.6"]
+spark = ["pyspark>=3.5"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "integration: 실제 PostgreSQL/Neo4j가 필요한 테스트 (docker compose up 후 실행)",
+]
+addopts = "-m 'not integration' --import-mode=importlib"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]

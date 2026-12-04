@@ -1,0 +1,22 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# 비밀값: 인증키는 .env에만 둔다 (계획서 2장)
+.env
+.env.*
+!.env.example
+
+# 수집 원본·중간 산출물 (스냅샷은 저장소에 넣지 않는다)
+data/raw/
+data/parquet/
+data/quarantine/
+
+# AI 에이전트 관련 문서
+.claude/
+CLAUDE.md

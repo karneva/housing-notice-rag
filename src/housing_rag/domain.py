@@ -1,0 +1,316 @@
+"""모든 모듈이 공유하는 도메인 타입과 도구 인터페이스.
+
+이 파일은 적재(ingest), 저장·검색(store/retrieval), 분석(analytics), 에이전트(agent)
+트랙 사이의 계약이다. 필드를 바꾸면 모든 트랙의 테스트를 다시 돌린다.
+
+용어
+- 공고(Notice): 하나의 분양 공고. 원공고와 정정공고는 같은 notice_id를 공유한다.
+- 문서(Document): 공고에 딸린 PDF 한 건. 원공고 PDF와 정정공고 PDF는 별개 문서다.
+- 공고 버전(notice version): 1 = 원공고, 정정공고가 게시될 때마다 1씩 증가.
+- 청크 유효 범위: valid_from_version <= v < valid_to_version (valid_to_version=None이면 현재 유효).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from enum import StrEnum
+from typing import Protocol
+
+# ---------------------------------------------------------------------------
+# 적재: 수집·변경 감지
+# ---------------------------------------------------------------------------
+
+
+class DocumentKind(StrEnum):
+    ORIGINAL = "original"  # 원공고
+    CORRECTION = "correction"  # 정정공고
+
+
+@dataclass(frozen=True)
+class SourceDocument:
+    """수집된 원본 PDF 한 건의 스냅샷 메타데이터."""
+
+    notice_id: str
+    document_id: str
+    kind: DocumentKind
+    source_url: str
+    source_name: str  # 예: "청약홈", "LH"
+    base_date: date  # 공고 기준일(공고일)
+    collected_at: datetime
+    checksum: str  # 원본 바이트의 sha256 hex
+    path: str  # 스냅샷 저장 경로 (로컬 또는 hdfs://)
+    corrects_document_id: str | None = None  # 정정공고일 때 정정 대상 문서
+
+
+class ChangeKind(StrEnum):
+    NEW = "new"
+    CHANGED = "changed"
+    UNCHANGED = "unchanged"
+
+
+# ---------------------------------------------------------------------------
+# 적재: 파싱·청킹
+# ---------------------------------------------------------------------------
+
+
+class BlockKind(StrEnum):
+    TEXT = "text"
+    TABLE = "table"
+
+
+@dataclass(frozen=True)
+class TableData:
+    """행·열 제목이 붙은 표. cells[r][c]는 rows[r], columns[c]에 해당한다."""
+
+    columns: tuple[str, ...]
+    rows: tuple[str, ...]
+    cells: tuple[tuple[str, ...], ...]
+    caption: str = ""
+    row_header_label: str = ""  # 왼쪽 위 모서리 칸 (예: "구분"). 행 제목 열의 이름
+
+
+@dataclass(frozen=True)
+class ParsedBlock:
+    """파서가 PDF에서 뽑아낸 조항 또는 표 하나."""
+
+    document_id: str
+    page: int  # 1부터 시작하는 원문 페이지
+    kind: BlockKind
+    item_no: str  # 조항·항목 번호. 예: "3.2", "Ⅳ-1". 없으면 ""
+    heading: str
+    text: str  # 표는 검색용으로 직렬화한 텍스트
+    table: TableData | None = None
+    end_page: int | None = None  # 여러 페이지에 걸친 블록의 마지막 페이지. 한 페이지면 None
+
+
+# Chunk.metadata 표준 키. 검색 필터(store)와 청킹(ingest)이 같은 키를 쓴다.
+META_REGION = "region"  # 공고 지역 원문 (예: "세종특별자치시"). 검색은 앞부분 일치
+META_SUPPLY_TYPES = "supply_types"  # 청크가 다루는 공급 유형 원문명, "|"로 구분. 모르면 키 없음
+
+
+@dataclass(frozen=True)
+class Chunk:
+    """검색 단위. chunk_key는 (document_id, item_no, 순번)에서 결정적으로 만든다."""
+
+    chunk_key: str
+    notice_id: str
+    document_id: str
+    page: int
+    item_no: str
+    kind: BlockKind
+    heading: str
+    text: str
+    content_hash: str  # 정규화한 text의 sha256 hex (중복 제거·변경 감지용)
+    metadata: dict[str, str] = field(default_factory=dict)
+    end_page: int | None = None  # 여러 페이지에 걸친 청크의 마지막 페이지
+
+
+@dataclass(frozen=True)
+class ChunkVersion:
+    """유효 버전 범위가 붙은 청크. 정정공고는 바뀐 항목만 새 ChunkVersion을 만든다."""
+
+    chunk: Chunk
+    valid_from_version: int
+    valid_to_version: int | None = None  # None = 현재 유효
+    # 이 버전을 닫은 정정공고 문서. 삭제만 있는 정정공고도 재적용을 알아보게 한다.
+    closed_by_document_id: str | None = None
+
+    def is_valid_at(self, version: int) -> bool:
+        if version < self.valid_from_version:
+            return False
+        return self.valid_to_version is None or version < self.valid_to_version
+
+
+# ---------------------------------------------------------------------------
+# 검색 결과·인용
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Citation:
+    notice_id: str
+    document_id: str
+    notice_version: int  # 이 인용을 확인한 공고 버전 (보통 현재 게시된 최신 버전)
+    page: int
+    item_no: str
+    quote: str
+    end_page: int | None = None
+    valid_from_version: int | None = None  # 이 문구가 유효해진 버전 (1=원공고, 2=첫 정정)
+    document_kind: DocumentKind | None = None  # 인용 문구가 실린 문서가 원공고인지 정정공고인지
+
+
+@dataclass(frozen=True)
+class ScoredChunk:
+    chunk: Chunk
+    valid_from_version: int
+    score: float
+    source: str  # "vector" | "keyword" | "rrf"
+
+
+# ---------------------------------------------------------------------------
+# 에이전트: 질문 조건과 카드
+# ---------------------------------------------------------------------------
+
+
+class CardStatus(StrEnum):
+    """계획서 5장의 카드별 상태 네 가지."""
+
+    OK = "ok"  # 결과 있음
+    EMPTY = "empty"  # 결과 없음
+    NEEDS_INFO = "needs_info"  # 추가 정보 필요
+    TEMPORARY_FAILURE = "temporary_failure"  # 일시적 조회 실패
+
+
+@dataclass(frozen=True)
+class QueryConditions:
+    """질문에서 뽑은 조건. 비어 있는 값은 None/빈 튜플."""
+
+    region: str | None = None  # 예: "세종"
+    supply_types: tuple[str, ...] = ()  # 예: ("신혼부부 특별공급",)
+    period_from: date | None = None
+    period_to: date | None = None
+    household_situations: tuple[str, ...] = ()  # 예: ("배우자 육아휴직",)
+    commute_destination: str | None = None  # 예: "정부세종청사"
+    wants_childcare: bool = False
+    wants_competition: bool = False
+    wants_commute: bool = False
+    wants_similar_regions: bool = False
+
+
+# ---------------------------------------------------------------------------
+# 경쟁률
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class CompetitionRecord:
+    """공급 유형·주택형 단위 접수 실적 한 줄 (API 원값)."""
+
+    notice_id: str
+    region: str
+    notice_date: date
+    supply_type: str  # 원문 기준 공급 유형명
+    housing_type: str  # 주택형. 예: "084.9800A"
+    supply_count: int | None  # 공급(모집) 세대수
+    applicant_count: int | None  # 접수 건수
+    aggregation_unit: str = "housing_type"  # 집계 단위. 다르면 비교에서 제외
+
+
+@dataclass(frozen=True)
+class NoticeCounts:
+    """비교에 포함된 공고 하나의 공급·접수 합계 (카드 표시와 원값 대조용)."""
+
+    supply: int
+    applicants: int
+
+
+@dataclass(frozen=True)
+class RegionStats:
+    """지역 지표 한 시점. 같은 지역에 기준일이 다른 여러 행이 있을 수 있다."""
+
+    region: str
+    ref_date: date  # 지표 기준일. 비교 기준일(as_of) 이전 것만 쓴다
+    population: float | None = None
+    households: float | None = None
+    net_migration: float | None = None
+    commute_accessibility: float | None = None
+
+
+@dataclass(frozen=True)
+class Exclusion:
+    notice_id: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class CompetitionResult:
+    regions: tuple[str, ...]  # 실제로 비교에 쓴 지역들
+    expansion_reason: str | None  # 타 지역으로 넓힌 이유 (없으면 None)
+    included_notice_ids: tuple[str, ...]
+    total_supply: int
+    total_applicants: int
+    aggregate_ratio: float | None  # 총접수 ÷ 총공급. 계산 불가면 None
+    per_notice_ratios: dict[str, float]
+    exclusions: tuple[Exclusion, ...]
+    sample_size: int  # 비교 가능 공고 수
+    per_notice_counts: dict[str, NoticeCounts] = field(default_factory=dict)
+    as_of: date | None = None  # 비교 기준일: 이 날짜 이전 공고·지표만 썼다
+    notes: tuple[str, ...] = ()  # 화면에 보일 참고 (예: 유사 지역 확장을 못 한 이유)
+
+
+# ---------------------------------------------------------------------------
+# 통근
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class RouteStop:
+    route_id: str
+    direction: str  # 방향 구분 (상행/하행 등)
+    stop_id: str
+    seq: int  # 노선 내 방문 순서. 순환 노선의 중복 정류장도 seq로 구분
+
+
+@dataclass(frozen=True)
+class CommuteOption:
+    complex_id: str  # 단지 ID
+    route_id: str
+    direction: str
+    board_stop_id: str
+    alight_stop_id: str
+    board_seq: int
+    alight_seq: int
+    distance_kind: str  # "route" (노선 경로) | "straight_line" (직선거리)
+    distance_m: float | None = None  # 직선거리 후보의 거리(m). 화면에 "직선거리"로 표시
+
+
+@dataclass(frozen=True)
+class CommuteResult:
+    destination: str
+    options: tuple[CommuteOption, ...]
+    childcare_facilities: dict[str, tuple[str, ...]] = field(default_factory=dict)
+
+
+# ---------------------------------------------------------------------------
+# 도구 인터페이스: 에이전트 트랙은 이 Protocol에만 의존한다
+# ---------------------------------------------------------------------------
+
+
+class ToolNeedsInfo(Exception):  # noqa: N818 - 오류가 아니라 '되물어야 함' 신호
+    """질문만으로는 도구가 답할 수 없어 사용자에게 되물어야 할 때 도구가 올린다.
+
+    에이전트는 이 예외를 일시적 실패가 아니라 CardStatus.NEEDS_INFO로 바꾼다.
+    user_message는 화면에 그대로 보여도 되는 문장이어야 하고, 로그에는 남기지 않는다.
+    """
+
+    def __init__(self, user_message: str) -> None:
+        super().__init__(user_message)
+        self.user_message = user_message
+
+
+class Embedder(Protocol):
+    dimension: int
+
+    def embed(self, texts: Sequence[str]) -> list[list[float]]: ...
+
+
+class NoticeEvidenceTool(Protocol):
+    """유효 버전 범위의 공고 근거를 찾는다."""
+
+    def search(self, query: str, conditions: QueryConditions, k: int = 5) -> list[Citation]: ...
+
+
+class CompetitionTool(Protocol):
+    def compare(self, conditions: QueryConditions) -> CompetitionResult: ...
+
+
+class CommuteTool(Protocol):
+    def recommend(self, conditions: QueryConditions) -> CommuteResult: ...
+
+
+class DataVersionTool(Protocol):
+    """응답에 표시할 데이터 기준일 (마지막으로 게시된 배치의 기준). 게시본이 없으면 None."""
+
+    def data_as_of(self) -> date | None: ...
