@@ -22,6 +22,7 @@ Neon 용량 메모: 요금제 한도는 논리 데이터 크기 기준이지만,
 from __future__ import annotations
 
 import argparse
+import math
 import pickle
 import random
 import statistics
@@ -209,12 +210,15 @@ MEASURED_COLUMNS = ("embedding", "search_tokens", "text", "heading", "metadata")
 
 
 def _random_unit_vectors(count: int, dim: int, seed: int) -> list[list[float]]:
-    import numpy as np
-
-    rng = np.random.default_rng(seed)
-    data = rng.standard_normal((count, dim)).astype(np.float32)
-    data /= np.linalg.norm(data, axis=1, keepdims=True)
-    return data.tolist()
+    """크기 측정용 무작위 단위 벡터. 값은 크기에 영향이 없어 표준 라이브러리로 만든다
+    (numpy는 선언된 의존성이 아니다)."""
+    rng = random.Random(seed)
+    out = []
+    for _ in range(count):
+        v = [rng.gauss(0.0, 1.0) for _ in range(dim)]
+        norm = math.sqrt(sum(x * x for x in v)) or 1.0
+        out.append([x / norm for x in v])
+    return out
 
 
 def _size_of(conn: psycopg.Connection, sql: str) -> int:
