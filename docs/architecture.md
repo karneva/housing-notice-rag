@@ -148,7 +148,7 @@ START → extract_conditions ─┬─ evidence ────┐
 
 ## 8. 배포
 
-- **Vercel** (`vercel.json`): `regions`는 `sin1`(운영 로그의 함수 리전은 `icn1`), `maxDuration` 30초, 진입점 `api/index.py`. 번들에는 기본 의존성만 들어간다. torch, sentence-transformers, pyspark, pdfplumber, pyarrow는 extras에만 있다.
+- **Vercel** (`vercel.json`): `regions`는 `sin1`(싱가포르, Neon과 같은 리전. 런타임 로그의 `icn1`은 요청이 들어온 엣지 리전이다. 함수에서 잰 웜 DB 시간 약 0.15초가 함수가 Neon 가까이 있다는 근거), `maxDuration` 30초, 진입점 `api/index.py`. 번들에는 기본 의존성만 들어간다. torch, sentence-transformers, pyspark, pdfplumber, pyarrow는 extras에만 있다.
 - **Neon** (관리형 PostgreSQL+pgvector): `deploy/publish.py`가 로컬 게시본의 최근 N년치를 옮긴다.
   - 원본은 REPEATABLE READ 스냅숏으로 읽는다.
   - 원격 임시 테이블로 binary COPY 한 뒤, 병합 트랜잭션 하나 안에서 upsert, (필요하면) HNSW 생성, ANALYZE, 포인터 교체를 한다.
