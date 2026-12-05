@@ -264,6 +264,11 @@ class CommuteOption:
     alight_seq: int
     distance_kind: str  # "route" (노선 경로) | "straight_line" (직선거리)
     distance_m: float | None = None  # 직선거리 후보의 거리(m). 화면에 "직선거리"로 표시
+    # 화면 표시용 이름 (모르면 None). 경로의 정체성이 아니라서 같음 비교·해시에서 뺀다:
+    # 이름이 없는 기준 구현(analytics.commute)과 이름을 채운 그래프 결과를 그대로 대조할 수 있다.
+    route_no: str | None = field(default=None, compare=False)  # 노선 번호. 예: "B2", "661"
+    board_stop_name: str | None = field(default=None, compare=False)  # 승차 정류장 이름
+    alight_stop_name: str | None = field(default=None, compare=False)  # 하차 정류장 이름
 
 
 @dataclass(frozen=True)

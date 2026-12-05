@@ -121,9 +121,28 @@ def test_notice_missing_from_raw_fails():
     assert any("N2" in m and "집계에 포함됨" in m for m in report.mismatches)
 
 
-def test_including_other_supply_types_would_mismatch():
-    # 유형 조건 없이 대조하면 기본 대상(일반공급 1순위 포함)이라 N2에 100/900이 더해진다
-    assert reconcile(good_result(), RAW, as_of=AS_OF).failed
+def test_reconciling_against_other_supply_types_reports_numeric_mismatch():
+    # 신혼부부 결과를 같은 계열의 더 넓은 유형(신혼부부 + 생애최초)으로 대조하면 N2에
+    # 생애최초 5/7이 더해진다. 계열 검사가 아니라 숫자 대조로 걸려야 한다.
+    raw = [*RAW, rec("N2", 5, 7, supply_type="생애최초 특별공급")]
+    report = reconcile(good_result(), raw, as_of=AS_OF, supply_types=[NEWLYWED, "생애최초"])
+    assert not any("공급 계열이 섞인" in m for m in report.mismatches)
+    assert "N2: 공급 30 ≠ 원값 35" in report.mismatches
+    assert "N2: 접수 30 ≠ 원값 37" in report.mismatches
+
+
+def test_reconciling_against_another_family_reports_numeric_mismatch():
+    # 일반공급 1순위로 대조하면 N2만 원값 100/900, N1은 대상 행이 없어 범위 밖
+    report = reconcile(good_result(), RAW, as_of=AS_OF, supply_types=["일반공급 1순위"])
+    assert not any("공급 계열이 섞인" in m for m in report.mismatches)
+    assert "N2: 공급 30 ≠ 원값 100" in report.mismatches
+    assert any(m.startswith("N1:") and "집계에 포함됨" in m for m in report.mismatches)
+
+
+def test_reconcile_without_supply_types_is_a_mixed_family_scope():
+    # 유형 조건 없음 = 기본 대상(일반 + 특별)이라 숫자와 무관하게 계열 혼합으로 실패
+    report = reconcile(good_result(), RAW, as_of=AS_OF)
+    assert any("공급 계열이 섞인 범위" in m for m in report.mismatches)
 
 
 def test_raw_missing_applicants_fails():

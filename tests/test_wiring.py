@@ -27,6 +27,7 @@ import os
 import uuid
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
@@ -753,3 +754,715 @@ def test_mixed_replace_and_delete_correction(pg_factory) -> None:
     eligibility = cited[ELIGIBILITY_ITEM]
     assert (eligibility.document_id, eligibility.valid_from_version) == (ORIG_DOC, 1)
     assert eligibility.notice_version == 2
+
+
+# ---------------------------------------------------------------------------
+# 통합: 정정 반영본을 공고의 첫 버전(v1)으로 적재 (청약홈은 최신 파일만 남긴다)
+#
+# 정정 반영본(N-SJ-8-reissue, 대상 없는 정정공고): 1쪽 정정 안내 박스
+#   '12p 소득 기준(변경전)' 120% / '(변경후)' 140%, 정정일 2026.08.06. 본문 Ⅲ-2(7쪽), Ⅳ-1(12쪽 140%)
+# - load_original → v1. 인용은 document_kind=correction, valid_from_version=1.
+#   박스의 변경전 120%는 어떤 검색 결과에도 나오지 않는다.
+# - 그 뒤 원공고가 오면(옛 내용) 적재하지 않는다. 대상 없는 정정공고가 또 와도 적재하지 않는다.
+# - 정정 반영본을 대상으로 한 정정공고(Ⅳ-1 150%로 교체)는 평소처럼 v2.
+# ---------------------------------------------------------------------------
+
+REISSUE_NOTICE = "N-SJ-8"
+REISSUE_DOC = "N-SJ-8-reissue"
+REISSUE_BEFORE = "신혼부부 특별공급 소득 기준: 도시근로자 월평균 소득 120% 이하"
+REISSUE_AFTER = "신혼부부 특별공급 소득 기준: 도시근로자 월평균 소득 140% 이하"
+
+
+def _reissue_source(
+    document_id: str,
+    kind: DocumentKind = DocumentKind.CORRECTION,
+    corrects: str | None = None,
+    collected: datetime = datetime(2026, 12, 4, 9, 0, tzinfo=KST),
+) -> SourceDocument:
+    return SourceDocument(
+        notice_id=REISSUE_NOTICE,
+        document_id=document_id,
+        kind=kind,
+        source_url=f"https://example.invalid/{document_id}.pdf",
+        source_name="청약홈",
+        base_date=date(2026, 7, 31),
+        collected_at=collected,
+        checksum=f"sha-{document_id}",
+        path=f"/snapshots/{document_id}.pdf",
+        corrects_document_id=corrects,
+    )
+
+
+def _reissue_blocks(document_id: str = REISSUE_DOC) -> list[ParsedBlock]:
+    return [
+        _block(
+            document_id,
+            1,
+            "",
+            "",
+            "OO 입주자모집공고(정정)\n※ 정정내용 최초 입주자모집공고 내용 중 소득 기준이 "
+            "오표기되어 2026.08.06. 다음과 같이 정정합니다.",
+        ),
+        _block(document_id, 1, "", "", f"■ 입주자모집공고 12p 소득 기준(변경전)\n{REISSUE_BEFORE}"),
+        _block(document_id, 1, "", "", f"■ 입주자모집공고 12p 소득 기준(변경후)\n{REISSUE_AFTER}"),
+        _block(
+            document_id,
+            7,
+            ELIGIBILITY_ITEM,
+            "신청자격",
+            "신혼부부 특별공급 신청자격: 혼인 기간 7년 이내 무주택 세대구성원",
+        ),
+        _block(
+            document_id,
+            12,
+            INCOME_ITEM,
+            "소득 기준",
+            "소득 기준: 도시근로자 월평균 소득 140% 이하. 휴직자는 휴직 전 소득 증빙 서류 제출",
+        ),
+    ]
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_reissue_loads_as_first_version_and_later_correction_applies(pg_factory) -> None:
+    from housing_rag.ingest.correction_notice import (
+        META_SECTION,
+        SECTION_AFTER,
+        SECTION_BEFORE,
+        CorrectionAwareCitation,
+    )
+    from housing_rag.ingest.versioning import CorrectionAction, CorrectionMapping
+    from housing_rag.store import repository as repo
+    from housing_rag.store.embedding import HashingEmbedder
+    from housing_rag.store.retrieval import HybridNoticeSearch
+    from housing_rag.wiring import load_correction, load_original, published_chunk_versions
+
+    embedder = HashingEmbedder(16)
+    factory: Any = pg_factory
+    metadata = {META_REGION: "세종특별자치시"}
+    reissue = _reissue_source(REISSUE_DOC)
+
+    with factory() as conn:
+        repo.apply_migrations(conn, embedder.dimension)
+        # 첫 정정 반영본을 정정공고 경로로 넘기면 첫 버전 경로를 쓰라고 알려 준다
+        wrong_path = load_correction(conn, reissue, _reissue_blocks(), [], embedder)
+        assert not wrong_path.published and "load_original" in wrong_path.reason
+
+        loaded = load_original(conn, reissue, _reissue_blocks(), embedder, notice_metadata=metadata)
+        assert loaded.published, loaded.reason
+        assert (loaded.notice_version, loaded.reissue) == (1, True)
+        note = loaded.correction_note
+        assert note is not None and note.correction_date == date(2026, 8, 6)
+        (entry,) = note.entries
+        assert (entry.original_page_ref, entry.title) == (12, "소득 기준")
+        assert (entry.before_text, entry.after_text) == (REISSUE_BEFORE, REISSUE_AFTER)
+
+        history = published_chunk_versions(conn, REISSUE_NOTICE)
+        sections = {
+            v.chunk.text.splitlines()[-1]: v.chunk.metadata.get(META_SECTION) for v in history
+        }
+        assert sections[REISSUE_BEFORE] == SECTION_BEFORE
+        assert sections[REISSUE_AFTER] == SECTION_AFTER
+        assert {v.valid_from_version for v in history} == {1}
+        assert (
+            repo.published_correction_notes(conn, [REISSUE_NOTICE])[REISSUE_NOTICE][0].note == note
+        )
+
+        again = load_original(conn, reissue, _reissue_blocks(), embedder, notice_metadata=metadata)
+        assert again.already_applied and not again.published and again.reason == "already published"
+
+        # 정정 반영본 뒤에 온 원공고: 옛 내용이라 v2로 올리지 않는다
+        original = _reissue_source(f"{REISSUE_NOTICE}-orig", DocumentKind.ORIGINAL)
+        late = load_original(
+            conn,
+            original,
+            _reissue_blocks(original.document_id),
+            embedder,
+            notice_metadata=metadata,
+        )
+        assert not late.published and late.notice_version == 1
+        assert late.reason.startswith("original after corrected reissue")
+        assert REISSUE_DOC in late.reason
+        # 대상 없는 정정공고가 또 오면: 첫 버전 경로도, 정정 경로도 받지 않는다
+        second = _reissue_source(f"{REISSUE_NOTICE}-reissue-2")
+        refused = load_original(conn, second, _reissue_blocks(second.document_id), embedder)
+        assert not refused.published
+        assert refused.reason.startswith("reissue without correction target")
+        refused = load_correction(conn, second, _reissue_blocks(second.document_id), [], embedder)
+        assert not refused.published
+        assert refused.reason == "validation: missing_correction_target"
+        assert len(published_chunk_versions(conn, REISSUE_NOTICE)) == len(history)
+
+    search = HybridNoticeSearch(factory, embedder)
+    query = "신혼부부 특별공급 소득 기준 도시근로자 월평균 소득"
+    cited = search.search(query, QueryConditions(region="세종"), k=10)
+    assert cited
+    assert not any("120%" in c.quote for c in cited)  # 변경전 문구는 절대 인용하지 않는다
+    assert all(isinstance(c, CorrectionAwareCitation) for c in cited)
+    assert {(c.document_kind, c.valid_from_version, c.notice_version) for c in cited} == {
+        (DocumentKind.CORRECTION, 1, 1)
+    }
+
+    # 정정 반영본을 대상으로 한 정정공고: 평소처럼 항목 단위 부분 대체 (v2)
+    correction = _reissue_source(
+        f"{REISSUE_NOTICE}-corr1",
+        corrects=REISSUE_DOC,
+        collected=datetime(2026, 12, 5, 9, 0, tzinfo=KST),
+    )
+    blocks = [
+        _block(
+            correction.document_id,
+            2,
+            INCOME_ITEM,
+            "소득 기준",
+            "소득 기준: 도시근로자 월평균 소득 150% 이하. 휴직자는 휴직 전 소득 증빙 서류 제출",
+        )
+    ]
+    mappings = [CorrectionMapping(INCOME_ITEM, CorrectionAction.REPLACE, "소득 기준 완화")]
+    with factory() as conn:
+        corrected = load_correction(
+            conn, correction, blocks, mappings, embedder, notice_metadata=metadata
+        )
+        assert corrected.published, corrected.reason
+        assert (corrected.notice_version, corrected.chunks_written, corrected.closed_chunks) == (
+            2,
+            1,
+            1,
+        )
+
+    items = {c.item_no: c for c in search.search(query, QueryConditions(region="세종"), k=10)}
+    assert (items[INCOME_ITEM].document_id, items[INCOME_ITEM].valid_from_version) == (
+        correction.document_id,
+        2,
+    )
+    eligibility = items[ELIGIBILITY_ITEM]
+    assert (eligibility.document_id, eligibility.document_kind) == (
+        REISSUE_DOC,
+        DocumentKind.CORRECTION,
+    )
+    assert (eligibility.valid_from_version, eligibility.notice_version) == (1, 2)
+
+    graph = AskGraph(
+        extractor=RuleBasedExtractor(today=lambda: TODAY),
+        evidence=search,
+        competition=competition_service(),
+        commute=commute_service(),
+        settings=SETTINGS,
+    )
+    try:
+        result = await graph.run("세종 신혼부부 특별공급 신청 전에 확인할 것?")
+    finally:
+        graph.close()
+    checklist = result.cards[0]
+    assert isinstance(checklist, NoticeChecklistCard)
+    evidence = {e.item_no: e for e in [*checklist.evidence, *checklist.income_proof_evidence]}
+    assert evidence[ELIGIBILITY_ITEM].applied_version_label == (
+        "정정 반영본 문구(2026.08.06 정정), 원공고 미보관, 현재 게시 버전 v2 기준"
+    )
+    assert all("120%" not in e.quote for e in evidence.values())
+    (history_item,) = checklist.correction_history
+    assert (history_item.document_id, history_item.correction_date) == (
+        REISSUE_DOC,
+        date(2026, 8, 6),
+    )
+    assert history_item.original_pages == [12]
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_boxless_reissue_citations_reach_the_checklist(pg_factory) -> None:
+    """박스를 찾지 못한 정정 반영본(전국 정정공고 다수)도 인용이 카드에 실린다.
+
+    store.retrieval은 reissue 값을 채우지 않고 문서 박스(document_note)도 없다. 정정공고 +
+    버전 1 인용을 '정정 반영본 표시 없음'으로 빼면 이 문서의 근거가 모두 사라진다 (리뷰 차단
+    항목). 저장소 인용이면 정정 반영본으로 받고 정정일은 '미상'으로 보여 준다.
+    """
+    from housing_rag.ingest.correction_notice import CorrectionAwareCitation
+    from housing_rag.store import repository as repo
+    from housing_rag.store.embedding import HashingEmbedder
+    from housing_rag.store.retrieval import HybridNoticeSearch
+    from housing_rag.wiring import load_original
+
+    embedder = HashingEmbedder(16)
+    factory: Any = pg_factory
+    notice = "N-SJ-11"
+    document = replace(_reissue_source(f"{notice}-reissue"), notice_id=notice)
+    blocks = [b for b in _reissue_blocks(document.document_id) if b.page > 1]  # 박스 없음
+    with factory() as conn:
+        repo.apply_migrations(conn, embedder.dimension)
+        loaded = load_original(
+            conn, document, blocks, embedder, notice_metadata={META_REGION: "세종특별자치시"}
+        )
+        assert loaded.published, loaded.reason
+        assert (loaded.notice_version, loaded.reissue, loaded.correction_note) == (1, True, None)
+
+    search = HybridNoticeSearch(factory, embedder)
+    cited = search.search("신혼부부 특별공급 소득 기준", QueryConditions(region="세종"), k=10)
+    assert cited and all(isinstance(c, CorrectionAwareCitation) for c in cited)
+    assert {(c.document_kind, c.valid_from_version) for c in cited} == {
+        (DocumentKind.CORRECTION, 1)
+    }
+
+    graph = AskGraph(
+        extractor=RuleBasedExtractor(today=lambda: TODAY),
+        evidence=search,
+        competition=competition_service(),
+        commute=commute_service(),
+        settings=SETTINGS,
+    )
+    try:
+        result = await graph.run("세종 신혼부부 특별공급 신청 전에 확인할 것?")
+    finally:
+        graph.close()
+    checklist = result.cards[0]
+    assert isinstance(checklist, NoticeChecklistCard)
+    evidence = [*checklist.evidence, *checklist.income_proof_evidence]
+    assert evidence, "박스 없는 정정 반영본의 인용이 카드에서 모두 빠졌다"
+    assert {e.applied_version_label for e in evidence} == {
+        "정정 반영본 문구(정정일 미상), 원공고 미보관, 현재 게시 버전 v1 기준"
+    }
+
+
+# ---------------------------------------------------------------------------
+# 통합(실제 PDF): 세종 2026000323 정정 반영본을 v1로 적재,
+# 보일러 질문에 변경전 문구가 안 나오는지
+# data/raw/applyhome/ 는 git에 넣지 않는 로컬 데이터다. 없으면 건너뛴다.
+# ---------------------------------------------------------------------------
+
+REAL_DOC = "applyhome-2026000323-1929369-3"
+REAL_ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
+REAL_PDF = os.path.join(REAL_ROOT, "raw", "applyhome", "pdf", f"{REAL_DOC}.pdf")
+REAL_MANIFEST = os.path.join(REAL_ROOT, "raw", "applyhome", "manifest.jsonl")
+
+
+def _real_source() -> SourceDocument:
+    import json
+
+    with open(REAL_MANIFEST, encoding="utf-8") as fh:
+        row = next(r for r in map(json.loads, fh) if r["document_id"] == REAL_DOC)
+    return SourceDocument(
+        notice_id=row["notice_id"],
+        document_id=row["document_id"],
+        kind=DocumentKind(row["kind"]),
+        source_url=row["source_url"],
+        source_name="청약홈",
+        base_date=date.fromisoformat(row["notice_date"]),
+        collected_at=datetime.fromisoformat(row["collected_at"]),
+        checksum=row["checksum"],
+        path=row["path"],
+        corrects_document_id=row.get("corrects_document_id"),
+    )
+
+
+@pytest.mark.integration
+@pytest.mark.skipif(
+    not (os.path.exists(REAL_PDF) and os.path.exists(REAL_MANIFEST)),
+    reason=f"로컬 데이터 없음: {REAL_DOC}.pdf",
+)
+def test_real_reissue_pdf_never_cites_before_text(pg_factory) -> None:
+    from housing_rag.ingest.correction_notice import (
+        META_SECTION,
+        NON_CITABLE_SECTIONS,
+        SECTION_BEFORE,
+        CorrectionAwareCitation,
+    )
+    from housing_rag.ingest.parse_pdf import parse_pdf
+    from housing_rag.store import repository as repo
+    from housing_rag.store.embedding import HashingEmbedder
+    from housing_rag.store.retrieval import HybridNoticeSearch
+    from housing_rag.wiring import load_original, published_chunk_versions
+
+    document = _real_source()
+    assert (document.kind, document.corrects_document_id) == (DocumentKind.CORRECTION, None)
+    from housing_rag.ingest.validation import is_empty_table
+
+    parsed = parse_pdf(REAL_PDF, document.document_id)
+    assert parsed.ok, parsed.error
+    # 지금 파서는 이 PDF에서 칸이 모두 빈 표 블록을 몇 개 낸다 (적재 검증의 empty_table).
+    # 이 테스트는 정정 반영본 적재와 박스 인용 규칙을 보므로 빈 표는 빼고 적재한다.
+    blocks = [b for b in parsed.blocks if not is_empty_table(b)]
+    embedder = HashingEmbedder(64)
+    factory: Any = pg_factory
+
+    with factory() as conn:
+        repo.apply_migrations(conn, embedder.dimension)
+        loaded = load_original(
+            conn,
+            document,
+            blocks,
+            embedder,
+            notice_metadata={META_REGION: "세종특별자치시"},
+        )
+        assert loaded.published, loaded.reason
+        assert (loaded.notice_version, loaded.reissue) == (1, True)
+        note = loaded.correction_note
+        assert note is not None and note.correction_date == date(2026, 8, 6)
+        (entry,) = note.entries
+        assert entry.original_page_ref == 71
+        assert entry.before_text is not None
+        before_line = next(
+            line for line in entry.before_text.splitlines() if "고효율 가정용보일러" in line
+        )
+        assert "적용여부: 적용" in before_line
+        stored = published_chunk_versions(conn, document.notice_id)
+        before_chunks = [v for v in stored if v.chunk.metadata.get(META_SECTION) == SECTION_BEFORE]
+        assert any(before_line in v.chunk.text for v in before_chunks)
+
+    search = HybridNoticeSearch(factory, embedder)
+    conditions = QueryConditions(region="세종")
+    for query in ("고효율 가정용보일러 적용여부", "친환경주택의 성능 수준 고효율 가정용보일러"):
+        cited = search.search(query, conditions, k=10)
+        hits = search.search_versioned(query, conditions, k=10)
+        assert cited and hits
+        assert all(isinstance(c, CorrectionAwareCitation) for c in cited)
+        assert not any(c.section in NON_CITABLE_SECTIONS for c in cited)
+        assert not any(before_line in c.quote for c in cited)
+        assert not any(before_line in h.scored.chunk.text for h in hits)
+        assert {(c.document_kind, c.valid_from_version) for c in cited} == {
+            (DocumentKind.CORRECTION, 1)
+        }
+        # 바뀐 값(미적용)은 본문 71쪽이나 박스 변경후 표에서 인용된다
+        assert any(
+            "고효율 가정용보일러" in h.scored.chunk.text and "미적용" in h.scored.chunk.text
+            for h in hits
+        )
+
+
+# ---------------------------------------------------------------------------
+# 정정 반영본: 박스 표시 실패는 격리, 박스에 없는 정정일은 수집 기록에서 (출처와 함께)
+# ---------------------------------------------------------------------------
+
+
+def test_recorded_correction_date_from_manifest_needs_a_known_source() -> None:
+    from housing_rag.wiring import recorded_correction_date_from_manifest
+
+    row = {"kind": "correction", "correction_date": "2022-12-16"}
+    assert recorded_correction_date_from_manifest({**row, "base_date_source": "filename_date"}) == (
+        date(2022, 12, 16),
+        "filename_date",
+    )
+    assert recorded_correction_date_from_manifest({**row, "base_date_source": "content_date"}) == (
+        date(2022, 12, 16),
+        "content_date",
+    )
+    # 예전 manifest: 파일명 접두어의 정정일
+    assert recorded_correction_date_from_manifest(
+        {**row, "base_date_source": "correction_date"}
+    ) == (date(2022, 12, 16), "correction_date")
+    # 기준일이 공고일·수집일에서 왔거나 출처가 없으면 쓰지 않는다
+    for source in ("notice_date", "collected_at", None):
+        assert recorded_correction_date_from_manifest({**row, "base_date_source": source}) == (
+            None,
+            None,
+        )
+    assert recorded_correction_date_from_manifest(
+        {"kind": "original", "correction_date": "2022-12-16", "base_date_source": "filename_date"}
+    ) == (None, None)
+    assert recorded_correction_date_from_manifest(
+        {**row, "correction_date": "2022-13-40", "base_date_source": "filename_date"}
+    ) == (None, None)
+
+
+def test_recorded_date_is_not_stored_without_a_date_source_column(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from housing_rag import wiring
+    from housing_rag.ingest.correction_notice import CorrectionNote, with_source_date
+
+    filled = with_source_date(CorrectionNote(None, "사유", ()), date(2022, 12, 16), "filename_date")
+    boxed = CorrectionNote(date(2026, 8, 6), "사유", ())
+    monkeypatch.delattr(wiring.repo, "CORRECTION_NOTE_STORES_DATE_SOURCE", raising=False)
+    # 저장소가 출처를 저장하지 못하면 채운 날짜는 빼고 저장한다 (박스 날짜처럼 읽히지 않게)
+    assert wiring._stored_note(filled) == CorrectionNote(None, "사유", ())
+    assert wiring._stored_note(boxed) == boxed
+    assert wiring._stored_note(None) is None
+    monkeypatch.setattr(wiring.repo, "CORRECTION_NOTE_STORES_DATE_SOURCE", True, raising=False)
+    assert wiring._stored_note(filled) == filled
+
+
+UNDATED_NOTICE = "N-SJ-9"
+UNDATED_DOC = "N-SJ-9-reissue"
+
+
+def _undated_source(document_id: str = UNDATED_DOC) -> SourceDocument:
+    return SourceDocument(
+        notice_id=UNDATED_NOTICE,
+        document_id=document_id,
+        kind=DocumentKind.CORRECTION,
+        source_url=f"https://example.invalid/{document_id}.pdf",
+        source_name="청약홈",
+        base_date=date(2022, 12, 16),
+        collected_at=datetime(2026, 12, 4, 9, 0, tzinfo=KST),
+        checksum=f"sha-{document_id}",
+        path=f"/snapshots/{document_id}.pdf",
+    )
+
+
+def _undated_blocks(document_id: str = UNDATED_DOC) -> list[ParsedBlock]:
+    """B형 박스: 문장의 날짜는 원공고 게시일이라 박스에서 정정일을 읽지 못한다."""
+    return [
+        _block(
+            document_id,
+            1,
+            "",
+            "",
+            "OO 입주자 모집공고\n▣ 2022년 12월 9일자 게시된 입주자모집공고를 아래와 같이 "
+            "정정 공고합니다.\n■ 플러스 옵션 납부계좌(45p)\n"
+            "※ 기존 : 농협은행 111-22-333 / 정정 : 국민은행 444-55-666",
+        ),
+        _block(
+            document_id,
+            7,
+            ELIGIBILITY_ITEM,
+            "신청자격",
+            "신혼부부 특별공급 신청자격: 혼인 기간 7년 이내 무주택 세대구성원",
+        ),
+    ]
+
+
+def _unmarkable_blocks(document_id: str) -> list[ParsedBlock]:
+    """안내 문장이 제목에만 있고 항목 머리 줄을 읽지 못하는 박스 (전국 2026000109 모양).
+
+    박스는 찾았지만 어느 블록에도 구역을 붙이지 못한다: 변경전 문구가 표시 없이 남는다.
+    """
+    statement = "▣ 2026.04.10 공고한 OO를 아래와 같이 정정공고합니다."
+    heading = f"{statement} > ■ 보증약관 중 보증의 범위"
+    return [
+        _block(document_id, 1, "", "", "OO 입주자모집공고"),
+        ParsedBlock(
+            document_id,
+            1,
+            BlockKind.TABLE,
+            "▣1-■1",
+            heading,
+            "■ 보증약관 / 55p 제4조 1항\n변경 전: 변경 후 | 부도ㆍ파산: 부도·파산·회생절차개시신청",
+        ),
+        _block(document_id, 7, ELIGIBILITY_ITEM, "신청자격", "신혼부부 특별공급 신청자격"),
+    ]
+
+
+@pytest.mark.integration
+def test_reissue_without_box_date_uses_recorded_date_and_unmarkable_box_is_quarantined(
+    pg_factory,
+) -> None:
+    from housing_rag.ingest.correction_notice import (
+        META_SECTION,
+        SECTION_MIXED,
+        correction_date_label,
+    )
+    from housing_rag.store import repository as repo
+    from housing_rag.store.embedding import HashingEmbedder
+    from housing_rag.wiring import load_original, published_chunk_versions
+
+    embedder = HashingEmbedder(16)
+    factory: Any = pg_factory
+    with factory() as conn:
+        repo.apply_migrations(conn, embedder.dimension)
+
+        loaded = load_original(
+            conn,
+            _undated_source(),
+            _undated_blocks(),
+            embedder,
+            recorded_correction_date=date(2022, 12, 16),
+            recorded_correction_date_source="filename_date",
+        )
+        assert loaded.published, loaded.reason
+        note = loaded.correction_note
+        assert note is not None
+        assert (note.correction_date, note.date_source) == (date(2022, 12, 16), "filename_date")
+        assert correction_date_label(note) == "2022.12.16 정정(파일명 기준)"
+        (stored,) = repo.published_correction_notes(conn, [UNDATED_NOTICE])[UNDATED_NOTICE]
+        if not getattr(repo, "CORRECTION_NOTE_STORES_DATE_SOURCE", False):
+            # 출처를 저장하지 못하는 저장소에는 채운 날짜를 넣지 않는다
+            assert stored.note.correction_date is None
+        assert stored.note.entries == note.entries
+
+        # 항목 머리 줄을 못 읽는 박스(2026000109 모양): 예전에는 표시 실패로 격리했다. 지금은
+        # 박스 구조를 못 읽은 박스 내용을 섞인 내용(인용 불가)으로 두고 게시한다.
+        boxless = _undated_source("N-SJ-10-reissue")
+        boxless = SourceDocument(**{**boxless.__dict__, "notice_id": "N-SJ-10"})
+        loaded = load_original(conn, boxless, _unmarkable_blocks(boxless.document_id), embedder)
+        assert loaded.published, loaded.reason
+        sections = {
+            v.chunk.text: v.chunk.metadata.get(META_SECTION)
+            for v in published_chunk_versions(conn, "N-SJ-10")
+        }
+        box_rows = [text for text in sections if "부도ㆍ파산" in text]
+        assert box_rows and all(sections[text] == SECTION_MIXED for text in box_rows)
+        assert sections["신혼부부 특별공급 신청자격"] is None
+
+
+@pytest.mark.integration
+def test_unmarkable_box_is_quarantined_and_reason_says_if_already_published(
+    pg_factory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """박스 표시 실패(CorrectionMarkingError)는 게시하지 않고 이유를 남긴다 (격리).
+
+    이미 게시된 정정공고를 다시 넣었는데 표시가 실패하면(예: 박스 규칙이 바뀜) 아무것도 쓰지
+    않았고 게시본은 그대로라는 것을 이유에 적는다 (already_applied는 청크 내용으로만 판정).
+    """
+    from housing_rag import wiring
+    from housing_rag.ingest.correction_notice import CorrectionMarkingError
+    from housing_rag.ingest.versioning import CorrectionAction, CorrectionMapping
+    from housing_rag.store import repository as repo
+    from housing_rag.store.embedding import HashingEmbedder
+    from housing_rag.wiring import load_correction, load_original, published_chunk_versions
+
+    embedder = HashingEmbedder(16)
+    factory: Any = pg_factory
+    notice = "N-SJ-12"
+    reissue = SourceDocument(
+        **{**_undated_source(f"{notice}-reissue").__dict__, "notice_id": notice}
+    )
+    correction = SourceDocument(
+        **{
+            **_undated_source(f"{notice}-corr1").__dict__,
+            "notice_id": notice,
+            "corrects_document_id": reissue.document_id,
+        }
+    )
+    blocks = [
+        _block(
+            correction.document_id,
+            7,
+            ELIGIBILITY_ITEM,
+            "신청자격",
+            "신혼부부 특별공급 신청자격: 혼인 기간 5년 이내 무주택 세대구성원",
+        )
+    ]
+    mappings = [CorrectionMapping(ELIGIBILITY_ITEM, CorrectionAction.REPLACE, "기간 변경")]
+    with factory() as conn:
+        repo.apply_migrations(conn, embedder.dimension)
+        assert load_original(
+            conn, reissue, _undated_blocks(reissue.document_id), embedder
+        ).published
+        assert load_correction(conn, correction, blocks, mappings, embedder).published
+        before = published_chunk_versions(conn, notice)
+
+        def fail(*args: Any, **kwargs: Any) -> Any:
+            raise CorrectionMarkingError("표시 실패")
+
+        monkeypatch.setattr(wiring, "mark_correction_chunks", fail)
+        again = load_correction(conn, correction, blocks, mappings, embedder)
+        assert not again.published and not again.already_applied
+        assert again.reason == (
+            "correction box: 표시 실패 (document already published at v2; nothing written)"
+        )
+        fresh = SourceDocument(
+            **{**_undated_source("N-SJ-13-reissue").__dict__, "notice_id": "N-SJ-13"}
+        )
+        refused = load_original(conn, fresh, _undated_blocks(fresh.document_id), embedder)
+        assert not refused.published
+        assert refused.reason == "correction box: 표시 실패"
+        assert published_chunk_versions(conn, "N-SJ-13") == []
+        assert published_chunk_versions(conn, notice) == before
+
+
+# --- 정정 안내 박스: 표지로 찾기와 격리 (correction-guard) ---------------------------------
+
+
+def _marker_only_blocks(document_id: str) -> list[ParsedBlock]:
+    """'아래와 같이 정정' 안내 문장 없이 표지만 있는 박스 (전국 2022000029 모양)."""
+    return [
+        _block(document_id, 1, "", "", "OO 입주자모집공고(정정)"),
+        _block(
+            document_id,
+            1,
+            "",
+            "",
+            "■ 정정내용 : 공급 위치 주소 표기 수정\n■ 기존 : 경기도 오산시 서동 39-1번지 일원\n"
+            "■ 정정 : 경기도 오산시 서동 7-5번지 일원",
+        ),
+        _block(document_id, 1, "", "", "※ 단지 주요정보 | (분양문의) 1577-0000"),
+        _block(document_id, 7, ELIGIBILITY_ITEM, "신청자격", "신혼부부 특별공급 신청자격"),
+    ]
+
+
+def _before_left_outside_blocks(document_id: str) -> list[ParsedBlock]:
+    """변경 후만 박스 안에 있고 '[변경 전]' 표지 줄이 박스 밖에 남는 모양 (격리 대상)."""
+    return [
+        _block(
+            document_id,
+            1,
+            "",
+            "",
+            "※ 2026.01.30. 공고한 OO 입주자모집공고를 아래와 같이 정정합니다.",
+        ),
+        _block(document_id, 1, "", "", "[변경 후]\n새 문구"),
+        _block(document_id, 1, "", "", "※ 단지 주요정보 | (분양문의) 1577-0000"),
+        _block(document_id, 2, "", "", "[변경 전]\n옛 문구"),
+    ]
+
+
+def test_chunk_finds_marker_only_box_for_correction_documents_only() -> None:
+    """적재 경로(_chunk)는 정정공고 문서에만 표지로 박스를 찾는다. 원공고는 표지만으로 박스를
+    만들지 않는다 (본문의 '기존'·'변경' 낱말을 박스로 읽지 않게)."""
+    from housing_rag import wiring
+    from housing_rag.ingest.correction_notice import META_SECTION, is_citable_section
+
+    correction = _undated_source("N-SJ-20-corr")
+    chunks, box = wiring._chunk(correction, _marker_only_blocks(correction.document_id), None, [])
+    assert box.note is not None
+    citable = [c.text for c in chunks if is_citable_section(c.metadata.get(META_SECTION))]
+    hidden = [c.text for c in chunks if not is_citable_section(c.metadata.get(META_SECTION))]
+    assert not any("39-1번지" in text for text in citable)
+    assert any("39-1번지" in text for text in hidden)
+    assert any("단지 주요정보" in text for text in citable)
+
+    original = SourceDocument(**{**correction.__dict__, "kind": DocumentKind.ORIGINAL})
+    _, box = wiring._chunk(original, _marker_only_blocks(original.document_id), None, [])
+    assert box.note is None
+
+
+def test_chunk_raises_with_reason_code_when_before_text_would_stay_citable() -> None:
+    from housing_rag import wiring
+    from housing_rag.ingest.correction_notice import (
+        PROBLEM_BEFORE_CITABLE,
+        CorrectionMarkingError,
+    )
+
+    source = _undated_source("N-SJ-21-corr")
+    with pytest.raises(CorrectionMarkingError) as caught:
+        wiring._chunk(source, _before_left_outside_blocks(source.document_id), None, [])
+    assert caught.value.code == PROBLEM_BEFORE_CITABLE
+
+
+@pytest.mark.integration
+def test_box_leaving_before_text_citable_is_quarantined_on_load(pg_factory) -> None:
+    """fail-closed: 박스를 찾았는데 변경 전 표지가 인용 가능한 자리에 남으면 아무것도 게시하지
+    않고, 이유에 문서와 이유 코드를 적는다."""
+    from housing_rag.ingest.correction_notice import PROBLEM_BEFORE_CITABLE
+    from housing_rag.store import repository as repo
+    from housing_rag.store.embedding import HashingEmbedder
+    from housing_rag.wiring import load_original, published_chunk_versions
+
+    embedder = HashingEmbedder(16)
+    factory: Any = pg_factory
+    source = SourceDocument(
+        **{**_undated_source("N-SJ-22-reissue").__dict__, "notice_id": "N-SJ-22"}
+    )
+    with factory() as conn:
+        repo.apply_migrations(conn, embedder.dimension)
+        refused = load_original(
+            conn, source, _before_left_outside_blocks(source.document_id), embedder
+        )
+        assert not refused.published
+        assert refused.reason is not None
+        assert refused.reason.startswith(f"correction box: {source.document_id}: ")
+        assert f"[{PROBLEM_BEFORE_CITABLE}]" in refused.reason
+        assert published_chunk_versions(conn, "N-SJ-22") == []
+
+        # 같은 공고의 표지만 있는 박스는 게시되고 변경 전 문구는 인용 불가로 남는다
+        marked = SourceDocument(
+            **{**_undated_source("N-SJ-23-reissue").__dict__, "notice_id": "N-SJ-23"}
+        )
+        loaded = load_original(conn, marked, _marker_only_blocks(marked.document_id), embedder)
+        assert loaded.published, loaded.reason
+        from housing_rag.ingest.correction_notice import META_SECTION, is_citable_section
+
+        versions = published_chunk_versions(conn, "N-SJ-23")
+        assert not any(
+            "39-1번지" in v.chunk.text and is_citable_section(v.chunk.metadata.get(META_SECTION))
+            for v in versions
+        )

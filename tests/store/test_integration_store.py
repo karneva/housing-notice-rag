@@ -136,7 +136,10 @@ def test_migrations_create_schema_and_are_idempotent(pg_conn):
     assert "hnsw" in indexdef and "vector_cosine_ops" in indexdef
     assert "m='16'" in indexdef and "ef_construction='64'" in indexdef
 
-    with pytest.raises(repo.SchemaMismatchError):
+    # 행이 있으면 차원 변경을 거부한다 (빈 테이블 변경은 test_embedding_storage_integration)
+    repo.upsert_documents(pg_conn, [_doc("N1", "D1")])
+    _load(pg_conn, "b1", [ChunkVersion(_chunk("N1", "D1", "1", "본문"), 1)])
+    with pytest.raises(repo.SchemaMismatchError, match="1행"):
         repo.apply_migrations(pg_conn, 32)
 
 
@@ -186,8 +189,10 @@ def test_double_upsert_inserts_nothing_the_second_time(pg_conn):
     assert repo.filter_new_chunk_versions(pg_conn, [*versions, extra]) == [extra]
 
     # 키워드 토큰이 조사 붙은 단어에서도 bigram으로 맞는다 ("특별공급은" ~ "공급")
+    # (저장 열이 아니라 본문에서 만드는 식: store.schema.keyword_tsvector_sql)
     matched = pg_conn.execute(
-        "SELECT item_no FROM chunks WHERE search_tokens @@ to_tsquery('simple', '공급')"
+        "SELECT item_no FROM chunks WHERE chunk_search_tokens_v1(heading, text) "
+        "@@ to_tsquery('simple', '공급')"
     ).fetchall()
     assert [r[0] for r in matched] == ["1"]
 

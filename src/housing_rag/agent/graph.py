@@ -4,6 +4,11 @@
                                 ├─ competition ─┼─→ validate → compose → END
                                 └─ commute ─────┘
                                 (필요한 분기만 같은 superstep에서 병렬 실행)
+    → (선택) 답변 생성 answer.compose_answer: 카드만 입력, 자기 격벽·타임아웃, 실패해도 카드 유지
+
+스트리밍(AskGraph.stream): 조건 → 카드(분기가 끝나는 즉시, 검증까지 마친 것) → 카드 완료 →
+답변 토막 → 최종 답변(검증 통과본 또는 카드만으로 만든 대체 답변) → 완료. run()은 같은 흐름을
+끝까지 소비한 결과다.
 
 핵심 규칙
 - 공고 근거 분기는 항상 실행한다. 경쟁률·통근 분기는 조건이 요청한 경우에만 실행한다.
@@ -21,19 +26,28 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
+import contextvars
 import math
 import operator
 import threading
 import time
-from collections.abc import Callable, Iterator, Sequence
-from contextlib import contextmanager, suppress
+from collections.abc import AsyncIterator, Callable, Iterator, Sequence
+from contextlib import aclosing, contextmanager, suppress
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Annotated, Any, Literal, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
+from housing_rag.agent.answer import (
+    AnswerBulkhead,
+    AnswerComposer,
+    ComposedAnswer,
+    build_answer_input,
+    compose_answer,
+    fallback_answer,
+)
 from housing_rag.agent.cards import (
     AppliedNoticeVersion,
     Card,
@@ -41,11 +55,22 @@ from housing_rag.agent.cards import (
     CommuteCard,
     ComparedNotice,
     CompetitionCard,
+    CompetitionGroupItem,
+    CorrectionHistoryItem,
     EvidenceItem,
     ExcludedNotice,
     NoticeChecklistCard,
+    competition_basis,
+    competition_period_fields,
+    competition_window_label,
+    direction_label,
+    group_only_extras,
+    route_summary,
+    straight_line_summary,
+    without_group_lines,
 )
 from housing_rag.agent.conditions import ConditionExtractor, RuleBasedExtractor, apply_overrides
+from housing_rag.agent.guard import GUARD_TOOL, GuardReport, JudgmentGuard
 from housing_rag.domain import (
     CardStatus,
     Citation,
@@ -61,6 +86,16 @@ from housing_rag.domain import (
     QueryConditions,
     ToolNeedsInfo,
 )
+from housing_rag.ingest.correction_notice import (
+    SECTION_LABELS,
+    CorrectionAwareCitation,
+    CorrectionNote,
+    DocumentCorrectionNote,
+    correction_date_label,
+    is_citable_section,
+)
+from housing_rag.regions import competition_region
+from housing_rag.supply_types import SupplyTypeMapper
 
 EVIDENCE = "evidence"
 COMPETITION = "competition"
@@ -73,6 +108,8 @@ TOOL_EVIDENCE_INCOME = "notice_evidence_income_proof"
 TOOL_COMPETITION = "competition"
 TOOL_COMMUTE = "commute"
 TOOL_DATA_AS_OF = "data_as_of"
+TOOL_ANSWER = "answer_composer"
+TOOL_GUARD = GUARD_TOOL  # 답변 초안의 LLM 판정 검사 (agent.guard)
 
 # 격벽이 가득 차서(이전 호출이 아직 스레드에서 도는 중) 즉시 거절한 호출의 error_type
 OVERLOADED = "overloaded"
@@ -103,6 +140,10 @@ class AgentSettings:
         extractor_timeout_s + tool_timeout_s (+ 검증·직렬화 여유 budget_margin_s)
     이고, 이 합이 request_budget_s 이하여야 도구 하나가 멈춰도 504가 아니라 부분 응답이 된다.
     기본값: 4 + 3 + 1 = 8초 ≤ 9초.
+
+    답변 생성(선택)은 카드가 모두 나온 뒤 따로 answer_timeout_s 안에서 돈다. 카드 예산과 별개라
+    답변이 늦어도 카드는 이미 나가 있다. JSON 응답(/api/ask)의 최악 지연은
+    request_budget_s + answer_timeout_s(기본 9 + 15 = 24초)로 Vercel maxDuration(30초) 안이다.
     """
 
     tool_timeout_s: float = 3.0
@@ -111,15 +152,24 @@ class AgentSettings:
     budget_margin_s: float = 1.0
     tool_max_concurrency: int = 8  # 도구별 전용 스레드 수 (격벽 크기)
     evidence_k: int = 5
+    answer_timeout_s: float = 15.0  # 답변 생성 전체(첫 토막부터 끝까지) 한도
+    answer_max_concurrency: int = 8  # 동시에 생성 중인 답변 수 상한 (격벽)
 
     def __post_init__(self) -> None:
-        for name in ("tool_timeout_s", "extractor_timeout_s", "request_budget_s"):
+        for name in (
+            "tool_timeout_s",
+            "extractor_timeout_s",
+            "request_budget_s",
+            "answer_timeout_s",
+        ):
             if getattr(self, name) <= 0:
                 raise ValueError(f"{name}는 0보다 커야 합니다")
         if self.budget_margin_s < 0:
             raise ValueError("budget_margin_s는 음수일 수 없습니다")
         if self.tool_max_concurrency < 1:
             raise ValueError("tool_max_concurrency는 1 이상이어야 합니다")
+        if self.answer_max_concurrency < 1:
+            raise ValueError("answer_max_concurrency는 1 이상이어야 합니다")
         critical_path = self.extractor_timeout_s + self.tool_timeout_s + self.budget_margin_s
         if critical_path > self.request_budget_s:
             raise ValueError(
@@ -147,6 +197,17 @@ class BranchOutcome:
     dropped: int = 0  # 검증에서 뺀 항목 수
 
 
+@dataclass(frozen=True)
+class AskTimings:
+    """요청 시작부터의 경과 시간(ms). 해당 단계가 없으면 None."""
+
+    first_card_ms: float | None = None  # 첫 카드가 나온 시점
+    cards_ms: float | None = None  # 모든 카드와 데이터 기준일이 나온 시점
+    first_token_ms: float | None = None  # 답변 첫 토막(화면용 글)이 나온 시점
+    answer_ms: float | None = None  # 답변 생성 단계 소요 시간
+    total_ms: float | None = None
+
+
 @dataclass
 class AskResult:
     conditions: QueryConditions
@@ -154,6 +215,56 @@ class AskResult:
     tools_called: list[ToolCallRecord]
     status: ResponseStatus
     data_as_of: date | None = None
+    answer: ComposedAnswer | None = None  # 답변 생성기가 없으면 None
+    timings: AskTimings = field(default_factory=AskTimings)
+
+
+# --- 스트리밍 이벤트 (AskGraph.stream) -----------------------------------------
+
+
+@dataclass(frozen=True)
+class ConditionsEvent:
+    conditions: QueryConditions
+
+
+@dataclass(frozen=True)
+class CardEvent:
+    """분기 하나가 끝나 검증까지 마친 카드. 최종 cards의 같은 kind 카드와 같다."""
+
+    card: Card
+
+
+@dataclass(frozen=True)
+class CardsDoneEvent:
+    status: ResponseStatus
+    data_as_of: date | None
+    cards: list[Card]
+    tools_called: list[ToolCallRecord]
+
+
+@dataclass(frozen=True)
+class AnswerDeltaEvent:
+    """답변 화면용 글 토막(검증 전 초안). AnswerFinalEvent가 최종본으로 바꾼다."""
+
+    text: str
+
+
+@dataclass(frozen=True)
+class AnswerFinalEvent:
+    answer: ComposedAnswer
+
+
+@dataclass(frozen=True)
+class DoneEvent:
+    result: AskResult
+
+
+AskEvent = (
+    ConditionsEvent | CardEvent | CardsDoneEvent | AnswerDeltaEvent | AnswerFinalEvent | DoneEvent
+)
+
+
+_END = object()  # stream() 큐의 끝 표시
 
 
 class RequestBudgetExceeded(Exception):
@@ -218,8 +329,11 @@ class Bulkhead:
             if self._in_flight >= self.max_workers:
                 return None
             self._in_flight += 1
+        # 호출한 쪽의 컨텍스트(요청별 로그 콜백, 사용량 집계 llm.usage.collect_usage)를
+        # 스레드로 넘긴다.
+        context = contextvars.copy_context()
         try:
-            future = self._executor.submit(fn, *args)
+            future = self._executor.submit(context.run, fn, *args)
         except BaseException:
             self._release()
             raise
@@ -240,6 +354,27 @@ class Bulkhead:
 _tool_call_listener: ContextVar[Callable[[ToolCallRecord], None] | None] = ContextVar(
     "tool_call_listener", default=None
 )
+
+
+# 요청 단위 LLM 차단 사유 (api.ops.DailyBudget: 하루 비용 상한 도달·비용 확인 실패).
+# 값이 있으면 그 요청은 LLM을 부르지 않는다: 조건 추출은 규칙 기반, 답변 생성·판정 검사는 건너뛰고
+# 카드만으로 만든 대체 답변(reason = 이 값)을 낸다. 근거 검색의 질문 임베딩은 그대로 쓴다
+# (카드를 만들려면 필요하고 비용이 작다).
+_llm_skip_reason: ContextVar[str | None] = ContextVar("llm_skip_reason", default=None)
+
+
+@contextmanager
+def llm_skipped(reason: str | None) -> Iterator[None]:
+    """with 블록 안에서 실행한 그래프 요청은 LLM을 부르지 않는다 (reason이 None이면 그대로)."""
+    token = _llm_skip_reason.set(reason)
+    try:
+        yield
+    finally:
+        _llm_skip_reason.reset(token)
+
+
+def llm_skip_reason() -> str | None:
+    return _llm_skip_reason.get()
 
 
 @contextmanager
@@ -288,6 +423,21 @@ def _record(
     return record
 
 
+def _guard_record(report: GuardReport) -> ToolCallRecord:
+    """LLM 판정 검사 결과 → tools_called 기록 (지연은 검사 자체의 시간)."""
+    record = ToolCallRecord(
+        tool=GUARD_TOOL,
+        duration_ms=report.latency_ms,
+        ok=report.ok,
+        error_type=None if report.error is None else report.error.split(":", 1)[0],
+    )
+    listener = _tool_call_listener.get()
+    if listener is not None:
+        with suppress(Exception):
+            listener(record)
+    return record
+
+
 # ---------------------------------------------------------------------------
 # 검증 (순수 함수: 면접 설명용으로 그래프와 분리)
 # ---------------------------------------------------------------------------
@@ -300,7 +450,13 @@ def is_valid_citation(c: Citation) -> bool:
     서로 맞아야 한다. 맞지 않으면 화면의 "적용 공고 버전"이 틀리므로 그 인용을 뺀다.
     - end_page는 page 이상
     - valid_from_version은 1 이상, 확인한 공고 버전(notice_version) 이하
-    - 원공고 문서의 문구는 버전 1부터, 정정공고 문서의 문구는 버전 2부터 유효
+    - 원공고 문서의 문구는 버전 1부터 유효
+    - 정정공고 문서의 문구는 버전 2 이상부터. 버전 1부터는 정정 반영본(원공고 없이 첫 버전으로
+      적재한 정정공고, wiring.load_original)의 인용일 때만 받는다 (is_reissue_citation).
+      저장소가 낸 인용(CorrectionAwareCitation)이면 그렇다. 표시 없는 domain.Citation의
+      '정정공고 + 버전 1'은 틀린 기록으로 보고 뺀다.
+    - 정정 안내 박스의 변경전·섞인 내용(section이 NON_CITABLE_SECTIONS)은 현재 문구가 아니므로
+      뺀다. 검색이 이미 거르지만 다른 도구 구현이 넘겨도 카드에 실리지 않게 한 번 더 막는다.
     """
     if not (c.notice_id and c.document_id) or c.notice_version < 1 or c.page < 1:
         return False
@@ -311,7 +467,30 @@ def is_valid_citation(c: Citation) -> bool:
         return False
     if since is not None and c.document_kind is DocumentKind.ORIGINAL and since != 1:
         return False
-    return not (since is not None and c.document_kind is DocumentKind.CORRECTION and since < 2)
+    if since == 1 and c.document_kind is DocumentKind.CORRECTION and not is_reissue_citation(c):
+        return False  # 정정 반영본 표시가 없는 정정공고 문구는 버전 2 이상부터 유효
+    return is_citable_section(citation_section(c))
+
+
+def citation_section(c: Citation) -> str | None:
+    """인용 청크의 정정 안내 박스 구역 (박스 밖이거나 모르면 None)."""
+    return c.section if isinstance(c, CorrectionAwareCitation) else None
+
+
+def is_reissue_citation(c: Citation) -> bool:
+    """정정 반영본(원공고 없이 버전 1로 적재한 정정공고)의 문구인지.
+
+    정정공고 문서 + 버전 1부터 유효 + 저장소가 낸 인용(CorrectionAwareCitation)이어야 한다.
+    저장소에서 정정공고 청크가 버전 1부터 유효할 수 있는 길은 정정 반영본 적재(load_original)
+    하나뿐이다: 정정 대상이 있는 정정공고(load_correction)는 청크를 새 버전(2 이상)에서 연다
+    (ingest.versioning.apply_correction). 그래서 reissue 값이나 정정 안내 박스(document_note)가
+    없어도 받는다. 지금 store.retrieval은 reissue를 채우지 않고, 박스를 찾지 못한 정정 반영본도
+    많다 (전국 정정공고 351건은 모두 정정 대상 없이 버전 1로 적재된다).
+    표시 없는 domain.Citation(다른 도구 구현)은 이 보장이 없으므로 받지 않는다.
+    """
+    if c.document_kind is not DocumentKind.CORRECTION or c.valid_from_version != 1:
+        return False
+    return isinstance(c, CorrectionAwareCitation)
 
 
 def _same_ratio(ratio: float, applicants: int, supply: int) -> bool:
@@ -398,9 +577,108 @@ def validate_competition(result: CompetitionResult, conditions: QueryConditions)
         elif not _same_ratio(ratio, c.applicants, c.supply):
             problems.append(f"공고 {nid}: 경쟁률이 접수÷공급과 다름")
 
-    expanded = conditions.region and any(r != conditions.region for r in result.regions)
+    # 비교 기간(하위 클래스 필드, 덕 타이핑): 비교 공고가 있을 때만, 시작 ≤ 끝 < 기준일.
+    start, end = getattr(result, "period_start", None), getattr(result, "period_end", None)
+    if (start is None) != (end is None):
+        problems.append("비교 기간의 한쪽 끝만 있음")
+    elif start is not None and end is not None:
+        if not included_ids:
+            problems.append("비교 공고가 없는데 비교 기간이 있음")
+        if start > end or (result.as_of is not None and end >= result.as_of):
+            problems.append("비교 기간이 맞지 않음 (시작 > 끝 또는 기준일 이후)")
+    problems.extend(window_problems(start, end, getattr(result, "window", None)))
+
+    # 경쟁률은 시도 단위다: '청주'를 물으면 '충북'으로 비교한다(확장이 아님).
+    target = competition_region(conditions.region)
+    expanded = target and any(r != target for r in result.regions)
     if expanded and not result.expansion_reason:
         problems.append("타 지역으로 넓혔지만 확장 이유가 없음")
+    return problems
+
+
+def window_problems(start: date | None, end: date | None, window: Any) -> list[str]:
+    """비교 기간(start~end)이 조회 기간(analytics.competition.ComparisonWindow, 덕 타이핑) 안인가.
+
+    요약 소스가 기간 조건을 놓쳐 조회 기간 밖 공고가 섞이면(기간을 몰래 넓힌 결과) 거절한다.
+    조회 기간이나 비교 기간이 없으면 볼 것이 없다.
+    """
+    if window is None or start is None or end is None:
+        return []
+    w_start, w_end = getattr(window, "start", None), getattr(window, "end", None)
+    if (w_start is not None and start < w_start) or (w_end is not None and end > w_end):
+        return ["비교 기간이 조회 기간 밖임 (조회 기간보다 넓힌 결과)"]
+    return []
+
+
+def competition_groups(result: CompetitionResult) -> tuple[Any, ...]:
+    """계열별 비교 범위 (analytics.competition.GroupedCompetitionResult.groups). 없으면 빈 튜플.
+
+    에이전트는 domain.CompetitionResult에만 기댄다. groups는 하위 클래스의 필드라 덕 타이핑으로
+    읽는다(각 항목: .scope(label, family, supply_types, family_total), .result).
+    """
+    return tuple(getattr(result, "groups", None) or ())
+
+
+def has_comparable_notices(result: CompetitionResult) -> bool:
+    """대표 범위 또는 다른 비교 범위 중 하나라도 비교 공고가 있는가."""
+    if result.included_notice_ids:
+        return True
+    return any(g.result.included_notice_ids for g in competition_groups(result))
+
+
+_SUPPLY_TYPES = SupplyTypeMapper()
+
+
+def validate_competition_groups(
+    result: CompetitionResult, conditions: QueryConditions
+) -> list[str]:
+    """비교 범위(groups)마다 validate_competition을 하고, 범위끼리의 약속을 확인한다.
+
+    - 범위 하나라도 검증에 실패하면 카드 전체를 거절한다(일부 범위만 보여 주지 않는다).
+    - 대표 범위(groups[0])의 값 = 최상위 값 (basis가 가리키는 수치가 실제 그 범위 값인지).
+    - 한 범위의 공급 유형은 한 공급 계열이고, 그 계열이 범위의 family와 같다: 일반공급과
+      특별공급을 한 분모로 더한 범위, 계열 이름이 실제 유형과 다른 범위는 거절한다.
+    - 범위의 공급 유형은 모두 별칭표에 있어야 한다(plan_scopes는 표준명만 쓴다). 모르는
+      이름은 계열을 알 수 없으므로 거절한다.
+    """
+    groups = competition_groups(result)
+    if not groups:
+        return []
+    problems: list[str] = []
+    for i, group in enumerate(groups):
+        scope = group.scope
+        if not isinstance(scope.label, str) or not isinstance(scope.family, str):
+            problems.append(f"범위 {i}: 이름·계열이 문자열이 아님")
+            continue
+        canonical = [_SUPPLY_TYPES.canonical(t) for t in scope.supply_types]
+        if not canonical or any(c is None for c in canonical):
+            problems.append(f"범위 {scope.label}: 공급 유형이 없거나 별칭표에 없음")
+        families = {_SUPPLY_TYPES.family(c) for c in canonical if c is not None}
+        if len(families) > 1:
+            problems.append(f"범위 {scope.label}: 공급 계열이 섞임")
+        elif families and families != {scope.family}:
+            problems.append(f"범위 {scope.label}: 계열 이름이 공급 유형의 계열과 다름")
+        problems.extend(
+            f"범위 {scope.label}: {p}" for p in validate_competition(group.result, conditions)
+        )
+        problems.extend(
+            f"범위 {scope.label}: {p}"
+            for p in window_problems(
+                getattr(group.result, "period_start", None),
+                getattr(group.result, "period_end", None),
+                getattr(result, "window", None),
+            )
+        )
+    primary = groups[0].result
+    same = (
+        tuple(primary.included_notice_ids) == tuple(result.included_notice_ids)
+        and primary.total_supply == result.total_supply
+        and primary.total_applicants == result.total_applicants
+        and primary.aggregate_ratio == result.aggregate_ratio
+        and primary.sample_size == result.sample_size
+    )
+    if not same:
+        problems.append("대표 범위 값이 최상위 값과 다름")
     return problems
 
 
@@ -440,8 +718,12 @@ class AskGraph:
         commute: CommuteTool,
         settings: AgentSettings | None = None,
         data_version: DataVersionTool | None = None,
+        composer: AnswerComposer | None = None,
+        guard: JudgmentGuard | None = None,
     ) -> None:
         self._extractor = extractor
+        self._composer = composer
+        self._guard = guard
         self._evidence = evidence
         self._competition = competition
         self._commute = commute
@@ -457,11 +739,32 @@ class AskGraph:
             COMMUTE: Bulkhead(COMMUTE, workers),
             TOOL_DATA_AS_OF: Bulkhead(TOOL_DATA_AS_OF, workers),
         }
+        self.answer_bulkhead = AnswerBulkhead(self._settings.answer_max_concurrency)
         self.graph = self._build()
 
     @property
     def settings(self) -> AgentSettings:
         return self._settings
+
+    @property
+    def composer(self) -> AnswerComposer | None:
+        """실제로 쓰는 답변 생성기. 판정 검사 설정이 틀렸고 fail closed면(guard.blocks_answers)
+        붙어 있어도 None이다: 검사할 수 없는 초안은 내지 않고 카드만 응답한다."""
+        if self._guard is not None and self._guard.blocks_answers:
+            return None
+        return self._composer
+
+    def attach_composer(self, composer: AnswerComposer | None) -> None:
+        """조립 루트가 답변 생성기를 붙인다(요청을 받기 전에 한 번). None이면 답변 없이 카드만."""
+        self._composer = composer
+
+    @property
+    def guard(self) -> JudgmentGuard | None:
+        return self._guard
+
+    def attach_guard(self, guard: JudgmentGuard | None) -> None:
+        """조립 루트가 판정 검사(정규식 설정 + LLM 2차 검사)를 붙인다. None이면 정규식 기본값만."""
+        self._guard = guard
 
     def close(self) -> None:
         """앱 종료 시 스레드 풀을 정리한다 (멈춘 호출은 기다리지 않는다)."""
@@ -490,29 +793,190 @@ class AskGraph:
         return g.compile()
 
     async def run(self, question: str, overrides: dict[str, Any] | None = None) -> AskResult:
+        """stream()을 끝까지 소비한 결과. 카드 예산 초과는 RequestBudgetExceeded."""
+        async with aclosing(self.stream(question, overrides)) as events:
+            async for event in events:
+                if isinstance(event, DoneEvent):
+                    return event.result
+        raise RuntimeError("stream ended without a result")  # pragma: no cover - 방어용
+
+    async def stream(
+        self, question: str, overrides: dict[str, Any] | None = None
+    ) -> AsyncIterator[AskEvent]:
+        """이벤트를 준비되는 대로 내보낸다.
+
+        실제 작업은 별도 태스크(_produce)가 하고 여기서는 큐에서 꺼내 넘긴다. 그래서 소비자가
+        중간에 멈추면(클라이언트 연결 끊김 → 이 제너레이터가 취소·종료) finally에서 작업 태스크를
+        취소한다: 그래프 분기·답변 생성(LLM 스트림 연결)이 함께 멈춘다. 스레드에서 이미 돌고 있는
+        도구 호출은 격벽 안에서 끝까지 돈다(Bulkhead 설명).
+        """
+        queue: asyncio.Queue[Any] = asyncio.Queue()
+        producer = asyncio.create_task(self._produce(question, overrides, queue.put_nowait))
+        producer.add_done_callback(lambda _t: queue.put_nowait(_END))
+        try:
+            while (item := await queue.get()) is not _END:
+                yield item
+            await producer  # 작업 중 예외(RequestBudgetExceeded 등)를 여기서 올린다
+        finally:
+            if not producer.done():
+                producer.cancel()
+                with suppress(BaseException):
+                    await producer
+
+    async def _produce(
+        self,
+        question: str,
+        overrides: dict[str, Any] | None,
+        emit: Callable[[AskEvent], None],
+    ) -> None:
+        started = time.perf_counter()
+
+        def elapsed() -> float:
+            return round((time.perf_counter() - started) * 1000, 1)
+
+        marks: dict[str, float] = {}
+        # 데이터 기준일은 그래프와 동시에 읽는다 → 임계 경로(추출 → 도구)에 더하지 않는다.
+        as_of_task = asyncio.create_task(self._load_data_as_of())
         try:
             async with asyncio.timeout(self._settings.request_budget_s):
-                # 데이터 기준일은 그래프와 동시에 읽는다 → 임계 경로(추출 → 도구)에 더하지 않는다.
-                async with asyncio.TaskGroup() as tg:
-                    graph_task = tg.create_task(
-                        self.graph.ainvoke({"question": question, "overrides": overrides})
-                    )
-                    as_of_task = tg.create_task(self._load_data_as_of())
+                state = await self._stream_cards(question, overrides, emit, marks, elapsed)
+                data_as_of, as_of_record = await as_of_task
         except TimeoutError as exc:
             raise RequestBudgetExceeded from exc
-        state = graph_task.result()
+        finally:
+            if not as_of_task.done():
+                as_of_task.cancel()
+
         cards: list[Card] = state["cards"]
-        data_as_of, as_of_record = as_of_task.result()
-        tools_called = list(state.get("tools_called", []))
+        tools_called = list(state["tools_called"])
         if as_of_record is not None:  # 응답의 도구 목록과 로그가 같은 호출을 보이게 한다
             tools_called.append(as_of_record)
-        return AskResult(
+        status = overall_status([c.status for c in cards])
+        cards_ms = elapsed()
+        emit(CardsDoneEvent(status, data_as_of, cards, tools_called))
+
+        answer: ComposedAnswer | None = None
+        answer_ms: float | None = None
+        skip = llm_skip_reason()
+        if self.composer is not None and skip is not None:
+            # 하루 비용 상한 등: LLM 답변·판정 검사 없이 카드만으로 정리한다.
+            answer_started = time.perf_counter()
+            answer = fallback_answer(build_answer_input(cards, data_as_of), skip)
+            answer_ms = round((time.perf_counter() - answer_started) * 1000, 1)
+            tools_called.append(_record(TOOL_ANSWER, answer_started, ok=False, error_type=skip))
+            emit(AnswerFinalEvent(answer))
+        elif self.composer is not None:
+            answer_started = time.perf_counter()
+
+            def on_delta(text: str) -> None:
+                marks.setdefault("first_token_ms", elapsed())
+                emit(AnswerDeltaEvent(text))
+
+            answer, answer_records = await self._compose_answer(cards, data_as_of, on_delta)
+            answer_ms = round((time.perf_counter() - answer_started) * 1000, 1)
+            tools_called.extend(answer_records)
+            emit(AnswerFinalEvent(answer))
+
+        result = AskResult(
             conditions=state["conditions"],
             cards=cards,
             tools_called=tools_called,
-            status=overall_status([c.status for c in cards]),
+            status=status,
             data_as_of=data_as_of,
+            answer=answer,
+            timings=AskTimings(
+                first_card_ms=marks.get("first_card_ms"),
+                cards_ms=cards_ms,
+                first_token_ms=marks.get("first_token_ms"),
+                answer_ms=answer_ms,
+                total_ms=elapsed(),
+            ),
         )
+        emit(DoneEvent(result))
+
+    async def _stream_cards(
+        self,
+        question: str,
+        overrides: dict[str, Any] | None,
+        emit: Callable[[AskEvent], None],
+        marks: dict[str, float],
+        elapsed: Callable[[], float],
+    ) -> dict[str, Any]:
+        """그래프를 updates 모드로 돌리며 조건·카드를 바로 내보낸다.
+
+        LangGraph는 같은 superstep의 병렬 분기라도 끝나는 대로 업데이트를 낸다(실측). 분기가 끝나면
+        그 분기만 검증·카드 작성(validate_branch → build_branch_card, compose 노드와 같은 순수
+        함수)을 해서 바로 내보낸다. 최종 카드 목록은 compose 노드의 결과를 쓴다.
+        """
+        conditions: QueryConditions | None = None
+        tools_called: list[ToolCallRecord] = []
+        cards: list[Card] | None = None
+        async for update in self.graph.astream(
+            {"question": question, "overrides": overrides}, stream_mode="updates"
+        ):
+            for node, delta in update.items():
+                if not delta:
+                    continue
+                tools_called.extend(delta.get("tools_called", []))
+                if node == "extract_conditions":
+                    conditions = delta["conditions"]
+                    emit(ConditionsEvent(conditions))
+                elif node in (EVIDENCE, COMPETITION, COMMUTE) and conditions is not None:
+                    outcome = validate_branch(node, delta["branches"][node], conditions)
+                    marks.setdefault("first_card_ms", elapsed())
+                    emit(CardEvent(build_branch_card(node, outcome, conditions)))
+                elif node == "compose":
+                    cards = delta["cards"]
+        if conditions is None or cards is None:  # pragma: no cover - 그래프 구조상 항상 있다
+            raise RuntimeError("graph finished without conditions or cards")
+        return {"conditions": conditions, "cards": cards, "tools_called": tools_called}
+
+    async def _compose_answer(
+        self,
+        cards: Sequence[Card],
+        data_as_of: date | None,
+        on_delta: Callable[[str], None],
+    ) -> tuple[ComposedAnswer, list[ToolCallRecord]]:
+        """답변 생성 단계. 예외를 올리지 않는다(취소만 올린다): 실패는 대체 답변이 되고 카드는
+        그대로다. 격벽이 가득 차면 기다리지 않고 대체 답변(overloaded)을 낸다.
+
+        기록: tools_called에 answer_composer(ok = 검증 통과한 LLM 답변인가, error_type = 대체
+        사유 코드의 앞부분). 근거가 하나도 없어 LLM을 부르지 않은 경우는 기록하지 않는다.
+        LLM 판정 검사를 했으면 그 앞에 judgment_guard(지연, ok = 검사가 결과를 냈는가,
+        error_type = 실패 종류)를 남긴다.
+        """
+        composer = self.composer
+        assert composer is not None
+        answer_input = build_answer_input(cards, data_as_of)
+        started = time.perf_counter()
+        if not answer_input.has_evidence:
+            answer = await compose_answer(
+                composer, answer_input, timeout_s=self._settings.answer_timeout_s
+            )
+            return answer, []
+        if not self.answer_bulkhead.try_acquire():
+            answer = fallback_answer(answer_input, OVERLOADED)
+            return answer, [_record(TOOL_ANSWER, started, ok=False, error_type=OVERLOADED)]
+        records: list[ToolCallRecord] = []
+
+        def on_guard(report: GuardReport) -> None:
+            records.append(_guard_record(report))
+
+        try:
+            answer = await compose_answer(
+                composer,
+                answer_input,
+                timeout_s=self._settings.answer_timeout_s,
+                on_delta=on_delta,
+                guard=self._guard,
+                on_guard=on_guard,
+            )
+        finally:
+            self.answer_bulkhead.release()
+        ok = answer.source == "llm"
+        error_type = None if ok else (answer.reason or "fallback").split(":", 1)[0]
+        records.append(_record(TOOL_ANSWER, started, ok=ok, error_type=error_type))
+        return answer, records
 
     async def _load_data_as_of(self) -> tuple[date | None, ToolCallRecord | None]:
         """DataVersionTool.data_as_of()를 전용 격벽·타임아웃으로 부른다.
@@ -538,10 +1002,18 @@ class AskGraph:
 
     async def _extract_conditions(self, state: AskState) -> dict[str, Any]:
         question = state["question"]
+        # extract_or_raise가 있는 추출기(LLM)는 규칙 기반 대체를 예외로 드러낸다: tools_called에
+        # ok=False로 남고, 아래에서 규칙 기반으로 계속 진행한다 (conditions.reporting_extract).
+        # LLM 차단(llm_skipped) 중이면 처음부터 규칙 기반 추출기를 쓴다.
+        extract = (
+            self._fallback_extractor.extract
+            if llm_skip_reason() is not None
+            else getattr(self._extractor, "extract_or_raise", self._extractor.extract)
+        )
         conditions, record = await call_tool(
             TOOL_EXTRACTOR,
             self.bulkheads[TOOL_EXTRACTOR],
-            self._extractor.extract,
+            extract,
             question,
             timeout_s=self._settings.extractor_timeout_s,
         )
@@ -638,7 +1110,7 @@ class AskGraph:
                 error_type=record.error_type,
                 message="경쟁률 자료를 일시적으로 조회하지 못했습니다.",
             )
-        elif result is None or not result.included_notice_ids:
+        elif result is None or not has_comparable_notices(result):
             outcome = BranchOutcome(
                 CardStatus.EMPTY, result, message="비교 가능한 공고가 없습니다."
             )
@@ -687,16 +1159,10 @@ class AskGraph:
 
     async def _validate(self, state: AskState) -> dict[str, Any]:
         conditions = state["conditions"]
-        validated: dict[str, BranchOutcome] = {}
-        for name, outcome in state.get("branches", {}).items():
-            if outcome.status is not CardStatus.OK:
-                validated[name] = outcome  # 실패·빈 결과·추가 정보 필요는 그대로 통과
-            elif name == EVIDENCE:
-                validated[name] = _validate_evidence(outcome)
-            elif name == COMPETITION:
-                validated[name] = _validate_competition(outcome, conditions)
-            elif name == COMMUTE:
-                validated[name] = _validate_commute(outcome)
+        validated = {
+            name: validate_branch(name, outcome, conditions)
+            for name, outcome in state.get("branches", {}).items()
+        }
         return {"validated": validated}
 
     # --- 4. 카드 작성 --------------------------------------------------------
@@ -704,20 +1170,38 @@ class AskGraph:
     async def _compose(self, state: AskState) -> dict[str, Any]:
         conditions = state["conditions"]
         validated = state.get("validated", {})
-        cards: list[Card] = [
-            _safe_card(
-                NoticeChecklistCard, lambda: build_checklist_card(validated[EVIDENCE], conditions)
-            )
-        ]
-        if COMPETITION in validated:
-            cards.append(
-                _safe_card(CompetitionCard, lambda: build_competition_card(validated[COMPETITION]))
-            )
-        if COMMUTE in validated:
-            cards.append(
-                _safe_card(CommuteCard, lambda: build_commute_card(validated[COMMUTE], conditions))
-            )
+        # 공고 근거 카드는 항상 첫째. 나머지는 요청한 분기만 이 순서로.
+        cards: list[Card] = [build_branch_card(EVIDENCE, validated[EVIDENCE], conditions)]
+        for name in (COMPETITION, COMMUTE):
+            if name in validated:
+                cards.append(build_branch_card(name, validated[name], conditions))
         return {"cards": cards}
+
+
+def validate_branch(
+    name: str, outcome: BranchOutcome, conditions: QueryConditions
+) -> BranchOutcome:
+    """분기 하나의 결과를 검증한다. 실패·빈 결과·추가 정보 필요는 그대로 통과."""
+    if outcome.status is not CardStatus.OK:
+        return outcome
+    if name == EVIDENCE:
+        return _validate_evidence(outcome)
+    if name == COMPETITION:
+        return _validate_competition(outcome, conditions)
+    if name == COMMUTE:
+        return _validate_commute(outcome)
+    return outcome
+
+
+def build_branch_card(name: str, outcome: BranchOutcome, conditions: QueryConditions) -> Card:
+    """검증된 분기 결과 → 카드 (만들다 실패하면 그 카드만 검증 실패 카드)."""
+    if name == EVIDENCE:
+        return _safe_card(NoticeChecklistCard, lambda: build_checklist_card(outcome, conditions))
+    if name == COMPETITION:
+        return _safe_card(CompetitionCard, lambda: build_competition_card(outcome))
+    if name == COMMUTE:
+        return _safe_card(CommuteCard, lambda: build_commute_card(outcome, conditions))
+    raise ValueError(f"unknown branch: {name}")
 
 
 CARD_BUILD_ERROR_MESSAGE = "결과 형식을 확인할 수 없어 표시하지 않습니다."
@@ -806,6 +1290,7 @@ def _validate_evidence(outcome: BranchOutcome) -> BranchOutcome:
 def _validate_competition(outcome: BranchOutcome, conditions: QueryConditions) -> BranchOutcome:
     try:
         problems = validate_competition(outcome.payload, conditions)
+        problems += validate_competition_groups(outcome.payload, conditions)
         if not problems:
             # 카드 모델(pydantic)까지 만들어 본다. 검증을 통과했는데도 카드 형식에 맞지 않는
             # 값(문자열이 아닌 공고 ID 등)이 있으면 여기서 이 카드만 거절한다.
@@ -873,10 +1358,20 @@ def applied_version_label(c: Citation) -> str:
     """적용 공고 버전 표시. 예: "원공고 문구, 현재 게시 버전 v2 기준",
     "정정공고 v2 문구, 현재 게시 버전 v3 기준". 문구의 출처를 모르면 게시 버전만 적는다.
 
-    is_valid_citation을 통과한 인용에만 쓴다 (원공고 ⇔ 버전 1, 정정공고 ⇔ 버전 2 이상).
+    정정 반영본(정정공고 문서인데 버전 1부터 유효)은 "정정 반영본 문구(2026.08.06 정정),
+    원공고 미보관, 현재 게시 버전 v1 기준". 정정일은 인용 문서의 정정 안내 박스에서 읽는다.
+    박스에 날짜가 없어 수집 기록에서 채운 날짜는 출처를 붙인다("2022.12.16 정정(파일명 기준)").
+    모르면 "정정일 미상"이라 적는다.
+
+    is_valid_citation을 통과한 인용에만 쓴다 (원공고 ⇔ 버전 1, 정정공고 ⇔ 버전 1(정정 반영본)
+    또는 2 이상).
     """
     current = f"현재 게시 버전 v{c.notice_version} 기준"
     since, kind = c.valid_from_version, c.document_kind
+    if is_reissue_citation(c):
+        note = c.document_note if isinstance(c, CorrectionAwareCitation) else None
+        corrected = correction_date_label(note) or "정정일 미상"
+        return f"정정 반영본 문구({corrected}), 원공고 미보관, {current}"
     if kind is DocumentKind.ORIGINAL or (kind is None and since == 1):
         source = "원공고 문구"
     elif since is not None:  # 정정공고 문서이거나, 버전 2 이상부터 유효한 문구
@@ -916,9 +1411,58 @@ def _evidence_items(citations: Sequence[Citation], topic: str) -> list[EvidenceI
                 valid_from_version=c.valid_from_version,
                 document_kind=c.document_kind,
                 applied_version_label=applied_version_label(c),
+                section=citation_section(c),
+                section_label=SECTION_LABELS.get(citation_section(c) or ""),
             )
         )
     return items
+
+
+def correction_history_label(note: CorrectionNote) -> str:
+    """정정 이력 한 줄. 예: "2026.08.06 정정: 원공고 71쪽 (친환경주택의 성능 수준)"."""
+    head = correction_date_label(note) or "정정(정정일 미상)"
+    pages = ", ".join(f"{p}쪽" for p in note.original_pages)
+    titles = ", ".join(dict.fromkeys(e.title for e in note.entries if e.title))
+    detail = " ".join(
+        part
+        for part in (f"원공고 {pages}" if pages else "", f"({titles})" if titles else "")
+        if part
+    )
+    return f"{head}: {detail}" if detail else head
+
+
+def correction_history(citations: Sequence[Citation]) -> list[CorrectionHistoryItem]:
+    """인용에 실린 정정 안내 박스(같은 공고의 게시된 정정 이력)를 문서별로 한 줄씩 모은다.
+
+    순서: 공고 ID, 정정일(모르면 뒤), 문서 ID.
+    """
+    notes: dict[str, DocumentCorrectionNote] = {}
+    for c in citations:
+        if isinstance(c, CorrectionAwareCitation):
+            for stored in c.notice_history:
+                notes.setdefault(stored.document_id, stored)
+    ordered = sorted(
+        notes.values(),
+        key=lambda n: (
+            n.notice_id,
+            n.note.correction_date is None,
+            n.note.correction_date or date.min,
+            n.document_id,
+        ),
+    )
+    return [
+        CorrectionHistoryItem(
+            notice_id=n.notice_id,
+            document_id=n.document_id,
+            correction_date=n.note.correction_date,
+            correction_date_source=n.note.date_source,
+            reason=n.note.reason,
+            original_pages=list(n.note.original_pages),
+            titles=list(dict.fromkeys(e.title for e in n.note.entries if e.title)),
+            label=correction_history_label(n.note),
+        )
+        for n in ordered
+    ]
 
 
 def checklist_to_confirm(conditions: QueryConditions, citations: Sequence[Citation]) -> list[str]:
@@ -937,6 +1481,11 @@ def checklist_to_confirm(conditions: QueryConditions, citations: Sequence[Citati
         )
     if any(c.notice_version > 1 for c in citations):
         items.append("정정공고가 반영된 공고입니다. 표시된 공고 버전의 문구인지 확인하세요.")
+    if any(is_reissue_citation(c) for c in citations):
+        items.append(
+            "원공고 파일이 보관되어 있지 않아 정정 반영본 기준으로 안내합니다. "
+            "바뀐 항목은 정정 이력에서 확인하세요."
+        )
     if conditions.wants_childcare and not conditions.wants_commute:
         # 돌봄 시설은 통근 후보 단지 기준으로 보여 준다. 경로 추천을 요청하지 않았으므로
         # 통근 카드로 되묻지 않고 안내만 남긴다(계획서 5장).
@@ -963,32 +1512,17 @@ def build_checklist_card(
         evidence=general,
         income_proof_evidence=income,
         to_confirm=checklist_to_confirm(conditions, all_citations),
+        correction_history=correction_history(all_citations),
     )
 
 
-def build_competition_card(outcome: BranchOutcome) -> CompetitionCard:
-    result: CompetitionResult | None = outcome.payload
-    if result is None:
-        return CompetitionCard(
-            status=outcome.status, error_type=outcome.error_type, message=outcome.message
-        )
-    if outcome.status is not CardStatus.OK:
-        # 검증은 OK 결과에만 한다. 검증하지 않은 숫자(총계·경쟁률·건수)는 싣지 않고,
-        # 왜 비교할 공고가 없는지(지역·제외 사유·기준일·참고)만 보여 준다.
-        return CompetitionCard(
-            status=outcome.status,
-            error_type=outcome.error_type,
-            message=outcome.message,
-            regions=list(result.regions),
-            expansion_reason=result.expansion_reason,
-            exclusions=[
-                ExcludedNotice(notice_id=e.notice_id, reason=e.reason) for e in result.exclusions
-            ],
-            as_of=result.as_of,
-            notes=list(result.notes),
-        )
+def _exclusions(result: CompetitionResult) -> list[ExcludedNotice]:
+    return [ExcludedNotice(notice_id=e.notice_id, reason=e.reason) for e in result.exclusions]
+
+
+def _compared_notices(result: CompetitionResult) -> list[ComparedNotice]:
     # validate_competition을 통과했으므로 비교 공고마다 건수와 경쟁률이 있다.
-    compared = [
+    return [
         ComparedNotice(
             notice_id=nid,
             supply_count=result.per_notice_counts[nid].supply,
@@ -997,23 +1531,107 @@ def build_competition_card(outcome: BranchOutcome) -> CompetitionCard:
         )
         for nid in result.included_notice_ids
     ]
+
+
+def competition_group_item(
+    group: Any, *, verified: bool, card: CompetitionResult | None = None
+) -> CompetitionGroupItem:
+    """비교 범위 하나 → 카드 항목. verified=False(검증하지 않은 결과)이거나 비교 공고가 없는
+    범위(제외만 있음)면 숫자를 싣지 않는다(0세대 합계가 실제 값처럼 보이지 않게 None).
+
+    card(카드 최상위 결과)를 주면 카드에 이미 있는 확장 이유·참고는 범위 항목에서 뺀다
+    (cards.group_only_extras: 확장 이유는 카드에 한 번만)."""
+    scope, r = group.scope, group.result
+    reason, notes = (
+        group_only_extras(
+            r.expansion_reason, r.notes, card_reason=card.expansion_reason, card_notes=card.notes
+        )
+        if card is not None
+        else (r.expansion_reason, list(r.notes))
+    )
+    item = CompetitionGroupItem(
+        label=scope.label,
+        family=scope.family,
+        family_total=scope.family_total,
+        supply_types=list(scope.supply_types),
+        regions=list(r.regions),
+        expansion_reason=reason,
+        exclusions=_exclusions(r),
+        notes=notes,
+    )
+    if not verified or not r.included_notice_ids:
+        return item
+    return item.model_copy(
+        update={
+            "compared_notices": _compared_notices(r),
+            "total_supply": r.total_supply,
+            "total_applicants": r.total_applicants,
+            "aggregate_ratio": r.aggregate_ratio,
+            "sample_size": r.sample_size,
+            # 비교 기간도 검증한 비교 공고에서 나온 값만 싣는다
+            **competition_period_fields(r, r.sample_size),
+        }
+    )
+
+
+def build_competition_card(outcome: BranchOutcome) -> CompetitionCard:
+    """경쟁률 카드. 계열별 비교 범위(groups)를 모두 싣고, 최상위 수치는 대표 범위 값이다.
+
+    참고(notes)에서는 범위별 수치 문장(groups가 대신 보여 준다)을 빼고, 대표 범위의 참고·계열
+    분리 안내·일반공급 전환분 안내·제도 변화 안내는 남긴다. 일반공급과 특별공급을 더한 경쟁률은
+    만들지 않는다. 조회 기간(window_label)은 상태와 무관하게 싣고(왜 비었는지 설명에 필요),
+    비교 기간(period_label)은 검증한 비교 공고가 있을 때만 싣는다.
+    """
+    result: CompetitionResult | None = outcome.payload
+    if result is None:
+        return CompetitionCard(
+            status=outcome.status, error_type=outcome.error_type, message=outcome.message
+        )
+    verified = outcome.status is CardStatus.OK
+    groups = competition_groups(result)
+    group_items = [competition_group_item(g, verified=verified, card=result) for g in groups]
+    labels = [g.label for g in group_items[1:]]
+    common: dict[str, Any] = {
+        "status": outcome.status,
+        "error_type": outcome.error_type,
+        "message": outcome.message,
+        "basis": competition_basis(group_items[0].label) if group_items else None,
+        "regions": list(result.regions),
+        "expansion_reason": result.expansion_reason,
+        "exclusions": _exclusions(result),
+        "as_of": result.as_of,
+        "notes": without_group_lines(result.notes, labels),
+        "groups": group_items,
+        **_window_fields(getattr(result, "window", None)),
+    }
+    if not verified:
+        # 검증은 OK 결과에만 한다. 검증하지 않은 숫자(총계·경쟁률·건수)는 싣지 않고,
+        # 왜 비교할 공고가 없는지(지역·제외 사유·기준일·참고)만 보여 준다.
+        return CompetitionCard(**common)
+    if not result.included_notice_ids:
+        # 대표 범위는 비교 공고 없이 제외만 있고 다른 범위에 비교 공고가 있는 OK 카드.
+        # 대표 범위 총계(0세대·0건)를 실제 값처럼 싣지 않는다: None, 표본 0.
+        return CompetitionCard(**common)
     return CompetitionCard(
-        status=outcome.status,
-        error_type=outcome.error_type,
-        message=outcome.message,
-        regions=list(result.regions),
-        expansion_reason=result.expansion_reason,
-        compared_notices=compared,
+        **common,
+        compared_notices=_compared_notices(result),
         total_supply=result.total_supply,
         total_applicants=result.total_applicants,
         aggregate_ratio=result.aggregate_ratio,
         sample_size=result.sample_size,
-        exclusions=[
-            ExcludedNotice(notice_id=e.notice_id, reason=e.reason) for e in result.exclusions
-        ],
-        as_of=result.as_of,
-        notes=list(result.notes),
+        **competition_period_fields(result, result.sample_size),
     )
+
+
+def _window_fields(window: Any) -> dict[str, Any]:
+    """조회 기간 (analytics.competition.ComparisonWindow, 덕 타이핑). 없으면 빈 dict."""
+    if window is None:
+        return {}
+    return {
+        "window_label": competition_window_label(window),
+        "window_from": window.start,
+        "window_to": window.end,
+    }
 
 
 def commute_candidate(option: CommuteOption) -> CommuteCandidate:
@@ -1021,6 +1639,8 @@ def commute_candidate(option: CommuteOption) -> CommuteCandidate:
 
     직선거리 후보는 노선·정류장·순서가 없으므로 비워 두고 거리만 싣는다
     (계획서 4장: 좌표 거리만 쓴 경우 화면에 직선거리로 표시).
+    노선 후보는 노선 번호·승하차 정류장 이름으로 요약(summary)을 만든다. 이름이 없으면 ID로
+    대신한다.
     """
     if option.distance_kind == STRAIGHT_LINE:
         return CommuteCandidate(
@@ -1028,7 +1648,9 @@ def commute_candidate(option: CommuteOption) -> CommuteCandidate:
             distance_kind=STRAIGHT_LINE,
             distance_label=DISTANCE_LABELS[STRAIGHT_LINE],
             distance_m=option.distance_m,
+            summary=straight_line_summary(option.distance_m),
         )
+    stop_count = option.alight_seq - option.board_seq
     return CommuteCandidate(
         complex_id=option.complex_id,
         distance_kind=ROUTE,
@@ -1039,6 +1661,19 @@ def commute_candidate(option: CommuteOption) -> CommuteCandidate:
         alight_stop_id=option.alight_stop_id,
         board_seq=option.board_seq,
         alight_seq=option.alight_seq,
+        route_no=option.route_no,
+        direction_label=direction_label(option.direction),
+        board_stop_name=option.board_stop_name,
+        alight_stop_name=option.alight_stop_name,
+        stop_count=stop_count,
+        summary=route_summary(
+            route_no=option.route_no,
+            route_id=option.route_id,
+            direction=option.direction,
+            board=option.board_stop_name or option.board_stop_id,
+            alight=option.alight_stop_name or option.alight_stop_id,
+            stop_count=stop_count,
+        ),
     )
 
 

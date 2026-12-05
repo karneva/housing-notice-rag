@@ -1,7 +1,7 @@
 """경쟁률 비교 테스트. 기대값은 모두 계획서 규칙으로 손계산한 값이다."""
 
 import math
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -51,7 +51,11 @@ def cond(region="세종", supply_types=(NEWLYWED,), **kw):
 
 
 def compare(records, stats=(), **kw):
+    # 이 파일은 확장 순서·표준화 거리 계산을 본다. 거리 상한·공표 지연·기본 조회 기간은
+    # test_competition_window.py에서 따로 본다.
     kw.setdefault("min_samples", 1)
+    kw.setdefault("max_distance", None)
+    kw.setdefault("lookback_years", None)
     return compare_competition(kw.pop("conditions", cond()), records, stats, as_of=AS_OF, **kw)
 
 
@@ -225,6 +229,17 @@ def stat(region, ref_date=STAT_DATE, **kw):
     return RegionStats(region=region, ref_date=ref_date, **kw)
 
 
+def migration(region, total, end=STAT_DATE):
+    """순이동 12개월(월말 기준일, 달마다 total/12). 지표는 12개월 합 = total."""
+    rows = []
+    year, month = end.year, end.month
+    for _ in range(12):
+        last = date(year + month // 12, month % 12 + 1, 1) - timedelta(days=1)
+        rows.append(RegionStats(region=region, ref_date=last, net_migration=total / 12))
+        year, month = (year, month - 1) if month > 1 else (year - 1, 12)
+    return rows
+
+
 def test_rank_distance_is_standardized_hand_computed():
     # 인구 10, 20, 30, 40 → 평균 25, 모표준편차 sqrt(125)
     # 대상(10)과 X(20)의 z 차이 = 10 / sqrt(125) ≈ 0.8944
@@ -251,10 +266,14 @@ def _expansion_fixture():
     #     → sqrt((0.1211² + 2.3094²)/2) ≈ 1.6352
     #  C: 인구 z차 200000/sqrt(6.81875e9) ≈ 2.4220 → /sqrt(2) ≈ 1.7127
     stats = [
-        stat("세종", population=300_000, net_migration=0),
-        stat("A", population=310_000, net_migration=9_000),
-        stat("B", population=320_000, net_migration=0),
-        stat("C", population=500_000, net_migration=0),
+        stat("세종", population=300_000),
+        stat("A", population=310_000),
+        stat("B", population=320_000),
+        stat("C", population=500_000),
+        *migration("세종", 0),
+        *migration("A", 9_000),
+        *migration("B", 0),
+        *migration("C", 0),
     ]
     records = [
         rec("S1", 10, 50),  # 세종 1건 < 기준 3건
@@ -450,24 +469,15 @@ def test_region_missing_indicators_is_not_favored():
     # B는 인구만 있고 세종과 같다. A는 네 지표 모두 세종과 가깝다.
     # 예전 구현은 B를 인구 하나로 거리 0으로 골랐다. 이제 세종이 가진 지표를 모두
     # 갖춘 지역만 후보다.
-    full = dict(population=300_000, households=120_000, net_migration=1_000)
+    full = dict(population=300_000, households=120_000)
     stats = [
         stat("세종", commute_accessibility=0.8, **full),
-        stat(
-            "A",
-            population=310_000,
-            households=124_000,
-            net_migration=1_100,
-            commute_accessibility=0.78,
-        ),
+        *migration("세종", 1_200),
+        stat("A", population=310_000, households=124_000, commute_accessibility=0.78),
+        *migration("A", 1_320),
         stat("B", population=300_000),
-        stat(
-            "C",
-            population=900_000,
-            households=400_000,
-            net_migration=-5_000,
-            commute_accessibility=0.3,
-        ),
+        stat("C", population=900_000, households=400_000, commute_accessibility=0.3),
+        *migration("C", -6_000),
     ]
     records = [
         rec("S1", 10, 10),
@@ -535,7 +545,7 @@ def test_note_when_target_has_no_stats_before_as_of():
     assert r.regions == ("세종",)
     assert r.expansion_reason is None
     assert r.notes == (
-        "세종의 비교 가능 공고가 1건으로 기준 3건보다 적지만, 2026-01-01 이전 기준일의 세종 "
+        "세종의 비교 가능 공고가 1건으로 기준 3건보다 적지만, 2026-01-01 이전에 공표된 세종 "
         "지역 지표가 없어 유사 지역으로 넓히지 못했습니다.",
     )
     assert r.per_notice_counts == {"S1": NoticeCounts(10, 10)}

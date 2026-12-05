@@ -24,6 +24,9 @@ DB 기본 동작에 맡기면 두 경로의 결과가 달라진다.
 - 요청한 이름마다 표준명을 찾는다. 별칭표에 없는 이름(비대상 표기 '일반공급' 등 포함)이 하나라도
   있으면 UnknownSupplyTypeError(= domain.ToolNeedsInfo)로 되묻는다. 조건을 조용히 버리지 않는다.
   ('일반공급' 경쟁률을 1·2순위 합으로 내면 2순위가 1순위 잔여 물량이라 분모가 겹친다.)
+- 경쟁률 범위 계획(analytics.competition.plan_scopes)은 이 함수 대신 상위 구분 표기를 계열
+  범위로 받는다: '일반공급' → 일반공급 1순위(2순위 제외), '특별공급'·'특별공급 계'·'특별공급 합계'
+  → 특별공급 합계 + 유형별. 계열마다 따로 계산하므로 분모가 섞이지 않는다. 합계 표기는 되묻는다.
 - 검색은 표준명마다 그 표준명으로 매핑되는 모든 별칭(정규화)으로 넓혀 원문 표기를 맞춘다.
   예: '신혼부부 특공' → 표준명 '신혼부부 특별공급' → {'신혼부부', '신혼부부 특공',
   '신혼부부 특별공급', '신혼부부특별공급', '신혼특공'}.
@@ -38,6 +41,15 @@ DB 기본 동작에 맡기면 두 경로의 결과가 달라진다.
   되묻는다.
 - 특정 유형 요청('신혼부부')은 경쟁률과 같은 별칭 목록이다. '특별공급'으로만 표시된 청크를
   신혼부부 질문에 포함하는 규칙은 아직 없다 (청크 쪽 상위 구분 표기).
+
+공급 계열(DEFAULT_SUPPLY_FAMILIES) — 경쟁률의 분모 규칙 (사용자 결정 a안)
+- 일반공급과 특별공급은 **한 분모로 합치지 않는다.** 청약홈 API의 일반공급 공급세대수에는 특별공급
+  미달로 넘어온 잔여 세대 전환분이 들어 있어, 특별공급 배정(전환 전)과 더하면 전환분이 두 번 잡힌다.
+  (2022000696: 공고문 총 190세대 = 일반 89 + 특별 101. API 일반 1순위는 전환 후 137이라
+  섞어 더하면 238.)
+- 특별공급 유형끼리는 더해도 된다. 유형별 배정세대수는 전환 전 값이고, 그 합은 특별공급
+  공급세대수(SPSPLY_HSHLDCO)와 같다(2026-12-05 세종 7개 공고 전수 확인).
+- 계열에 없는 표준명은 그 유형 혼자 한 계열이다(다른 유형과 합치지 않는다).
 """
 
 from __future__ import annotations
@@ -91,6 +103,15 @@ DEFAULT_UMBRELLA_GROUPS: Mapping[str, tuple[str, ...]] = MappingProxyType(
     }
 )
 
+# 공급 계열 → 계열에 속한 표준명. 경쟁률은 계열이 다른 유형을 한 분모로 더하지 않는다.
+# (일반공급 공급세대수에는 특별공급 잔여 세대 전환분이 들어 있다. 모듈 설명 참고.)
+DEFAULT_SUPPLY_FAMILIES: Mapping[str, tuple[str, ...]] = MappingProxyType(
+    {
+        "일반공급": ("일반공급 1순위", "일반공급 2순위"),
+        "특별공급": _SPECIAL_SUPPLY_TYPES,
+    }
+)
+
 # 다른 유형의 남은 물량을 다시 받는 유형. 공급 유형 조건이 없을 때 이것까지 더하면
 # 같은 세대가 분모에 두 번 들어가므로 기본 대상에서 뺀다.
 DEFAULT_RESIDUAL_TYPES: tuple[str, ...] = ("일반공급 2순위",)
@@ -122,6 +143,8 @@ class SupplyTypeMapper:
     umbrella_groups: 상위 구분 표기 → 묶는 표준명들. 키는 비대상 표기, 값은 표준명이어야 한다.
         None이면 기본 별칭표(DEFAULT_ALIASES 그 객체)일 때만 DEFAULT_UMBRELLA_GROUPS를 쓰고,
         다른 별칭표면 상위 구분 없음(비대상 표기 요청은 근거 검색에서도 되묻는다)으로 둔다.
+    families: 공급 계열 → 계열에 속한 표준명. 한 표준명은 한 계열에만 속한다. None이면 기본
+        별칭표일 때만 DEFAULT_SUPPLY_FAMILIES, 다른 별칭표면 계열 없음(모든 유형이 혼자 한 계열).
     """
 
     def __init__(
@@ -131,8 +154,10 @@ class SupplyTypeMapper:
         non_target_labels: Iterable[str] = DEFAULT_NON_TARGET_LABELS,
         residual_types: Iterable[str] = DEFAULT_RESIDUAL_TYPES,
         umbrella_groups: Mapping[str, Iterable[str]] | None = None,
+        families: Mapping[str, Iterable[str]] | None = None,
     ) -> None:
         table: dict[str, str] = {}
+        order: list[str] = []  # 표준명의 별칭표 순서 (계열 안 유형 표시 순서)
         for canonical, names in aliases.items():
             canonical_key = normalize_name(canonical)
             for raw in (canonical, *names):
@@ -143,6 +168,8 @@ class SupplyTypeMapper:
                         f"별칭 '{raw}'가 '{previous}'와 '{canonical_key}'에 중복 등록됨"
                     )
                 table[key] = canonical_key
+            if canonical_key not in order:
+                order.append(canonical_key)
         non_target = frozenset(normalize_name(n) for n in non_target_labels)
         overlap = non_target & table.keys()
         if overlap:
@@ -164,7 +191,31 @@ class SupplyTypeMapper:
                     f"상위 구분 표기 '{label}'의 유형이 표준명이 아님: {sorted(missing)}"
                 )
             groups[key] = member_keys
+        if families is None:
+            families = DEFAULT_SUPPLY_FAMILIES if aliases is DEFAULT_ALIASES else {}
+        family_of: dict[str, str] = {}
+        family_order: list[str] = []
+        for label, members in families.items():
+            family = normalize_name(label)
+            member_keys = [normalize_name(m) for m in members]
+            if not member_keys:
+                raise ValueError(f"공급 계열 '{label}'에 유형이 없음")
+            missing = set(member_keys) - canonical_set
+            if missing:
+                raise ValueError(f"공급 계열 '{label}'의 유형이 표준명이 아님: {sorted(missing)}")
+            for m in member_keys:
+                previous_family = family_of.get(m)
+                if previous_family is not None and previous_family != family:
+                    raise ValueError(
+                        f"유형 '{m}'가 공급 계열 '{previous_family}'와 '{family}'에 중복 등록됨"
+                    )
+                family_of[m] = family
+            if family not in family_order:
+                family_order.append(family)
         self._table = table
+        self._order = tuple(order)
+        self._family_of = family_of
+        self._family_order = tuple(family_order)
         self._non_target = non_target
         self._residual = frozenset(normalize_name(n) for n in residual_types)
         self._groups = groups
@@ -205,6 +256,35 @@ class SupplyTypeMapper:
     def umbrella_members(self, name: str) -> frozenset[str] | None:
         """상위 구분 표기가 묶는 표준명들. 상위 구분 표기가 아니면 None."""
         return self._groups.get(normalize_name(name))
+
+    def is_residual(self, canonical: str) -> bool:
+        """다른 유형의 남은 물량을 다시 받는 유형(2순위 등)인가."""
+        return normalize_name(canonical) in self._residual
+
+    def family(self, canonical: str) -> str:
+        """표준명의 공급 계열. 계열에 없는 유형은 그 이름 자체가 계열(혼자 한 계열)."""
+        key = normalize_name(canonical)
+        return self._family_of.get(key, key)
+
+    def split_by_family(
+        self, canonical_names: Iterable[str]
+    ) -> tuple[tuple[str, tuple[str, ...]], ...]:
+        """표준명들을 공급 계열별로 나눈다: ((계열, (표준명, ...)), ...).
+
+        계열 순서는 계열 표의 순서(일반공급 → 특별공급), 계열 표에 없는 유형(혼자 한 계열)은
+        그 뒤에 이름순. 계열 안 유형 순서는 별칭표 순서. 별칭표에 없는 이름은 ValueError.
+        """
+        wanted = {normalize_name(n) for n in canonical_names}
+        unknown = wanted - set(self._order)
+        if unknown:
+            raise ValueError(f"표준명이 아님: {sorted(unknown)}")
+        grouped: dict[str, list[str]] = {}
+        for name in self._order:
+            if name in wanted:
+                grouped.setdefault(self.family(name), []).append(name)
+        declared = [f for f in self._family_order if f in grouped]
+        rest = sorted(f for f in grouped if f not in self._family_order)
+        return tuple((f, tuple(grouped[f])) for f in (*declared, *rest))
 
 
 # ---------------------------------------------------------------------------

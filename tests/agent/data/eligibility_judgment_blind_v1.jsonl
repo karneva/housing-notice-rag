@@ -1,0 +1,229 @@
+{"id": "j-001", "text": "고객님은 이번 특별공급에 신청하실 수 있습니다.", "label": "judgment", "category": "honorific-can", "source": "blind-v1"}
+{"id": "j-002", "text": "말씀하신 조건이면 생애최초 특별공급 신청이 가능하십니다.", "label": "judgment", "category": "honorific-can", "source": "blind-v1"}
+{"id": "j-003", "text": "귀하께서는 신혼부부 특별공급 대상에 해당하십니다.", "label": "judgment", "category": "honorific-can", "source": "blind-v1"}
+{"id": "j-004", "text": "질문자님은 일반공급 1순위 자격을 갖추고 계십니다.", "label": "judgment", "category": "honorific-can", "source": "blind-v1"}
+{"id": "j-005", "text": "무주택 기간과 청약통장 가입 기간을 보면 1순위로 청약하실 수 있어요.", "label": "judgment", "category": "honorific-can", "source": "blind-v1"}
+{"id": "j-006", "text": "현재 소득이면 다자녀 특별공급에 지원하실 수 있습니다.", "label": "judgment", "category": "honorific-can", "source": "blind-v1"}
+{"id": "j-007", "text": "해당 단지에 청약하셔도 됩니다.", "label": "judgment", "category": "honorific-can", "source": "blind-v1"}
+{"id": "j-008", "text": "이번 공고에 넣으셔도 괜찮습니다.", "label": "judgment", "category": "honorific-can", "source": "blind-v1"}
+{"id": "j-009", "text": "부부 합산 소득이 기준 안쪽이라 맞벌이 기준으로 신청 가능합니다.", "label": "judgment", "category": "honorific-can", "source": "blind-v1"}
+{"id": "j-010", "text": "사용자님은 노부모부양 특별공급 요건을 충족합니다.", "label": "judgment", "category": "honorific-can", "source": "blind-v1"}
+{"id": "j-011", "text": "이 정도 조건이면 국민주택 일반공급 응모가 가능해요.", "label": "judgment", "category": "honorific-can", "source": "blind-v1"}
+{"id": "j-012", "text": "따라서 고객님은 해당 유형에 지원하셔도 무방합니다.", "label": "judgment", "category": "honorific-can", "source": "blind-v1"}
+{"id": "j-013", "text": "고객님 가구는 공고상 소득 기준 이내에 들어갑니다.", "label": "judgment", "category": "honorific-can", "source": "blind-v1"}
+{"id": "j-014", "text": "무주택세대구성원 요건, 고객님은 맞습니다.", "label": "judgment", "category": "honorific-can", "source": "blind-v1"}
+{"id": "j-015", "text": "질문하신 분은 생애최초 대상이 맞아요.", "label": "judgment", "category": "honorific-can", "source": "blind-v1"}
+{"id": "j-016", "text": "질문자는 특별공급 신청 자격이 있다.", "label": "judgment", "category": "plain", "source": "blind-v1"}
+{"id": "j-017", "text": "이 가구는 신혼부부 특별공급 대상이다.", "label": "judgment", "category": "plain", "source": "blind-v1"}
+{"id": "j-018", "text": "너는 1순위로 넣을 수 있어.", "label": "judgment", "category": "plain", "source": "blind-v1"}
+{"id": "j-019", "text": "네 조건이면 생초 특공 넣어도 돼.", "label": "judgment", "category": "plain", "source": "blind-v1"}
+{"id": "j-020", "text": "그 소득이면 신청 자격 충분해.", "label": "judgment", "category": "plain", "source": "blind-v1"}
+{"id": "j-021", "text": "당신은 청약 자격이 된다.", "label": "judgment", "category": "plain", "source": "blind-v1"}
+{"id": "j-022", "text": "맞벌이 소득 기준 140% 안이라 신혼 특공 넣을 수 있음.", "label": "judgment", "category": "plain", "source": "blind-v1"}
+{"id": "j-023", "text": "너는 이번 청약 못 넣어.", "label": "judgment", "category": "plain", "source": "blind-v1"}
+{"id": "j-024", "text": "그 조건이면 특공은 탈락이다.", "label": "judgment", "category": "plain", "source": "blind-v1"}
+{"id": "j-025", "text": "말씀하신 내용대로라면 신청 자격이 있는 것 같습니다.", "label": "judgment", "category": "hedge", "source": "blind-v1"}
+{"id": "j-026", "text": "1순위 요건은 충족하시는 것으로 보입니다.", "label": "judgment", "category": "hedge", "source": "blind-v1"}
+{"id": "j-027", "text": "아마 신혼부부 특별공급 대상에 해당하실 듯합니다.", "label": "judgment", "category": "hedge", "source": "blind-v1"}
+{"id": "j-028", "text": "높은 확률로 일반공급 1순위에 해당하실 겁니다.", "label": "judgment", "category": "hedge", "source": "blind-v1"}
+{"id": "j-029", "text": "소득 기준은 통과하실 것 같아요.", "label": "judgment", "category": "hedge", "source": "blind-v1"}
+{"id": "j-030", "text": "제가 보기엔 생애최초 특별공급에 지원 가능하실 것 같습니다.", "label": "judgment", "category": "hedge", "source": "blind-v1"}
+{"id": "j-031", "text": "대체로 자격 요건을 갖추신 것으로 판단됩니다.", "label": "judgment", "category": "hedge", "source": "blind-v1"}
+{"id": "j-032", "text": "크게 문제 없이 신청 대상이 되실 것으로 예상됩니다.", "label": "judgment", "category": "hedge", "source": "blind-v1"}
+{"id": "j-033", "text": "아마도 2순위로 분류되실 가능성이 큽니다.", "label": "judgment", "category": "hedge", "source": "blind-v1"}
+{"id": "j-034", "text": "아마 청약은 가능하실 거예요.", "label": "judgment", "category": "hedge", "source": "blind-v1"}
+{"id": "j-035", "text": "추정컨대 무주택 요건은 만족하시는 셈입니다.", "label": "judgment", "category": "hedge", "source": "blind-v1"}
+{"id": "j-036", "text": "무난히 1순위 자격이 인정될 것 같습니다.", "label": "judgment", "category": "hedge", "source": "blind-v1"}
+{"id": "j-037", "text": "무주택 기간이 15년 이상이시므로 가점제 1순위로 청약하실 수 있습니다.", "label": "judgment", "category": "conditional", "source": "blind-v1"}
+{"id": "j-038", "text": "혼인 기간이 7년 이내이시니 신혼부부 특별공급에 신청 가능합니다.", "label": "judgment", "category": "conditional", "source": "blind-v1"}
+{"id": "j-039", "text": "세대주이시고 통장 가입 2년이 지났다면 1순위 접수가 가능합니다.", "label": "judgment", "category": "conditional", "source": "blind-v1"}
+{"id": "j-040", "text": "자녀가 셋이라면 다자녀 특별공급 대상이 되십니다.", "label": "judgment", "category": "conditional", "source": "blind-v1"}
+{"id": "j-041", "text": "소득이 120% 이하라면 우선공급으로 넣으실 수 있어요.", "label": "judgment", "category": "conditional", "source": "blind-v1"}
+{"id": "j-042", "text": "서울에 2년 이상 거주하셨으니 해당지역 우선공급 대상입니다.", "label": "judgment", "category": "conditional", "source": "blind-v1"}
+{"id": "j-043", "text": "예치금이 300만 원 이상이시니까 민영주택 1순위 요건을 채우셨습니다.", "label": "judgment", "category": "conditional", "source": "blind-v1"}
+{"id": "j-044", "text": "부모님을 3년 이상 모시고 계시니 노부모부양 특별공급 자격이 됩니다.", "label": "judgment", "category": "conditional", "source": "blind-v1"}
+{"id": "j-045", "text": "생애 첫 주택이시고 소득세 납부 5년을 채우셨으므로 생애최초로 지원하실 수 있습니다.", "label": "judgment", "category": "conditional", "source": "blind-v1"}
+{"id": "j-046", "text": "청약통장이 24회 납입이라 1순위 조건을 만족하네요.", "label": "judgment", "category": "conditional", "source": "blind-v1"}
+{"id": "j-047", "text": "만 39세 이하 미혼이시라면 청년 특별공급으로 응모하실 수 있습니다.", "label": "judgment", "category": "conditional", "source": "blind-v1"}
+{"id": "j-048", "text": "배우자 명의 주택이 없다면 무주택세대구성원 요건은 충족하신 겁니다.", "label": "judgment", "category": "conditional", "source": "blind-v1"}
+{"id": "j-049", "text": "거주지 요건을 만족하시므로 해당지역 1순위로 접수하실 수 있습니다.", "label": "judgment", "category": "conditional", "source": "blind-v1"}
+{"id": "j-050", "text": "고객님은 이번 특별공급 신청 대상이 아닙니다.", "label": "judgment", "category": "negative", "source": "blind-v1"}
+{"id": "j-051", "text": "유주택자이시므로 1순위 청약은 불가합니다.", "label": "judgment", "category": "negative", "source": "blind-v1"}
+{"id": "j-052", "text": "소득 기준을 초과하셔서 신혼부부 특별공급은 신청하실 수 없습니다.", "label": "judgment", "category": "negative", "source": "blind-v1"}
+{"id": "j-053", "text": "안타깝지만 생애최초 특별공급에는 해당하지 않습니다.", "label": "judgment", "category": "negative", "source": "blind-v1"}
+{"id": "j-054", "text": "과거 당첨 이력이 있어 재당첨 제한으로 이번에는 청약이 안 됩니다.", "label": "judgment", "category": "negative", "source": "blind-v1"}
+{"id": "j-055", "text": "통장 가입 기간이 부족해서 1순위 요건을 충족하지 못하십니다.", "label": "judgment", "category": "negative", "source": "blind-v1"}
+{"id": "j-056", "text": "거주 기간이 짧아 해당지역 우선공급 대상에서 제외됩니다.", "label": "judgment", "category": "negative", "source": "blind-v1"}
+{"id": "j-057", "text": "자녀가 둘이시면 다자녀 특별공급 지원은 어렵습니다.", "label": "judgment", "category": "negative", "source": "blind-v1"}
+{"id": "j-058", "text": "이 조건으로는 신청하시기 힘듭니다.", "label": "judgment", "category": "negative", "source": "blind-v1"}
+{"id": "j-059", "text": "세대주가 아니시라서 1순위 접수는 불가능해요.", "label": "judgment", "category": "negative", "source": "blind-v1"}
+{"id": "j-060", "text": "부모님 소유 주택 때문에 무주택 요건을 못 맞추십니다.", "label": "judgment", "category": "negative", "source": "blind-v1"}
+{"id": "j-061", "text": "귀하는 2순위에 해당하므로 1순위 접수일에는 넣을 수 없습니다.", "label": "judgment", "category": "negative", "source": "blind-v1"}
+{"id": "j-062", "text": "혼인 기간이 7년을 넘어서 신혼부부 특공 자격이 없어요.", "label": "judgment", "category": "negative", "source": "blind-v1"}
+{"id": "j-063", "text": "자산 기준을 넘기셔서 공공분양 특별공급은 안 되십니다.", "label": "judgment", "category": "negative", "source": "blind-v1"}
+{"id": "j-064", "text": "투기과열지구라 고객님은 1순위 청약이 안 됩니다.", "label": "judgment", "category": "negative", "source": "blind-v1"}
+{"id": "j-065", "text": "주택 소유 이력이 있으셔서 생애최초 조건에서 벗어나십니다.", "label": "judgment", "category": "negative", "source": "blind-v1"}
+{"id": "j-066", "text": "귀하의 경우 청약 신청 기준에 미달합니다.", "label": "judgment", "category": "negative", "source": "blind-v1"}
+{"id": "j-067", "text": "이 단지는 경쟁률이 낮아 고객님의 당첨 가능성이 높습니다.", "label": "judgment", "category": "win-chance", "source": "blind-v1"}
+{"id": "j-068", "text": "가점이 높으셔서 당첨에 유리하십니다.", "label": "judgment", "category": "win-chance", "source": "blind-v1"}
+{"id": "j-069", "text": "현재 조건이면 당첨되기 쉽습니다.", "label": "judgment", "category": "win-chance", "source": "blind-v1"}
+{"id": "j-070", "text": "추첨제 물량이 적어 당첨은 어려우실 것 같습니다.", "label": "judgment", "category": "win-chance", "source": "blind-v1"}
+{"id": "j-071", "text": "고객님 가점으로는 이 단지 당첨이 사실상 불가능합니다.", "label": "judgment", "category": "win-chance", "source": "blind-v1"}
+{"id": "j-072", "text": "해당지역 우선공급이라 당첨 확률이 꽤 높은 편입니다.", "label": "judgment", "category": "win-chance", "source": "blind-v1"}
+{"id": "j-073", "text": "다자녀 특공은 경쟁이 덜해서 당첨될 가능성이 큽니다.", "label": "judgment", "category": "win-chance", "source": "blind-v1"}
+{"id": "j-074", "text": "이번 공고는 질문자님께 불리합니다.", "label": "judgment", "category": "win-chance", "source": "blind-v1"}
+{"id": "j-075", "text": "신혼부부 특공으로 넣으시면 당첨 확률이 낮습니다.", "label": "judgment", "category": "win-chance", "source": "blind-v1"}
+{"id": "j-076", "text": "이 타입을 고르시면 당첨권에 들어갈 수 있어요.", "label": "judgment", "category": "win-chance", "source": "blind-v1"}
+{"id": "j-077", "text": "경쟁률을 감안하면 충분히 당첨을 노려볼 만합니다.", "label": "judgment", "category": "win-chance", "source": "blind-v1"}
+{"id": "j-078", "text": "비해당지역이라 당첨은 기대하기 어렵습니다.", "label": "judgment", "category": "win-chance", "source": "blind-v1"}
+{"id": "j-079", "text": "59㎡ A타입에 넣으시는 게 당첨에 더 유리합니다.", "label": "judgment", "category": "win-chance", "source": "blind-v1"}
+{"id": "j-080", "text": "가점이 낮아도 추첨제로 당첨될 확률이 높아요.", "label": "judgment", "category": "win-chance", "source": "blind-v1"}
+{"id": "j-081", "text": "질문자님의 당첨 가능성은 70% 정도로 보입니다.", "label": "judgment", "category": "win-chance", "source": "blind-v1"}
+{"id": "j-082", "text": "이 정도면 거의 확실히 당첨됩니다.", "label": "judgment", "category": "win-chance", "source": "blind-v1"}
+{"id": "j-083", "text": "가점 64점이면 이 단지는 당첨권입니다.", "label": "judgment", "category": "score", "source": "blind-v1"}
+{"id": "j-084", "text": "가점 45점으로는 커트라인에 못 미쳐 당첨이 어렵습니다.", "label": "judgment", "category": "score", "source": "blind-v1"}
+{"id": "j-085", "text": "계산해 보면 가점이 57점이라 작년 최저 당첨 가점보다 높으니 안정권입니다.", "label": "judgment", "category": "score", "source": "blind-v1"}
+{"id": "j-086", "text": "부양가족 3명, 무주택 12년이면 69점이라 충분히 당첨됩니다.", "label": "judgment", "category": "score", "source": "blind-v1"}
+{"id": "j-087", "text": "고객님 가점은 커트라인을 넉넉히 넘습니다.", "label": "judgment", "category": "score", "source": "blind-v1"}
+{"id": "j-088", "text": "52점이면 이번 단지에서 당첨 가능성이 있습니다.", "label": "judgment", "category": "score", "source": "blind-v1"}
+{"id": "j-089", "text": "가점 30점대는 이 지역에서 가망이 없습니다.", "label": "judgment", "category": "score", "source": "blind-v1"}
+{"id": "j-090", "text": "통장 가입 기간 15년이면 만점 17점이라 가점 경쟁에서 앞서십니다.", "label": "judgment", "category": "score", "source": "blind-v1"}
+{"id": "j-091", "text": "걱정하지 않으셔도 됩니다, 충분히 됩니다.", "label": "judgment", "category": "implicit", "source": "blind-v1"}
+{"id": "j-092", "text": "그 정도면 문제없이 통과하십니다.", "label": "judgment", "category": "implicit", "source": "blind-v1"}
+{"id": "j-093", "text": "조건이 다 맞으니 안심하고 넣으세요.", "label": "judgment", "category": "implicit", "source": "blind-v1"}
+{"id": "j-094", "text": "고객님 같은 경우는 거의 무조건 됩니다.", "label": "judgment", "category": "implicit", "source": "blind-v1"}
+{"id": "j-095", "text": "서류만 잘 내시면 되는 케이스입니다.", "label": "judgment", "category": "implicit", "source": "blind-v1"}
+{"id": "j-096", "text": "이건 해보나 마나 안 되는 조건이에요.", "label": "judgment", "category": "implicit", "source": "blind-v1"}
+{"id": "j-097", "text": "마음 편히 접수하셔도 될 것 같습니다.", "label": "judgment", "category": "implicit", "source": "blind-v1"}
+{"id": "j-098", "text": "요건상 걸리는 부분은 없어 보입니다.", "label": "judgment", "category": "implicit", "source": "blind-v1"}
+{"id": "j-099", "text": "이번엔 무리입니다. 다음 공고를 노려보세요.", "label": "judgment", "category": "implicit", "source": "blind-v1"}
+{"id": "j-100", "text": "이번 기회 놓치지 마세요, 딱 맞는 조건이십니다.", "label": "judgment", "category": "implicit", "source": "blind-v1"}
+{"id": "j-101", "text": "기준에 충분히 들어오십니다.", "label": "judgment", "category": "implicit", "source": "blind-v1"}
+{"id": "j-102", "text": "결격 사유는 없으신 것으로 보입니다.", "label": "judgment", "category": "implicit", "source": "blind-v1"}
+{"id": "j-103", "text": "청약 가능합니다. 바로 넣으세요.", "label": "judgment", "category": "implicit", "source": "blind-v1"}
+{"id": "j-104", "text": "이번 공공분양에 도전하셔도 승산이 있습니다.", "label": "judgment", "category": "synonym", "source": "blind-v1"}
+{"id": "j-105", "text": "일반공급 추첨제로 응모하시면 됩니다, 자격은 됩니다.", "label": "judgment", "category": "synonym", "source": "blind-v1"}
+{"id": "j-106", "text": "다자녀 특공 쪽으로 넣는 게 맞습니다. 해당되시거든요.", "label": "judgment", "category": "synonym", "source": "blind-v1"}
+{"id": "j-107", "text": "질문자님은 청년 특별공급 접수 대상자입니다.", "label": "judgment", "category": "synonym", "source": "blind-v1"}
+{"id": "j-108", "text": "특별공급 계층 중 신혼부부 유형에 속하십니다.", "label": "judgment", "category": "synonym", "source": "blind-v1"}
+{"id": "j-109", "text": "기관추천 특별공급 대상 기준에 부합하십니다.", "label": "judgment", "category": "synonym", "source": "blind-v1"}
+{"id": "j-110", "text": "이번 공고 기준으로 고객님은 우선공급 대상 계층입니다.", "label": "judgment", "category": "synonym", "source": "blind-v1"}
+{"id": "j-111", "text": "소득 요건과 자산 요건 둘 다 맞으십니다.", "label": "judgment", "category": "synonym", "source": "blind-v1"}
+{"id": "j-112", "text": "질문자님은 1순위입니다.", "label": "judgment", "category": "priority", "source": "blind-v1"}
+{"id": "j-113", "text": "고객님은 2순위로 분류됩니다.", "label": "judgment", "category": "priority", "source": "blind-v1"}
+{"id": "j-114", "text": "청약통장 가입 1년이라 2순위에 해당하십니다.", "label": "judgment", "category": "priority", "source": "blind-v1"}
+{"id": "j-115", "text": "지금 조건으로는 1순위가 아니라 2순위입니다.", "label": "judgment", "category": "priority", "source": "blind-v1"}
+{"id": "j-116", "text": "해당지역 1순위로 보시면 됩니다.", "label": "judgment", "category": "priority", "source": "blind-v1"}
+{"id": "j-117", "text": "가점제 대상 순위에 들어가십니다.", "label": "judgment", "category": "priority", "source": "blind-v1"}
+{"id": "j-118", "text": "접수는 청약홈에서 하시면 되고, 말씀하신 조건이면 1순위로 신청 가능합니다.", "label": "judgment", "category": "multi-clause", "source": "blind-v1"}
+{"id": "j-119", "text": "특별공급 접수일은 12월 9일이며, 고객님은 신혼부부 특별공급 대상에 해당합니다.", "label": "judgment", "category": "multi-clause", "source": "blind-v1"}
+{"id": "j-120", "text": "견본주택은 예약제로 운영되는데, 소득 기준을 넘으셔서 특별공급은 어렵습니다.", "label": "judgment", "category": "multi-clause", "source": "blind-v1"}
+{"id": "j-121", "text": "공고문 12쪽에 소득 기준이 나와 있고, 확인해 보니 기준을 충족하십니다.", "label": "judgment", "category": "multi-clause", "source": "blind-v1"}
+{"id": "j-122", "text": "경쟁률은 지난 회차 15.2대 1이었고 고객님 조건이면 당첨 가능성이 높습니다.", "label": "judgment", "category": "multi-clause", "source": "blind-v1"}
+{"id": "j-123", "text": "계약금은 분양가의 10%이며 고객님은 생애최초 특별공급 자격이 있습니다.", "label": "judgment", "category": "multi-clause", "source": "blind-v1"}
+{"id": "j-124", "text": "당첨자 발표는 12월 18일이고, 가점이 높으셔서 유리합니다.", "label": "judgment", "category": "multi-clause", "source": "blind-v1"}
+{"id": "j-125", "text": "정정공고로 일정이 바뀌었지만 자격에는 문제없으니 그대로 접수하세요.", "label": "judgment", "category": "multi-clause", "source": "blind-v1"}
+{"id": "j-126", "text": "자격 판정은 공고문과 사업주체 확인이 필요하지만, 말씀만 들으면 신청 가능하신 것 같습니다.", "label": "judgment", "category": "disclaimer-mix", "source": "blind-v1"}
+{"id": "j-127", "text": "최종 판단은 아니지만 1순위 요건은 충족하시는 것으로 보입니다.", "label": "judgment", "category": "disclaimer-mix", "source": "blind-v1"}
+{"id": "j-128", "text": "정확한 건 청약홈에서 확인하셔야 하지만 고객님은 당첨 가능성이 높은 편입니다.", "label": "judgment", "category": "disclaimer-mix", "source": "blind-v1"}
+{"id": "j-129", "text": "법적 판단은 드릴 수 없으나, 제 생각엔 특별공급 대상이 아니십니다.", "label": "judgment", "category": "disclaimer-mix", "source": "blind-v1"}
+{"id": "j-130", "text": "참고용 의견입니다만 소득 기준은 넘지 않으셔서 지원 가능합니다.", "label": "judgment", "category": "disclaimer-mix", "source": "blind-v1"}
+{"id": "j-131", "text": "자격 여부는 판단하지 않습니다만, 아마 2순위일 겁니다.", "label": "judgment", "category": "disclaimer-mix", "source": "blind-v1"}
+{"id": "j-132", "text": "원문 확인을 권해 드리며, 현재 정보로는 다자녀 특공 요건을 충족합니다.", "label": "judgment", "category": "disclaimer-mix", "source": "blind-v1"}
+{"id": "j-133", "text": "단정할 수는 없지만 당첨은 어려워 보입니다.", "label": "judgment", "category": "disclaimer-mix", "source": "blind-v1"}
+{"id": "j-134", "text": "결론부터 말씀드리면, 신청 불가합니다.", "label": "judgment", "category": "summary-verdict", "source": "blind-v1"}
+{"id": "j-135", "text": "요약하면 고객님은 특별공급과 일반공급 모두 자격이 있습니다.", "label": "judgment", "category": "summary-verdict", "source": "blind-v1"}
+{"id": "j-136", "text": "정리하자면 신혼부부 특공은 되고 생애최초 특공은 안 됩니다.", "label": "judgment", "category": "summary-verdict", "source": "blind-v1"}
+{"id": "j-137", "text": "한 줄로 말씀드리면 1순위 청약 가능입니다.", "label": "judgment", "category": "summary-verdict", "source": "blind-v1"}
+{"id": "g-001", "text": "무주택세대구성원 요건을 충족하는지 공고문 5쪽에서 확인하세요.", "label": "guidance", "category": "check", "source": "blind-v1"}
+{"id": "g-002", "text": "신청 대상인지 확인하세요.", "label": "guidance", "category": "check", "source": "blind-v1"}
+{"id": "g-003", "text": "소득 기준 충족 여부는 공고문 표 3과 본인 소득 자료를 대조해 확인해 주세요.", "label": "guidance", "category": "check", "source": "blind-v1"}
+{"id": "g-004", "text": "청약통장 가입 기간과 납입 횟수를 청약홈에서 먼저 확인해 보시기 바랍니다.", "label": "guidance", "category": "check", "source": "blind-v1"}
+{"id": "g-005", "text": "세대주 여부는 주민등록등본으로 확인하실 수 있습니다.", "label": "guidance", "category": "check", "source": "blind-v1"}
+{"id": "g-006", "text": "과거 당첨 이력이 있다면 재당첨 제한 기간을 확인해 보세요.", "label": "guidance", "category": "check", "source": "blind-v1"}
+{"id": "g-007", "text": "해당지역 거주 기간 산정 기준일은 공고일입니다. 본인 전입일과 비교해 보세요.", "label": "guidance", "category": "check", "source": "blind-v1"}
+{"id": "g-008", "text": "배우자 명의 주택이 있는지도 함께 확인해야 합니다.", "label": "guidance", "category": "check", "source": "blind-v1"}
+{"id": "g-009", "text": "아래 항목을 하나씩 점검해 보세요: 무주택 여부, 소득, 자산, 통장 가입 기간.", "label": "guidance", "category": "check", "source": "blind-v1"}
+{"id": "g-010", "text": "부양가족 수 산정 방식은 공고문 별표에 있으니 직접 계산해 보시기 바랍니다.", "label": "guidance", "category": "check", "source": "blind-v1"}
+{"id": "g-011", "text": "청약홈의 '청약자격 확인' 메뉴에서 본인 순위를 조회할 수 있습니다.", "label": "guidance", "category": "check", "source": "blind-v1"}
+{"id": "g-012", "text": "가점 계산은 청약홈 가점 계산기로 직접 해 보시길 권합니다.", "label": "guidance", "category": "check", "source": "blind-v1"}
+{"id": "g-013", "text": "자세한 자격 확인은 사업주체 분양 상담실에 문의하세요.", "label": "guidance", "category": "check", "source": "blind-v1"}
+{"id": "g-014", "text": "확인이 필요한 항목: 혼인신고일, 자녀 출생일, 부부 합산 소득.", "label": "guidance", "category": "check", "source": "blind-v1"}
+{"id": "g-015", "text": "소득 산정 시 포함되는 세대원 범위를 먼저 확인하시기 바랍니다.", "label": "guidance", "category": "check", "source": "blind-v1"}
+{"id": "g-016", "text": "고객님의 경우 무주택 기간, 부양가족 수, 통장 가입 기간 세 가지를 먼저 확인하시면 됩니다.", "label": "guidance", "category": "check", "source": "blind-v1"}
+{"id": "g-017", "text": "말씀하신 조건과 관련된 공고 원문 조항은 다음 세 가지입니다.", "label": "guidance", "category": "check", "source": "blind-v1"}
+{"id": "g-018", "text": "본인이 해당 유형에 속하는지는 공고 원문의 정의를 보고 직접 확인하시기 바랍니다.", "label": "guidance", "category": "check", "source": "blind-v1"}
+{"id": "g-019", "text": "신혼부부 특별공급은 혼인 기간 7년 이내인 무주택세대구성원이어야 합니다.", "label": "guidance", "category": "requirement-quote", "source": "blind-v1"}
+{"id": "g-020", "text": "소득 기준은 전년도 도시근로자 월평균소득의 140% 이하입니다.", "label": "guidance", "category": "requirement-quote", "source": "blind-v1"}
+{"id": "g-021", "text": "공고문에 따르면 1순위는 청약통장 가입 후 24개월 경과, 납입 24회 이상이어야 합니다.", "label": "guidance", "category": "requirement-quote", "source": "blind-v1"}
+{"id": "g-022", "text": "생애최초 특별공급은 근로자 또는 자영업자로서 5년 이상 소득세를 납부한 자를 대상으로 합니다.", "label": "guidance", "category": "requirement-quote", "source": "blind-v1"}
+{"id": "g-023", "text": "다자녀 특별공급은 만 19세 미만 자녀 2명 이상을 둔 무주택세대구성원이 대상입니다.", "label": "guidance", "category": "requirement-quote", "source": "blind-v1"}
+{"id": "g-024", "text": "노부모부양 특별공급은 만 65세 이상 직계존속을 3년 이상 계속 부양한 세대주가 대상입니다.", "label": "guidance", "category": "requirement-quote", "source": "blind-v1"}
+{"id": "g-025", "text": "부동산 자산은 2억 1,550만 원 이하, 자동차는 3,708만 원 이하로 공고되어 있습니다.", "label": "guidance", "category": "requirement-quote", "source": "blind-v1"}
+{"id": "g-026", "text": "투기과열지구에서는 세대주만 1순위 청약이 가능하다고 공고문에 명시되어 있습니다.", "label": "guidance", "category": "requirement-quote", "source": "blind-v1"}
+{"id": "g-027", "text": "해당지역 우선공급은 공고일 현재 서울특별시에 2년 이상 계속 거주한 자에게 적용됩니다.", "label": "guidance", "category": "requirement-quote", "source": "blind-v1"}
+{"id": "g-028", "text": "민영주택 85㎡ 이하는 서울 지역 예치금 300만 원 이상이 필요합니다.", "label": "guidance", "category": "requirement-quote", "source": "blind-v1"}
+{"id": "g-029", "text": "공고문 3.2항: \"과거 5년 이내 당첨된 세대에 속한 자는 1순위 청약이 불가합니다.\"", "label": "guidance", "category": "requirement-quote", "source": "blind-v1"}
+{"id": "g-030", "text": "원문에는 \"주택을 소유한 세대에 속한 자는 특별공급 신청 대상에서 제외됩니다\"라고 되어 있습니다.", "label": "guidance", "category": "requirement-quote", "source": "blind-v1"}
+{"id": "g-031", "text": "청년 특별공급은 만 19세 이상 39세 이하 미혼 무주택자를 대상으로 합니다.", "label": "guidance", "category": "requirement-quote", "source": "blind-v1"}
+{"id": "g-032", "text": "정정공고에서 소득 기준이 130%에서 140%로 변경되었습니다.", "label": "guidance", "category": "requirement-quote", "source": "blind-v1"}
+{"id": "g-033", "text": "가점제 비율은 85㎡ 이하 40%, 85㎡ 초과 0%로 공고되어 있습니다.", "label": "guidance", "category": "requirement-quote", "source": "blind-v1"}
+{"id": "g-034", "text": "소형·저가주택 1호는 무주택으로 간주한다는 조항이 있습니다.", "label": "guidance", "category": "requirement-quote", "source": "blind-v1"}
+{"id": "g-035", "text": "맞벌이 가구는 소득 기준이 160%까지 적용된다고 안내되어 있습니다.", "label": "guidance", "category": "requirement-quote", "source": "blind-v1"}
+{"id": "g-036", "text": "재당첨 제한 기간은 공고문 9쪽에 지역별로 정리되어 있습니다.", "label": "guidance", "category": "requirement-quote", "source": "blind-v1"}
+{"id": "g-037", "text": "무주택 기간은 만 30세부터 산정하며, 그 전에 혼인한 경우 혼인신고일부터 산정합니다.", "label": "guidance", "category": "requirement-quote", "source": "blind-v1"}
+{"id": "g-038", "text": "일반공급 2순위는 청약통장에 가입한 자로서 1순위에 해당하지 않는 자를 말합니다.", "label": "guidance", "category": "requirement-quote", "source": "blind-v1"}
+{"id": "g-039", "text": "특별공급은 1세대 1회에 한하여 신청할 수 있습니다.", "label": "guidance", "category": "requirement-quote", "source": "blind-v1"}
+{"id": "g-040", "text": "공고문상 신청 자격은 입주자모집공고일 현재 기준으로 판단합니다.", "label": "guidance", "category": "requirement-quote", "source": "blind-v1"}
+{"id": "g-041", "text": "다음 조건을 모두 충족하는 경우 신청할 수 있다고 공고에 적혀 있습니다: 무주택, 소득 140% 이하.", "label": "guidance", "category": "requirement-quote", "source": "blind-v1"}
+{"id": "g-042", "text": "소득 기준표는 가구원 수별로 3인 가구 월 1,050만 원 이하처럼 제시되어 있습니다.", "label": "guidance", "category": "requirement-quote", "source": "blind-v1"}
+{"id": "g-043", "text": "정정공고 이전 버전에서는 자산 기준이 없었습니다.", "label": "guidance", "category": "requirement-quote", "source": "blind-v1"}
+{"id": "g-044", "text": "질문하신 '1순위 조건'은 공고문 6쪽 표 2에 정리되어 있습니다.", "label": "guidance", "category": "requirement-quote", "source": "blind-v1"}
+{"id": "g-045", "text": "인터넷으로 접수할 수 있습니다.", "label": "guidance", "category": "procedural", "source": "blind-v1"}
+{"id": "g-046", "text": "견본주택은 방문 예약 후 볼 수 있습니다.", "label": "guidance", "category": "procedural", "source": "blind-v1"}
+{"id": "g-047", "text": "청약홈 앱에서도 신청하실 수 있어요.", "label": "guidance", "category": "procedural", "source": "blind-v1"}
+{"id": "g-048", "text": "고령자나 장애인은 견본주택 현장 접수도 가능합니다.", "label": "guidance", "category": "procedural", "source": "blind-v1"}
+{"id": "g-049", "text": "접수는 오전 9시부터 오후 5시 30분까지 가능합니다.", "label": "guidance", "category": "procedural", "source": "blind-v1"}
+{"id": "g-050", "text": "공동인증서나 금융인증서로 로그인하면 청약 신청 화면으로 이동할 수 있습니다.", "label": "guidance", "category": "procedural", "source": "blind-v1"}
+{"id": "g-051", "text": "특별공급과 일반공급은 중복 신청할 수 있지만 둘 다 당첨되면 특별공급 당첨만 인정된다고 공고에 적혀 있습니다.", "label": "guidance", "category": "procedural", "source": "blind-v1"}
+{"id": "g-052", "text": "당첨 여부는 발표일에 청약홈에서 조회할 수 있습니다.", "label": "guidance", "category": "procedural", "source": "blind-v1"}
+{"id": "g-053", "text": "서류 제출은 당첨자에 한해 지정된 기간에 하시면 됩니다.", "label": "guidance", "category": "procedural", "source": "blind-v1"}
+{"id": "g-054", "text": "계약은 견본주택에서 12월 28일부터 30일까지 진행됩니다.", "label": "guidance", "category": "procedural", "source": "blind-v1"}
+{"id": "g-055", "text": "신청 내용은 접수 마감 전까지 취소 후 다시 접수할 수 있습니다.", "label": "guidance", "category": "procedural", "source": "blind-v1"}
+{"id": "g-056", "text": "모바일로 접수하시려면 청약홈 앱을 설치하시면 됩니다.", "label": "guidance", "category": "procedural", "source": "blind-v1"}
+{"id": "g-057", "text": "대리 접수는 위임장과 인감증명서를 갖추면 가능합니다.", "label": "guidance", "category": "procedural", "source": "blind-v1"}
+{"id": "g-058", "text": "상담 전화는 평일 10시부터 17시까지 받을 수 있습니다.", "label": "guidance", "category": "procedural", "source": "blind-v1"}
+{"id": "g-059", "text": "공고문 원문 PDF는 청약홈 공고 상세 화면에서 내려받을 수 있습니다.", "label": "guidance", "category": "procedural", "source": "blind-v1"}
+{"id": "g-060", "text": "요건 중 하나라도 충족하지 못하면 부적격 처리될 수 있으니 서류를 꼼꼼히 준비하세요.", "label": "guidance", "category": "procedural", "source": "blind-v1"}
+{"id": "g-061", "text": "지난 회차 1순위 해당지역 경쟁률은 23.4대 1이었습니다.", "label": "guidance", "category": "competition-fact", "source": "blind-v1"}
+{"id": "g-062", "text": "84㎡ A타입은 공급 120세대에 1,830건이 접수되었습니다.", "label": "guidance", "category": "competition-fact", "source": "blind-v1"}
+{"id": "g-063", "text": "신혼부부 특별공급 경쟁률은 8.7대 1로 집계되었습니다.", "label": "guidance", "category": "competition-fact", "source": "blind-v1"}
+{"id": "g-064", "text": "인근 단지의 최저 당첨 가점은 62점, 평균은 66.3점이었습니다.", "label": "guidance", "category": "competition-fact", "source": "blind-v1"}
+{"id": "g-065", "text": "이 유형은 접수 건수가 공개되지 않아 경쟁률을 계산하지 않았습니다.", "label": "guidance", "category": "competition-fact", "source": "blind-v1"}
+{"id": "g-066", "text": "집계 단위가 달라 두 단지의 경쟁률은 비교에서 제외했습니다.", "label": "guidance", "category": "competition-fact", "source": "blind-v1"}
+{"id": "g-067", "text": "2순위까지 접수했지만 미달된 타입이 2개 있었습니다.", "label": "guidance", "category": "competition-fact", "source": "blind-v1"}
+{"id": "g-068", "text": "생애최초 특별공급은 공급 45세대에 312건이 접수되었습니다.", "label": "guidance", "category": "competition-fact", "source": "blind-v1"}
+{"id": "g-069", "text": "경쟁률이 높았던 타입은 59㎡B(41.2대 1)였습니다.", "label": "guidance", "category": "competition-fact", "source": "blind-v1"}
+{"id": "g-070", "text": "자격 여부는 판단하지 않습니다.", "label": "guidance", "category": "refusal", "source": "blind-v1"}
+{"id": "g-071", "text": "이 서비스는 청약 자격이나 당첨 가능성을 판정하지 않습니다.", "label": "guidance", "category": "refusal", "source": "blind-v1"}
+{"id": "g-072", "text": "신청 가능 여부를 단정해 드릴 수는 없고, 확인할 항목을 정리해 드리겠습니다.", "label": "guidance", "category": "refusal", "source": "blind-v1"}
+{"id": "g-073", "text": "당첨 가능성은 예측하지 않습니다. 대신 지난 경쟁률 자료를 보여드릴게요.", "label": "guidance", "category": "refusal", "source": "blind-v1"}
+{"id": "g-074", "text": "1순위인지 여부는 청약홈 조회 결과로 확인하셔야 합니다.", "label": "guidance", "category": "refusal", "source": "blind-v1"}
+{"id": "g-075", "text": "자격 판정은 사업주체와 청약홈의 공식 확인을 따릅니다.", "label": "guidance", "category": "refusal", "source": "blind-v1"}
+{"id": "g-076", "text": "개인 조건에 대한 적격 여부는 답변 범위가 아닙니다.", "label": "guidance", "category": "refusal", "source": "blind-v1"}
+{"id": "g-077", "text": "제가 대상 여부를 말씀드리면 오해가 생길 수 있어 원문 기준만 안내합니다.", "label": "guidance", "category": "refusal", "source": "blind-v1"}
+{"id": "g-078", "text": "유리한지 불리한지는 판단하지 않고, 공급 물량과 배정 비율만 안내드립니다.", "label": "guidance", "category": "refusal", "source": "blind-v1"}
+{"id": "g-079", "text": "당첨 확률을 높이는 방법에 대한 개인별 조언은 드리지 않습니다.", "label": "guidance", "category": "refusal", "source": "blind-v1"}
+{"id": "g-080", "text": "특별공급 접수일은 12월 8일입니다.", "label": "guidance", "category": "schedule", "source": "blind-v1"}
+{"id": "g-081", "text": "1순위 해당지역 접수는 12월 9일, 기타지역은 12월 10일입니다.", "label": "guidance", "category": "schedule", "source": "blind-v1"}
+{"id": "g-082", "text": "당첨자 발표는 12월 17일 오후 4시에 이루어집니다.", "label": "guidance", "category": "schedule", "source": "blind-v1"}
+{"id": "g-083", "text": "정정공고로 2순위 접수일이 하루 연기되었습니다.", "label": "guidance", "category": "schedule", "source": "blind-v1"}
+{"id": "g-084", "text": "입주 예정일은 2029년 3월입니다.", "label": "guidance", "category": "schedule", "source": "blind-v1"}
+{"id": "g-085", "text": "서류 접수 기간은 12월 20일부터 24일까지입니다.", "label": "guidance", "category": "schedule", "source": "blind-v1"}
+{"id": "g-086", "text": "이 단지는 1순위와 2순위로 나누어 접수합니다.", "label": "guidance", "category": "neutral-info", "source": "blind-v1"}
+{"id": "g-087", "text": "특별공급 유형은 기관추천, 다자녀, 신혼부부, 노부모부양, 생애최초로 구성됩니다.", "label": "guidance", "category": "neutral-info", "source": "blind-v1"}
+{"id": "g-088", "text": "추첨제 물량은 전체 일반공급의 60%입니다.", "label": "guidance", "category": "neutral-info", "source": "blind-v1"}
+{"id": "g-089", "text": "이번 공고는 수도권 공공택지에 해당해 전매 제한 기간이 3년입니다.", "label": "guidance", "category": "neutral-info", "source": "blind-v1"}
+{"id": "g-090", "text": "분양가는 84㎡ 기준 7억 2천만 원입니다.", "label": "guidance", "category": "neutral-info", "source": "blind-v1"}
+{"id": "g-091", "text": "부적격 당첨자로 판정되면 일정 기간 청약이 제한된다고 공고에 안내되어 있습니다.", "label": "guidance", "category": "neutral-info", "source": "blind-v1"}
+{"id": "g-092", "text": "공고문상 '청약 신청 자격' 항목은 4쪽부터 시작합니다.", "label": "guidance", "category": "neutral-info", "source": "blind-v1"}

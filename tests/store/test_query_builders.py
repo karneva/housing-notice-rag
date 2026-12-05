@@ -5,6 +5,7 @@ import pytest
 from housing_rag.domain import META_REGION, META_SUPPLY_TYPES, QueryConditions
 from housing_rag.store import schema
 from housing_rag.store.retrieval import (
+    SECTION_FILTER_SQL,
     MetadataFilters,
     build_keyword_query,
     build_vector_query,
@@ -88,7 +89,8 @@ def test_vector_post_overfetches_then_filters_outside():
 def test_vector_without_filters_keeps_scope_filters_only():
     sql, params = build_vector_query([1.0], k=3)
     assert "region_prefix" not in params and "supply_types" not in params
-    assert "metadata->>" not in sql
+    # 메타데이터 조건은 정정 안내 박스 구역 필터(항상 적용)뿐이다
+    assert sql.count("metadata->>") == 1 and SECTION_FILTER_SQL in sql
     assert "c.valid_to_version IS NULL" in sql
     assert "b.publish_seq <= sp.publish_seq" in sql
 
@@ -148,15 +150,33 @@ def test_keyword_pre_query():
     assert params["tsquery"] == "특별공급 | 특별 | 별공 | 공급"
     assert params["limit"] == 4
     where_part = sql.split("ORDER BY")[0]
-    assert "c.search_tokens @@ to_tsquery('simple', %(tsquery)s)" in where_part
+    expr = schema.keyword_tsvector_sql("c")
+    assert expr == "chunk_search_tokens_v1(c.heading, c.text)"
+    assert f"{expr} @@ to_tsquery('simple', %(tsquery)s)" in where_part
     assert "LIKE %(region_prefix)s" in where_part
-    assert "ts_rank_cd(c.search_tokens" in sql
+    assert f"ts_rank_cd({expr}" in sql
+    assert "search_tokens @@" not in sql.replace("chunk_search_tokens_v1", "")
+
+
+def test_keyword_legacy_column_source_matches_old_sql():
+    """마이그레이션 전 DB용 'column' 출처는 예전 SQL과 같은 열 참조를 쓴다."""
+    sql, _ = build_keyword_query("특별공급", k=4, keyword_source="column")
+    assert "c.search_tokens @@ to_tsquery('simple', %(tsquery)s)" in sql
+    assert "ts_rank_cd(c.search_tokens," in sql
+    assert "chunk_search_tokens_v1" not in sql
+    sql, _ = build_keyword_query("공급", k=2, filter_mode="post", keyword_source="column")
+    inner, _ = _split_post(sql)
+    assert "WHERE search_tokens @@" in inner
+    with pytest.raises(ValueError):
+        build_keyword_query("공급", k=2, keyword_source="stored")  # type: ignore[arg-type]
 
 
 def test_keyword_post_query_filters_outside():
     sql, params = build_keyword_query("공급", k=2, filters=FILTERS, filter_mode="post", overfetch=3)
     inner, outer = _split_post(sql)
-    assert "search_tokens @@" in inner
+    # 안쪽 질의는 별칭 없는 열 이름으로 같은 식을 쓴다 (인덱스 식과 같은 모양)
+    assert f"WHERE {schema.keyword_tsvector_sql(None)} @@" in inner
+    assert "ts_rank_cd(chunk_search_tokens_v1(heading, text)," in inner
     assert "metadata" not in inner and "valid_to_version" not in inner
     assert params["candidate_limit"] == 6
     assert "LIKE %(region_prefix)s" in outer and "c.valid_to_version IS NULL" in outer
@@ -220,8 +240,53 @@ def test_migration_uses_dimension_and_hnsw_params():
     assert "USING hnsw (embedding vector_cosine_ops)" in statements
     assert "WITH (m = 12, ef_construction = 40)" in statements
     assert "UNIQUE (chunk_key, valid_from_version)" in statements
-    assert "USING gin (search_tokens)" in statements
+    assert "USING gin (chunk_search_tokens_v1(heading, text))" in statements
+    # tsvector는 저장하지 않는다: 새 표에 열이 없고, 옛 표의 열은 지운다
+    assert "search_tokens      tsvector" not in statements
+    assert "ALTER TABLE chunks DROP COLUMN IF EXISTS search_tokens" in statements
     assert "CHECK (status IN ('validating', 'published', 'failed'))" in statements
+
+
+@pytest.mark.parametrize("filter_mode", ["pre", "post"])
+def test_vector_query_casts_to_storage_type(filter_mode):
+    sql, _ = build_vector_query([1.0], k=3, filter_mode=filter_mode, storage="halfvec")
+    assert sql.count("%(qvec)s::halfvec") == 2 and "::vector" not in sql
+    sql, _ = build_vector_query([1.0], k=3, filter_mode=filter_mode)
+    assert sql.count("%(qvec)s::vector") == 2  # 기본값은 vector
+
+
+def test_vector_query_rejects_unknown_storage():
+    with pytest.raises(ValueError):
+        build_vector_query([1.0], k=3, storage="vector; DROP TABLE chunks")  # type: ignore[arg-type]
+
+
+def test_halfvec_migration_uses_matching_column_and_opclass():
+    statements = " ".join(schema.migration_statements(512, storage="halfvec"))
+    assert re.search(r"embedding\s+halfvec\(512\) NOT NULL", statements)
+    assert "USING hnsw (embedding halfvec_cosine_ops)" in statements
+    assert "vector_cosine_ops" not in statements
+
+
+def test_migration_can_skip_vector_index():
+    statements = " ".join(schema.migration_statements(8, include_vector_index=False))
+    assert "USING hnsw" not in statements
+    assert "USING gin (chunk_search_tokens_v1(heading, text))" in statements  # 다른 인덱스는 그대로
+
+
+def test_hnsw_dimension_limit_depends_on_storage():
+    # vector HNSW는 2000차원, halfvec은 4000차원까지
+    with pytest.raises(ValueError, match="halfvec"):
+        schema.migration_statements(3072)
+    assert schema.migration_statements(3072, storage="halfvec")
+    assert schema.migration_statements(3072, include_vector_index=False)  # 열만은 가능
+
+
+@pytest.mark.parametrize("storage", ["float8", "", "VECTOR", "halfvec(2)"])
+def test_schema_rejects_unknown_storage(storage):
+    with pytest.raises(ValueError):
+        schema.migration_statements(8, storage=storage)
+    with pytest.raises(ValueError):
+        schema.hnsw_index_statement(storage=storage)
 
 
 def test_migration_adds_new_columns_in_place():
@@ -275,3 +340,53 @@ def test_region_indicators_follow_domain_region_stats():
         RegionIndicator("세종", "gdp", 1.0, date(2025, 12, 31))
     with pytest.raises(ValueError):
         RegionIndicator("세종", "population", float("nan"), date(2025, 12, 31))
+
+
+# --- 키워드 tsvector 함수 (식 인덱스) ----------------------------------------
+
+
+def test_search_tokens_function_is_created_before_its_index():
+    statements = schema.migration_statements(8)
+    function_at = next(i for i, s in enumerate(statements) if "CREATE OR REPLACE FUNCTION" in s)
+    index_at = statements.index(schema.keyword_index_statement())
+    chunks_at = next(
+        i for i, s in enumerate(statements) if "CREATE TABLE IF NOT EXISTS chunks" in s
+    )
+    drop_at = next(
+        i for i, s in enumerate(statements) if "DROP COLUMN IF EXISTS search_tokens" in s
+    )
+    assert chunks_at < function_at < index_at < drop_at
+
+
+def test_search_tokens_function_is_immutable_and_catalog_only():
+    """인덱스 식 함수: IMMUTABLE, 비용 표시, pg_catalog 객체만 (유지보수 search_path 제한)."""
+    ddl = schema.search_tokens_function_statement()
+    assert ddl.startswith(
+        "CREATE OR REPLACE FUNCTION chunk_search_tokens_v1(heading text, body text)"
+    )
+    assert "IMMUTABLE STRICT PARALLEL SAFE" in ddl
+    assert f"COST {schema.SEARCH_TOKENS_FUNCTION_COST}" in ddl
+    body = schema.search_tokens_function_body()
+    assert body in ddl and body == body.strip()
+    # 호출하는 함수는 모두 pg_catalog로 한정한다
+    called = set(re.findall(r"([a-z_][a-z_0-9.]*)\(", body))
+    assert called <= {
+        "pg_catalog.normalize",
+        "pg_catalog.strpos",
+        "pg_catalog.chr",
+        "pg_catalog.replace",
+        "pg_catalog.lower",
+        "pg_catalog.regexp_replace",
+        "pg_catalog.string_to_array",
+        "pg_catalog.length",
+        "pg_catalog.substr",
+        "pg_catalog.to_tsvector",
+        "pg_catalog.array_to_string",
+    }, called
+    assert "'pg_catalog.simple'::pg_catalog.regconfig" in body
+
+
+def test_keyword_tsvector_sql_rejects_bad_alias():
+    assert schema.keyword_tsvector_sql(None) == "chunk_search_tokens_v1(heading, text)"
+    with pytest.raises(ValueError):
+        schema.keyword_tsvector_sql("c; DROP TABLE chunks")

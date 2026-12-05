@@ -225,7 +225,7 @@ class _Cursor:
     def __exit__(self, *exc):
         return False
 
-    def execute(self, sql, params=None):
+    def execute(self, sql, params=None, *, prepare=None):
         self._executed.append((sql, params))
 
     def fetchall(self):
@@ -269,7 +269,8 @@ def test_search_sends_expanded_aliases_to_both_queries():
 
     search = HybridNoticeSearch(factory, _Embedder())
     search.search("소득 기준", QueryConditions(supply_types=("신혼부부 특공",)), k=5)
-    queries = [(sql, p) for sql, p in conn.executed if p is not None]
+    # 검색 질의만 (키워드 statement_timeout 상한 설정문은 빼고)
+    queries = [(sql, p) for sql, p in conn.executed if p is not None and "FROM chunks" in sql]
     assert len(queries) == 2  # 벡터 + 키워드
     for sql, params in queries:
         assert SUPPLY_TYPE_FILTER_SQL in sql

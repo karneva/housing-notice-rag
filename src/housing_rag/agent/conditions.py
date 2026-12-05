@@ -2,22 +2,43 @@
 
 - RuleBasedExtractor: 결정적 규칙 기반. 테스트·LLM 장애 시 대체 경로.
 - ClaudeExtractor: Anthropic SDK 구조화 출력. 거절·파싱 실패 시 규칙 기반으로 되돌아간다.
+- OpenAIExtractor: OpenAI Responses API 구조화 출력. 같은 스키마·같은 표준화(to_conditions),
+  같은 대체 규칙에 더해 벽시계 마감·대체 사유 기록.
+- LLM 추출기는 extract_with_outcome(호출별 출처)과 extract_or_raise(대체면 ExtractorFellBack
+  하위 예외)를 함께 제공한다. 그래프 연결은 reporting_extract 참고.
+
+공급자 선택은 housing_rag.llm.settings.build_extractor가 환경 변수로 정한다.
 
 어느 쪽이든 자격 판정은 하지 않는다. 질문에 드러난 조건만 옮긴다.
 """
 
 from __future__ import annotations
 
+import calendar
+import logging
 import re
+import threading
+import time
+from collections import Counter
 from collections.abc import Callable
-from dataclasses import replace
+from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeoutError
+from dataclasses import dataclass, replace
 from datetime import date
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
+from housing_rag.analytics.competition import WHOLE_HISTORY, lookback_start
 from housing_rag.domain import QueryConditions
+from housing_rag.regions import CITIES, PROVINCES
 
+if TYPE_CHECKING:
+    from housing_rag.llm.usage import UsageMeter
+
+_log = logging.getLogger(__name__)
+
+# ClaudeExtractor 기본 모델. 실제 값은 설정(ANTHROPIC_EXTRACT_MODEL)으로 바꾼다.
 CLAUDE_MODEL = "claude-opus-5-5"
 
 
@@ -29,38 +50,65 @@ class ConditionExtractor(Protocol):
 # 규칙 기반
 # ---------------------------------------------------------------------------
 
-# (표준 지역명, 질문에 나올 수 있는 표기). 긴 표기를 먼저 둬서
-# "세종특별자치시"가 통째로 잡히게 한다. "경기 광주"는 광주광역시와 다른 곳이라 따로 둔다.
+# (표준 지역명, 질문에 나올 수 있는 표기). 표는 housing_rag.regions가 소유한다.
+# - 시도 17곳은 긴 이름·옛 이름·짧은 이름을 모두 받아 짧은 시도 키로 맞춘다
+#   ('충청북도' → '충북', '강원도'·'강원특별자치도' → '강원', '전라북도' → '전북').
+# - 시(청주·수원 등)는 시 이름 그대로 둔다. 통근 도구가 시 단위로 단지를 거르기 때문이다.
+#   경쟁률 도구만 regions.competition_region으로 시도 키로 바꾼다.
+# - 같은 위치에서 겹치면 표에서 앞선 항목이 이긴다. 시를 시도보다 먼저 둬서 "경기도 광주시"가
+#   '경기'가 아니라 '경기 광주'로 잡히게 한다. "광주"(광역시)와 "경기 광주"는 다른 곳이다.
 REGION_ALIASES: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("경기 광주", ("경기도 광주시", "경기도 광주", "경기 광주시", "경기 광주")),
-    ("세종", ("세종특별자치시", "세종시", "세종")),
-    ("대전", ("대전광역시", "대전시", "대전")),
-    ("청주", ("청주시", "청주")),
-    ("공주", ("공주시", "공주")),
-    ("천안", ("천안시", "천안")),
-    ("아산", ("아산시", "아산")),
-    ("서울", ("서울특별시", "서울시", "서울")),
-    ("부산", ("부산광역시", "부산시", "부산")),
-    ("대구", ("대구광역시", "대구시", "대구")),
-    ("인천", ("인천광역시", "인천시", "인천")),
-    ("광주", ("광주광역시", "광주시", "광주")),
-    ("울산", ("울산광역시", "울산시", "울산")),
-    ("수원", ("수원시", "수원")),
-    ("화성", ("화성시", "화성")),
-    ("평택", ("평택시", "평택")),
+    *((city, forms) for city, forms, _ in CITIES),
+    *PROVINCES,
 )
 
-# 키워드 → 원문 기준 공급 유형명
+# 키워드 → 원문 기준 공급 유형명. 경쟁률 적재 데이터(sources.competition_api)에 있는 유형을
+# 모두 받는다: 특별공급 8개 유형 + 일반공급(1순위·2순위는 아래 _GENERAL_RANK).
 SUPPLY_TYPE_KEYWORDS: tuple[tuple[str, str], ...] = (
     ("신혼부부", "신혼부부 특별공급"),
     ("생애최초", "생애최초 특별공급"),
     ("다자녀", "다자녀가구 특별공급"),
     ("노부모", "노부모부양 특별공급"),
     ("기관추천", "기관추천 특별공급"),
+    ("이전기관", "이전기관 특별공급"),
+    ("이전 기관", "이전기관 특별공급"),
     ("신생아", "신생아 특별공급"),
     ("청년", "청년 특별공급"),
     ("일반공급", "일반공급"),
 )
+GENERAL_UMBRELLA = "일반공급"
+GENERAL_SECOND_RANK = "일반공급 2순위"
+# 일반공급 순위: '일반공급 2순위', '일반 2순위', '2순위'. 앞에 '일반(공급)'이 없는 'N순위'는
+# 특별공급 이야기가 없을 때만 일반공급 순위로 본다(신혼부부 특별공급에도 1·2순위가 있다).
+# 1순위는 상위 구분 '일반공급'으로 옮긴다(경쟁률 범위는 일반공급 1순위, 근거 검색은 일반공급
+# 전체 조항). 2순위는 그 유형을 직접 가리킨다.
+_GENERAL_RANK = re.compile(r"(일반\s*(?:공급)?\s*)?(?<!\d)([12])\s*순위")
+_SPECIAL_SUPPLY_WORD = re.compile(r"특별\s*공급|특공")
+
+
+def find_supply_types(text: str) -> tuple[str, ...]:
+    """질문(또는 LLM이 낸 공급 유형 값)에 나온 공급 유형 (나온 순서, 중복 제거).
+
+    - 특별공급 유형과 '일반공급'은 키워드(SUPPLY_TYPE_KEYWORDS).
+    - '1순위'는 '일반공급', '2순위'는 '일반공급 2순위' (_GENERAL_RANK 설명).
+      2순위만 물었으면(1순위 언급 없음) 상위 구분 '일반공급'은 뺀다: 경쟁률 범위가 1순위로
+      넓어지지 않게.
+    """
+    found = [(text.find(k), name) for k, name in SUPPLY_TYPE_KEYWORDS if k in text]
+    special = _SPECIAL_SUPPLY_WORD.search(text) is not None or any(
+        name != GENERAL_UMBRELLA for _, name in found
+    )
+    ranks: set[str] = set()
+    for m in _GENERAL_RANK.finditer(text):
+        if m.group(1) is None and special:
+            continue
+        rank = m.group(2)
+        ranks.add(rank)
+        found.append((m.start(), GENERAL_UMBRELLA if rank == "1" else GENERAL_SECOND_RANK))
+    if "2" in ranks and "1" not in ranks:
+        found = [(pos, name) for pos, name in found if name != GENERAL_UMBRELLA]
+    return _ordered_unique(found)
+
 
 # (정규식, 표준 표기). "배우자가 육아휴직" → "배우자 육아휴직"처럼 주체를 살린다.
 HOUSEHOLD_PATTERNS: tuple[tuple[str, str], ...] = (
@@ -105,9 +153,7 @@ _DESTINATION_PATTERNS = (
         r"(?:이에요|예요|이야|야|입니다|이고|고)"
     ),
     # "정부세종청사 근처에서 일해", "대전역 인근에서 근무"
-    re.compile(
-        r"(?P<dest>[0-9A-Za-z가-힣·]+)\s*(?:근처|인근|부근|주변)에서\s*(?:일|근무|출근)"
-    ),
+    re.compile(r"(?P<dest>[0-9A-Za-z가-힣·]+)\s*(?:근처|인근|부근|주변)에서\s*(?:일|근무|출근)"),
     re.compile(r"(?P<dest>[0-9A-Za-z가-힣·]+?)(?:으로|로|까지)\s*(?:출퇴근|통근|출근)"),
 )
 
@@ -120,16 +166,36 @@ def _find_destination(text: str) -> tuple[str | None, tuple[int, int] | None]:
     return None, None
 
 
+# 짧은 시도 별칭 뒤에 이 패턴이 오면 지역이 아니라 다른 낱말이다.
+# - "전남편" = 전 남편
+# - "경기 침체", "경기가 안 좋아" = 경제 상황 (지역 '경기'가 아님)
+# - "충남대"·"전남대"·"경북대" = 대학 이름. 각각 대전·광주·대구에 있어 시도 키로 바꾸면
+#   다른 지역이 된다 ("충남대비"·"충남대상"처럼 '대비'·'대상'은 지역으로 둔다).
+_ECONOMY_WORDS = (
+    "침체|불황|부양|회복|둔화|악화|전망|변동|흐름|상황|하락|상승|과열|위축|호황|지표|부진|"
+    "가\\s*(?:안\\s*좋|나쁘|좋|어렵|살아|풀리|죽|얼어)"
+)
+_ALIAS_NOT_FOLLOWED_BY: dict[str, re.Pattern[str]] = {
+    "전남": re.compile(r"편|대(?!비|상)"),
+    "경기": re.compile(rf"\s*(?:{_ECONOMY_WORDS})"),
+    "충남": re.compile(r"대(?!비|상)"),
+    "경북": re.compile(r"대(?!비|상)"),
+}
+
+
 def _alias_positions(text: str, alias: str) -> list[int]:
     """별칭이 단어 앞머리에 나오는 위치만 돌려준다.
 
     한글 바로 뒤에 붙은 경우("정부세종청사"의 "세종")는 더 긴 고유명사의 일부로 보고 뺀다.
-    뒤쪽은 조사("세종에서")가 붙으므로 검사하지 않는다.
+    뒤쪽은 조사("세종에서")가 붙으므로 대개 검사하지 않는다. 다만 _ALIAS_NOT_FOLLOWED_BY의
+    낱말("전남편", "경기 침체", "충남대")은 뺀다.
     """
+    banned = _ALIAS_NOT_FOLLOWED_BY.get(alias)
     return [
         m.start()
         for m in re.finditer(re.escape(alias), text)
-        if m.start() == 0 or not ("가" <= text[m.start() - 1] <= "힣")
+        if (m.start() == 0 or not ("가" <= text[m.start() - 1] <= "힣"))
+        and (banned is None or banned.match(text, m.end()) is None)
     ]
 
 
@@ -152,15 +218,16 @@ def canonical_region(value: str | None) -> str | None:
 
 
 def canonical_supply_types(values: tuple[str, ...] | list[str]) -> tuple[str, ...]:
-    """공급 유형을 원문 기준 표기로 맞춘다. 키워드가 없는 값은 입력 그대로 둔다."""
+    """공급 유형을 원문 기준 표기로 맞춘다 (규칙 기반 추출과 같은 find_supply_types).
+    알아본 유형이 없는 값은 입력 그대로 둔다."""
     result: list[str] = []
     for value in values:
         value = value.strip()
         if not value:
             continue
-        name = next((n for k, n in SUPPLY_TYPE_KEYWORDS if k in value), value)
-        if name not in result:
-            result.append(name)
+        for name in find_supply_types(value) or (value,):
+            if name not in result:
+                result.append(name)
     return tuple(result)
 
 
@@ -197,9 +264,7 @@ class RuleBasedExtractor:
         region_text = text if span is None else text[: span[0]] + " " + text[span[1] :]
         region = _find_region(region_text)
 
-        supply = _ordered_unique(
-            [(text.find(k), name) for k, name in SUPPLY_TYPE_KEYWORDS if k in text]
-        )
+        supply = find_supply_types(text)
 
         # 2) 가구 상황: 구체적인 패턴("배우자 육아휴직")이 잡은 구간은
         #    일반 패턴("육아휴직")이 다시 잡지 않게 한다.
@@ -233,25 +298,124 @@ class RuleBasedExtractor:
         )
 
     def _find_period(self, text: str) -> tuple[date | None, date | None]:
-        period_from: date | None = None
-        period_to: date | None = None
-        if m := re.search(r"최근\s*(\d{1,2})\s*년", text):
-            today = self._today()
-            period_from = date(today.year - int(m.group(1)), today.month, 1)
-        if m := re.search(r"(20\d{2})\s*년\s*(?:이후|부터)", text):
-            period_from = date(int(m.group(1)), 1, 1)
-        if m := re.search(r"(20\d{2})\s*년\s*(?:이전|까지)", text):
-            period_to = date(int(m.group(1)), 12, 31)
+        return find_period(text, self._today())
+
+
+# 기간 표현 (find_period). 위에서부터 먼저 맞는 것을 쓴다.
+_WHOLE_PERIOD = re.compile(
+    r"전체\s*기간|모든\s*기간|(?<![가-힣])전\s*기간|기간\s*전체|기간\s*제한\s*없이"
+)
+_RANGE_SEP = r"(?:~|∼|〜|-|–|부터)"
+# 'YYYY년 M월 ~ (YYYY년) M월'
+_MONTH_RANGE = re.compile(
+    r"(20\d{2})\s*년\s*(\d{1,2})\s*월\s*" + _RANGE_SEP + r"\s*(?:(20\d{2})\s*년\s*)?(\d{1,2})\s*월"
+)
+# 'YYYY~YYYY', 'YYYY년부터 YYYY년'. 뒤 연도에 월이 붙으면('2025년 6월까지') 여기서 받지 않는다.
+_YEAR_RANGE = re.compile(
+    r"(20\d{2})\s*년?\s*" + _RANGE_SEP + r"\s*(20\d{2})\s*년?(?!\s*(?:년|이후|부터|\d))"
+)
+_RECENT_YEARS = re.compile(r"(?:최근|지난)\s*(\d{1,2})\s*년(?!\s*생)")
+_RECENT_MONTHS = re.compile(r"(?:최근|지난)\s*(\d{1,2})\s*개월")
+_YEAR_FROM = re.compile(
+    r"(20\d{2})\s*년?(?:\s*(\d{1,2})\s*월)?\s*(?:이후|부터|(?:~|∼|〜)\s*(?:현재|지금|오늘))"
+)
+_YEAR_TO = re.compile(r"(20\d{2})\s*년(?:\s*(\d{1,2})\s*월)?\s*(?:이전|까지)")
+_RELATIVE_FROM = re.compile(r"(재작년|작년|지난해|올해|금년)\s*(?:부터|이후|~)")
+_LAST_AND_THIS_YEAR = re.compile(r"(?:작년|지난해)\s*(?:과|와|이랑|하고|및|,|·)?\s*(?:올해|금년)")
+# 그 밖에 'YYYY년 (M월)' 하나. 가구 사정의 연도('2025년에 결혼', '2024년 3월 출산')는 기간이 아니다.
+_SINGLE_YEAR = re.compile(
+    r"(20\d{2})\s*년(?:\s*(\d{1,2})\s*월)?"
+    r"(?!\s*(?:\d|이후|부터|이전|까지|생|~|∼|〜|-|–))"
+    r"(?!\s*(?:에\s*|도\s*|쯤\s*|초\s*|말\s*)?(?:결혼|혼인|출산|낳|태어|입주|이사|전입|입사|취업|졸업))"
+)
+
+
+def _months_back(today: date, months: int) -> date:
+    index = today.year * 12 + today.month - 1 - months
+    return date(index // 12, index % 12 + 1, 1)
+
+
+def _month(value: str | None) -> int | None:
+    """'3' → 3. 없거나 1~12가 아니면 None (연도 단위로 본다)."""
+    if value is None:
+        return None
+    month = int(value)
+    return month if 1 <= month <= 12 else None
+
+
+def _month_start(year: int, month: int | None) -> date:
+    return date(year, month or 1, 1)
+
+
+def _month_end(year: int, month: int | None) -> date:
+    if month is None:
+        return date(year, 12, 31)
+    return date(year, month, calendar.monthrange(year, month)[1])
+
+
+def find_period(text: str, today: date) -> tuple[date | None, date | None]:
+    """질문의 기간 표현 → (period_from, period_to). 양 끝 포함, 모르면 None.
+
+    - '전체 기간'·'모든 기간'·'기간 제한 없이' → (WHOLE_HISTORY, None): 기본 조회 기간(최근 N년)도
+      쓰지 않는다 (analytics.competition.resolve_window).
+    - 'YYYY년 M월 ~ YYYY년 M월' → 앞 달 1일 ~ 뒤 달 말일.
+    - 'YYYY~YYYY'·'YYYY년부터 YYYY년' → 앞 연도 1월 1일 ~ 뒤 연도 12월 31일.
+    - '최근·지난 N년' → (올해-N)년 이번 달 1일부터 (lookback_start). '최근·지난 N개월' → N개월 전
+      달 1일부터.
+    - 'YYYY년 (M월) 이후/부터'·'YYYY년~현재' → 그해(그달) 1일부터, 'YYYY년 (M월) 이전/까지' →
+      그해 12월 31일(그달 말일)까지 (둘을 함께 쓸 수 있다).
+    - '작년부터'·'재작년 이후'·'올해부터' → 그해 1월 1일부터(끝 없음). '작년과 올해' → 작년
+      1월 1일부터.
+    - '작년'·'지난해' → 작년 한 해, '재작년' → 2년 전 한 해, '올해'·'금년' → 올해 1월 1일부터.
+    - 그 밖에 'YYYY년 M월' 하나 → 그달, 'YYYY년' 하나 → 그해 한 해. 가구 사정의 연도('2025년에
+      결혼')는 기간으로 보지 않는다.
+    """
+    if _WHOLE_PERIOD.search(text):
+        return WHOLE_HISTORY, None
+    if m := _MONTH_RANGE.search(text):
+        y1, m1 = int(m.group(1)), _month(m.group(2))
+        y2, m2 = int(m.group(3) or m.group(1)), _month(m.group(4))
+        if m1 is not None and m2 is not None and (y1, m1) <= (y2, m2):
+            return _month_start(y1, m1), _month_end(y2, m2)
+    if m := _YEAR_RANGE.search(text):
+        start, end = sorted((int(m.group(1)), int(m.group(2))))
+        return date(start, 1, 1), date(end, 12, 31)
+    period_from: date | None = None
+    period_to: date | None = None
+    if m := _RECENT_YEARS.search(text):
+        period_from = lookback_start(today, int(m.group(1)))
+    elif m := _RECENT_MONTHS.search(text):
+        period_from = _months_back(today, int(m.group(1)))
+    if m := _YEAR_FROM.search(text):
+        period_from = _month_start(int(m.group(1)), _month(m.group(2)))
+    if m := _YEAR_TO.search(text):
+        period_to = _month_end(int(m.group(1)), _month(m.group(2)))
+    if period_from is not None or period_to is not None:
         return period_from, period_to
+    relative_years = {"재작년": 2, "작년": 1, "지난해": 1, "올해": 0, "금년": 0}
+    if m := _RELATIVE_FROM.search(text):
+        return date(today.year - relative_years[m.group(1)], 1, 1), None
+    if _LAST_AND_THIS_YEAR.search(text):
+        return date(today.year - 1, 1, 1), None
+    if "재작년" in text:
+        return date(today.year - 2, 1, 1), date(today.year - 2, 12, 31)
+    if "작년" in text or "지난해" in text:
+        return date(today.year - 1, 1, 1), date(today.year - 1, 12, 31)
+    if "올해" in text or "금년" in text:
+        return date(today.year, 1, 1), None
+    if m := _SINGLE_YEAR.search(text):
+        year, month = int(m.group(1)), _month(m.group(2))
+        return _month_start(year, month), _month_end(year, month)
+    return None, None
 
 
 # ---------------------------------------------------------------------------
-# Claude 구조화 출력
+# LLM 구조화 출력 스키마·프롬프트 (Claude·OpenAI 공용)
 # ---------------------------------------------------------------------------
 
 
 class ExtractedConditions(BaseModel):
-    """Claude가 채우는 스키마. 날짜는 ISO 문자열로 받아 로컬에서 파싱한다."""
+    """LLM(Claude·OpenAI)이 채우는 스키마. 날짜는 ISO 문자열로 받아 로컬에서 파싱한다."""
 
     region: str | None = Field(None, description="질문의 주 관심 지역. 예: 세종")
     supply_types: list[str] = Field(
@@ -259,6 +423,9 @@ class ExtractedConditions(BaseModel):
     )
     period_from: str | None = Field(None, description="관심 기간 시작 YYYY-MM-DD")
     period_to: str | None = Field(None, description="관심 기간 끝 YYYY-MM-DD")
+    whole_period: bool = Field(
+        False, description="'전체 기간'처럼 기간 제한 없이 모든 공고를 원하면 참"
+    )
     household_situations: list[str] = Field(
         default_factory=list, description="가구 상황. 예: 배우자 육아휴직, 맞벌이"
     )
@@ -276,8 +443,23 @@ SYSTEM_PROMPT = (
     "경쟁률 비교를 원하면 wants_competition, 비슷한 지역 비교를 원하면 wants_similar_regions, "
     "통근 경로·출퇴근 추천을 원하면 wants_commute(직장 소득 언급만으로는 거짓), "
     "어린이집 등 돌봄 시설을 원하면 wants_childcare를 참으로 둔다. "
+    "통근 목적지는 장소 이름만 쓴다(근처·인근 같은 말은 뺀다). "
     "자격 여부는 판단하지 않는다."
 )
+
+
+def date_instruction(today: date) -> str:
+    """상대 기간('최근 3년', '작년')을 날짜로 바꾸려면 오늘 날짜가 필요하다. 규칙 기반
+    (find_period)과 같은 계산."""
+    y = today.year
+    return (
+        f"오늘은 {today.isoformat()}이다. '최근 N년'·'지난 N년'처럼 상대 기간이면 period_from을 "
+        f"(올해-N)년 이번 달 1일(예: 최근 3년 → {y - 3}-{today.month:02d}-01)로 쓴다. "
+        f"'작년'은 {y - 1}-01-01 ~ {y - 1}-12-31, '작년부터'는 period_from {y - 1}-01-01만, "
+        f"'올해'는 period_from {y}-01-01, "
+        "'2023~2025'는 2023-01-01 ~ 2025-12-31로 쓴다. '전체 기간'·'모든 기간'이면 "
+        "whole_period를 참으로 두고 날짜는 비운다. 기간 말이 없으면 모두 비운다."
+    )
 
 
 def _parse_date(value: str | None) -> date | None:
@@ -289,20 +471,146 @@ def _parse_date(value: str | None) -> date | None:
         return None
 
 
+# ---------------------------------------------------------------------------
+# 추출 결과 출처 (호출별, 공유 상태 없음)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ExtractionOutcome:
+    """추출 한 건의 결과 출처. reason은 대체 경로로 간 이유(질문 원문은 담지 않는다).
+
+    reason 값: refusal / incomplete:<사유> / no_output / parse_error / timeout /
+    connection_error / rate_limited / server_error / busy
+    """
+
+    source: Literal["llm", "fallback"]
+    reason: str | None = None
+    attempts: int = 1
+
+
+class ExtractorFellBack(Exception):  # noqa: N818 - error_type으로 그대로 보이는 이름
+    """LLM 추출이 실패해 규칙 기반 결과로 대체했다(extract_or_raise 전용).
+
+    그래프의 call_tool은 예외 클래스 이름을 tools_called.error_type에 남기므로, 사유별
+    하위 클래스(ExtractorTimeout 등)로 던져 "condition_extractor ok=False error_type=..."이
+    되게 한다. 대체 결과(conditions)와 outcome을 함께 싣는다. 메시지에 질문 원문은 없다.
+    """
+
+    def __init__(self, conditions: QueryConditions, outcome: ExtractionOutcome) -> None:
+        super().__init__(f"fallback reason={outcome.reason} attempts={outcome.attempts}")
+        self.conditions = conditions
+        self.outcome = outcome
+
+
+class ExtractorRefusal(ExtractorFellBack):
+    pass
+
+
+class ExtractorIncomplete(ExtractorFellBack):
+    pass
+
+
+class ExtractorNoOutput(ExtractorFellBack):
+    pass
+
+
+class ExtractorParseError(ExtractorFellBack):
+    pass
+
+
+class ExtractorTimeout(ExtractorFellBack):
+    pass
+
+
+class ExtractorConnectionError(ExtractorFellBack):
+    pass
+
+
+class ExtractorRateLimited(ExtractorFellBack):
+    pass
+
+
+class ExtractorServerError(ExtractorFellBack):
+    pass
+
+
+class ExtractorBusy(ExtractorFellBack):
+    pass
+
+
+_FELL_BACK_BY_REASON: dict[str, type[ExtractorFellBack]] = {
+    "refusal": ExtractorRefusal,
+    "incomplete": ExtractorIncomplete,
+    "no_output": ExtractorNoOutput,
+    "parse_error": ExtractorParseError,
+    "timeout": ExtractorTimeout,
+    "connection_error": ExtractorConnectionError,
+    "rate_limited": ExtractorRateLimited,
+    "server_error": ExtractorServerError,
+    "busy": ExtractorBusy,
+}
+
+
+def fell_back_error(conditions: QueryConditions, outcome: ExtractionOutcome) -> ExtractorFellBack:
+    """outcome.reason("incomplete:max_output_tokens" 등)에 맞는 예외 객체."""
+    family = (outcome.reason or "").split(":", 1)[0]
+    return _FELL_BACK_BY_REASON.get(family, ExtractorFellBack)(conditions, outcome)
+
+
+def _raise_on_fallback(result: tuple[QueryConditions, ExtractionOutcome]) -> QueryConditions:
+    conditions, outcome = result
+    if outcome.source == "fallback":
+        raise fell_back_error(conditions, outcome)
+    return conditions
+
+
+def reporting_extract(extractor: ConditionExtractor) -> Callable[[str], QueryConditions]:
+    """대체 경로를 예외로 드러내는 추출 함수. 없으면(규칙 기반·가짜 구현) 그냥 extract.
+
+    그래프용 계약: agent/graph.py `_extract_conditions`의 call_tool 인자
+    `self._extractor.extract,` 를
+    `getattr(self._extractor, "extract_or_raise", self._extractor.extract),` 로 바꾸면
+    (이 함수와 같은 동작, import 없이 한 줄) LLM 거절·타임아웃·파싱 실패가
+    tools_called에 ok=False, error_type="ExtractorTimeout" 등으로 남고, 그래프는 지금처럼
+    규칙 기반으로 계속 진행한다.
+    """
+    return getattr(extractor, "extract_or_raise", extractor.extract)
+
+
+# ---------------------------------------------------------------------------
+# Claude 구조화 출력
+# ---------------------------------------------------------------------------
+
+
 class ClaudeExtractor:
     """Anthropic SDK `messages.parse`로 조건을 뽑는다. 클라이언트는 주입받는다.
 
     거절(stop_reason == "refusal")이나 파싱 실패면 규칙 기반 결과를 돌려준다.
+    extract_with_outcome / extract_or_raise로 대체 여부를 호출별로 알 수 있다.
     질문 원문 외의 정보(키·내부 설정)는 보내지 않는다.
     """
 
-    def __init__(self, client: Any, fallback: ConditionExtractor | None = None) -> None:
+    def __init__(
+        self,
+        client: Any,
+        fallback: ConditionExtractor | None = None,
+        *,
+        model: str = CLAUDE_MODEL,
+    ) -> None:
         self._client = client
         self._fallback = fallback or RuleBasedExtractor()
+        self.model = model
 
     def extract(self, question: str) -> QueryConditions:
+        return self.extract_with_outcome(question)[0]
+
+    def extract_or_raise(self, question: str) -> QueryConditions:
+        return _raise_on_fallback(self.extract_with_outcome(question))
+
+    def extract_with_outcome(self, question: str) -> tuple[QueryConditions, ExtractionOutcome]:
         response = self._client.messages.parse(
-            model=CLAUDE_MODEL,
+            model=self.model,
             max_tokens=16000,
             output_config={"effort": "low"},
             system=SYSTEM_PROMPT,
@@ -310,8 +618,252 @@ class ClaudeExtractor:
             output_format=ExtractedConditions,
         )
         if response.stop_reason == "refusal" or response.parsed_output is None:
-            return self._fallback.extract(question)
-        return to_conditions(response.parsed_output)
+            reason = "refusal" if response.stop_reason == "refusal" else "no_output"
+            return self._fallback.extract(question), ExtractionOutcome("fallback", reason)
+        return to_conditions(response.parsed_output), ExtractionOutcome("llm")
+
+
+# ---------------------------------------------------------------------------
+# OpenAI 구조화 출력 (Responses API)
+# ---------------------------------------------------------------------------
+
+
+class _WallClockTimeout(Exception):
+    """시도 하나가 벽시계 마감을 넘겼다(내부 신호)."""
+
+
+class _Busy(Exception):
+    """마감을 넘긴 뒤에도 끝나지 않은 시도가 max_inflight개라 새 시도를 띄우지 않는다."""
+
+
+class OpenAIExtractor:
+    """OpenAI Responses API 구조화 출력으로 조건을 뽑는다. 클라이언트는 주입받는다.
+
+    - `responses.parse(text_format=ExtractedConditions, parse_as=None)`: text_format이 요청에
+      strict JSON 스키마를 싣고, parse_as=None이라 SDK는 파싱하지 않는다. 파싱은 여기서 한다.
+      SDK 파싱 단계에서 예외가 나면 응답(usage·status)을 잃어 비용 기록과 실패 사유가
+      사라지기 때문이다(openai/lib/_response_resources.py 확인).
+    - 거절·미완료(max_output_tokens 등)·출력 없음·스키마 불일치 → 규칙 기반 결과 + 사유.
+    - 일시적 오류(타임아웃·연결·429·5xx) → 남은 시간 안에서만 최대 max_retries번 재시도,
+      그래도 실패하면 규칙 기반 결과.
+    - 마감(timeout_s)은 벽시계 기준 전체 시간이다. SDK `timeout=`(httpx2.Timeout)은 connect·
+      read·write·pool 단계별 한도라서, 바이트가 조금씩 계속 오면 전체 시간은 그보다 길어질 수
+      있다. SDK(openai 3.63, httpx2 2.17)에는 전체 시간 옵션이 없다(_base_client.py·
+      httpx2/_config.py 확인). 그래서 시도마다 전용 스레드에서 SDK를 부르고
+      `future.result(timeout=남은 시간)`으로 기다린다. 마감을 넘긴 시도는 버리고 곧바로
+      규칙 기반으로 돌아간다(파이썬 스레드는 강제로 멈출 수 없어 그 요청은 SDK 단계별
+      타임아웃까지 뒤에서 돌다 끝난다. 끝나면 사용량은 error_type="DeadlineExceeded"로
+      기록된다 — 늦게 끝나도 과금되기 때문). 버려진 시도가 max_inflight개 쌓이면 새 시도를
+      띄우지 않고 reason="busy"로 대체한다.
+      그래프의 extractor_timeout_s(4.0초) 안에 규칙 기반 대체까지 끝나도록 timeout_s 기본값은
+      3.5초다. 클라이언트는 max_retries=0으로 만들어 SDK 자체 재시도가 마감을 넘기지 않게
+      한다(llm.settings.build_extractor).
+    - 결정적 오류(401·403·404·400 등 설정·요청 문제) → 예외를 그대로 던진다. 그래프가
+      tools_called에 error_type을 남기고 규칙 기반으로 계속 진행한다.
+    - 대체 여부는 호출별로 돌려준다(공유 상태 없음, 동시 호출 안전):
+        extract()              → QueryConditions (Protocol, 대체여도 예외 없음)
+        extract_with_outcome() → (QueryConditions, ExtractionOutcome)
+        extract_or_raise()     → LLM 성공이면 QueryConditions, 대체면 ExtractorFellBack 하위
+                                 예외(대체 결과·outcome 포함). 그래프 연결은 reporting_extract.
+      outcomes(Counter)는 누적 집계일 뿐이다(잠금으로 보호).
+    - instructions = SYSTEM_PROMPT + 오늘 날짜(date_instruction). 날짜가 없으면 모델이
+      '최근 3년'을 비워 둔다(실측). 규칙 기반 _find_period와 같은 기준으로 계산하게 한다.
+    - temperature는 보내지 않는다(추론 모델은 지원 여부가 모델마다 달라 SDK 타입에 보장이 없다).
+    - 로그·사용량 기록에 질문 원문을 남기지 않는다.
+    """
+
+    provider = "openai"
+
+    def __init__(
+        self,
+        client: Any,
+        *,
+        model: str,
+        reasoning_effort: str | None = "low",
+        timeout_s: float = 3.5,
+        max_retries: int = 1,
+        max_output_tokens: int = 1024,
+        min_attempt_s: float = 0.5,
+        max_inflight: int = 16,
+        fallback: ConditionExtractor | None = None,
+        meter: UsageMeter | None = None,
+        today: Callable[[], date] = date.today,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
+        if timeout_s <= 0 or max_retries < 0 or max_output_tokens <= 0 or max_inflight <= 0:
+            raise ValueError(
+                "timeout_s·max_output_tokens·max_inflight는 양수, max_retries는 0 이상"
+            )
+        self._client = client
+        self.model = model
+        self.reasoning_effort = reasoning_effort
+        self.timeout_s = timeout_s
+        self.max_retries = max_retries
+        self.max_output_tokens = max_output_tokens
+        self.min_attempt_s = min_attempt_s
+        self.max_inflight = max_inflight
+        self._fallback = fallback or RuleBasedExtractor()
+        self._meter = meter
+        self._today = today
+        self._clock = clock
+        self._sleep = sleep
+        self._lock = threading.Lock()
+        self._inflight = 0
+        self._pool = ThreadPoolExecutor(max_workers=max_inflight, thread_name_prefix="openai-ext")
+        self.outcomes: Counter[str] = Counter()  # "llm" 또는 "fallback:<사유>" 별 누적 건수
+
+    @property
+    def inflight(self) -> int:
+        """아직 끝나지 않은 시도 수(마감을 넘겨 버려진 시도 포함)."""
+        with self._lock:
+            return self._inflight
+
+    def extract(self, question: str) -> QueryConditions:
+        return self.extract_with_outcome(question)[0]
+
+    def extract_or_raise(self, question: str) -> QueryConditions:
+        return _raise_on_fallback(self.extract_with_outcome(question))
+
+    def extract_with_outcome(self, question: str) -> tuple[QueryConditions, ExtractionOutcome]:
+        from housing_rag.llm.openai_errors import TRANSIENT, classify, retry_after_seconds
+
+        deadline = self._clock() + self.timeout_s
+        attempt = 0
+        while True:
+            remaining = deadline - self._clock()
+            if remaining <= 0:
+                return self._fall_back(question, "timeout", attempt)
+            attempt += 1
+            started = self._clock()
+            try:
+                response = self._call_with_deadline(self._request(question, remaining), remaining)
+            except _Busy:
+                return self._fall_back(question, "busy", attempt - 1)
+            except _WallClockTimeout:
+                return self._fall_back(question, "timeout", attempt)
+            except Exception as exc:
+                kind = classify(exc)
+                self._record(started, None, error_type=type(exc).__name__)
+                if kind is None or kind == "fatal":
+                    raise
+                if kind in TRANSIENT and attempt <= self.max_retries:
+                    wait = max(0.2 * 2 ** (attempt - 1), retry_after_seconds(exc) or 0.0)
+                    if self._clock() + wait + self.min_attempt_s < deadline:
+                        self._sleep(wait)
+                        continue
+                return self._fall_back(question, kind, attempt)
+
+            self._record(started, response)
+            parsed, reason = _read_parsed(response)
+            if parsed is None:
+                return self._fall_back(question, reason or "no_output", attempt)
+            outcome = ExtractionOutcome("llm", None, attempt)
+            self._note(outcome)
+            return to_conditions(parsed), outcome
+
+    def _call_with_deadline(self, request: dict[str, Any], remaining: float) -> Any:
+        """SDK 호출을 전용 스레드에서 돌리고 벽시계 remaining초까지만 기다린다."""
+        with self._lock:
+            if self._inflight >= self.max_inflight:
+                raise _Busy
+            self._inflight += 1
+        started = self._clock()
+        try:
+            future = self._pool.submit(self._client.responses.parse, **request)
+        except BaseException:
+            self._release()
+            raise
+        future.add_done_callback(lambda _f: self._release())
+        try:
+            return future.result(timeout=remaining)
+        except FutureTimeoutError:
+            # 늦게 끝나도 과금된다: 끝나는 시점에 사용량을 기록한다(결과는 쓰지 않는다).
+            future.add_done_callback(lambda f: self._record_abandoned(f, started))
+            raise _WallClockTimeout from None
+
+    def _release(self) -> None:
+        with self._lock:
+            self._inflight -= 1
+
+    def _record_abandoned(self, future: Future, started: float) -> None:
+        exc = future.exception()
+        if exc is not None:
+            self._record(started, None, error_type=type(exc).__name__)
+        else:
+            self._record(started, future.result(), error_type="DeadlineExceeded")
+
+    def _request(self, question: str, remaining: float) -> dict[str, Any]:
+        request: dict[str, Any] = {
+            "model": self.model,
+            "instructions": f"{SYSTEM_PROMPT} {date_instruction(self._today())}",
+            "input": question,
+            "text_format": ExtractedConditions,
+            "parse_as": None,
+            "max_output_tokens": self.max_output_tokens,
+            "store": False,
+            # 단계별(httpx) 한도. 전체 시간은 _call_with_deadline이 지킨다.
+            "timeout": remaining,
+        }
+        if self.reasoning_effort:
+            request["reasoning"] = {"effort": self.reasoning_effort}
+        return request
+
+    def _fall_back(
+        self, question: str, reason: str, attempts: int
+    ) -> tuple[QueryConditions, ExtractionOutcome]:
+        outcome = ExtractionOutcome("fallback", reason, attempts)
+        self._note(outcome)
+        _log.warning("조건 추출 LLM 대체 경로: reason=%s attempts=%d", reason, attempts)
+        return self._fallback.extract(question), outcome
+
+    def _note(self, outcome: ExtractionOutcome) -> None:
+        key = "llm" if outcome.source == "llm" else f"fallback:{outcome.reason}"
+        with self._lock:
+            self.outcomes[key] += 1
+
+    def _record(self, started: float, response: Any, error_type: str | None = None) -> None:
+        if self._meter is None:
+            return
+        from housing_rag.llm.usage import response_usage_tokens
+
+        tokens = response_usage_tokens(getattr(response, "usage", None))
+        self._meter.record(
+            provider=self.provider,
+            model=self.model,
+            operation="extract",
+            latency_ms=(self._clock() - started) * 1000,
+            ok=error_type is None,
+            error_type=error_type,
+            response_model=getattr(response, "model", None),
+            **tokens,
+        )
+
+
+def _read_parsed(response: Any) -> tuple[ExtractedConditions | None, str | None]:
+    """최종 답변 메시지의 JSON을 스키마로 검증한다. 실패하면 (None, 사유)."""
+    texts: list[str] = []
+    for item in getattr(response, "output", None) or []:
+        if getattr(item, "type", None) != "message":
+            continue
+        # SDK parse_text와 같은 규칙: 단계가 명시됐는데 final_answer가 아니면 결과가 아니다.
+        if getattr(item, "phase", None) not in (None, "final_answer"):
+            continue
+        for content in getattr(item, "content", None) or []:
+            ctype = getattr(content, "type", None)
+            if ctype == "refusal":
+                return None, "refusal"
+            if ctype == "output_text" and getattr(content, "text", None):
+                texts.append(content.text)
+    if getattr(response, "status", None) == "incomplete":
+        detail = getattr(getattr(response, "incomplete_details", None), "reason", None)
+        return None, f"incomplete:{detail or 'unknown'}"
+    if not texts:
+        return None, "no_output"
+    try:
+        return ExtractedConditions.model_validate_json("".join(texts)), None
+    except ValidationError:
+        return None, "parse_error"
 
 
 def to_conditions(parsed: ExtractedConditions) -> QueryConditions:
@@ -319,7 +871,7 @@ def to_conditions(parsed: ExtractedConditions) -> QueryConditions:
     return QueryConditions(
         region=canonical_region(parsed.region),
         supply_types=canonical_supply_types(parsed.supply_types),
-        period_from=_parse_date(parsed.period_from),
+        period_from=WHOLE_HISTORY if parsed.whole_period else _parse_date(parsed.period_from),
         period_to=_parse_date(parsed.period_to),
         household_situations=tuple(parsed.household_situations),
         commute_destination=parsed.commute_destination or None,

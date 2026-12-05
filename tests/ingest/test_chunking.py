@@ -6,6 +6,8 @@ import pytest
 
 from housing_rag.domain import META_REGION, META_SUPPLY_TYPES, BlockKind, ParsedBlock, TableData
 from housing_rag.ingest.chunking import (
+    TABLE_CAPTION_MAX_CHARS,
+    TABLE_COLUMNS_MAX_CHARS,
     chunk_blocks,
     content_hash,
     sentence_spans,
@@ -131,13 +133,71 @@ def test_table_serialized_as_column_value_pairs():
 
 
 def test_long_table_split_by_rows_repeating_header():
-    # HEADER 18자, ROW1 16자, ROW2 29자. 18+1+16 = 35 <= 40, 두 행 모두는 65 > 40.
+    # HEADER 18자, ROW1 16자, ROW2 29자. 행 몫 = 50 - 18 - 1 = 31: 행 하나씩은 들어가고 둘은 46자.
     assert len(HEADER) == 18 and len(ROW1) == 16 and len(ROW2) == 29
-    result = chunk_blocks("N1", [table_block(SUPPLY_TABLE)], max_chars=40, overlap_chars=10)
+    result = chunk_blocks("N1", [table_block(SUPPLY_TABLE)], max_chars=50, overlap_chars=10)
     texts = [c.text for c in result.chunks]
-    assert texts == [f"{HEADER}\n{ROW1}", f"{HEADER}\n{ROW2}"]  # 행 하나는 한도를 넘어도 유지
+    assert texts == [f"{HEADER}\n{ROW1}", f"{HEADER}\n{ROW2}"]
+    assert all(len(t) <= 50 for t in texts)
     assert [c.metadata["table_rows"] for c in result.chunks] == ["1-1", "2-2"]
     assert [c.chunk_key for c in result.chunks] == ["D1:2:0", "D1:2:1"]
+
+
+def test_row_longer_than_row_budget_is_split_at_pairs_with_marker():
+    # 행 몫 = max(40 - 18 - 1, 40 // 2) = 21. ROW2(29자)는 '열: 값' 쌍 경계에서 나뉜다.
+    result = chunk_blocks("N1", [table_block(SUPPLY_TABLE)], max_chars=40, overlap_chars=10)
+    bodies = [c.text.removeprefix(HEADER + "\n") for c in result.chunks]
+    assert bodies == [
+        ROW1,
+        "특별공급 | 공급세대: 50",
+        "특별공급 (이어서) | 비고: 신혼부부",
+        "특별공급 (이어서) | 포함",
+    ]
+    assert all(c.text.startswith(HEADER + "\n") for c in result.chunks)  # 머리는 조각마다 반복
+    assert all(len(b) <= 21 for b in bodies)
+    assert [c.metadata["table_rows"] for c in result.chunks] == ["1-1", "2-2", "2-2", "2-2"]
+
+
+def test_giant_cell_is_split_by_characters_and_keeps_row_header_label():
+    # 실제 공고: 칸 하나에 쪽 하나 분량 글 (표 조각 최대 306,891자)
+    giant = "가" * 5000
+    table = TableData(
+        columns=("내용",), rows=("신혼부부",), cells=((giant,),), row_header_label="구분"
+    )
+    pieces = split_table(table, caption="■ 유의사항", max_chars=800)
+    header = "■ 유의사항\n열: 내용"
+    assert len(pieces) > 1
+    assert all(len(text) <= 800 for text, _, _ in pieces)
+    assert all(text.startswith(header + "\n") for text, _, _ in pieces)
+    assert {(a, b) for _, a, b in pieces} == {(1, 1)}
+    assert pieces[0][0].startswith(header + "\n구분: 신혼부부 | 내용: 가가")
+    continued = header + "\n구분: 신혼부부 (이어서) | 가"
+    assert all(text.startswith(continued) for text, _, _ in pieces[1:])
+    # 글자는 하나도 잃지 않는다
+    assert sum(text.count("가") for text, _, _ in pieces) == 5000
+
+
+def test_rows_around_a_giant_row_keep_their_ranges():
+    table = TableData(columns=("값",), rows=("a", "b", "c"), cells=(("1",), ("x" * 300,), ("3",)))
+    pieces = split_table(table, max_chars=100)
+    assert [(a, b) for _, a, b in pieces] == [(1, 1)] + [(2, 2)] * (len(pieces) - 2) + [(3, 3)]
+    assert all(len(text) <= 100 for text, _, _ in pieces)
+
+
+def test_long_caption_and_columns_are_capped_in_chunks_only():
+    caption = "표 제목 " * 100  # 500자
+    columns = tuple(f"아주 긴 열 제목 {i:02d}" for i in range(40))
+    table = TableData(columns=columns, rows=("행",), cells=(("1",) * 40,), caption=caption)
+    block = table_block(table, text="원문 직렬화")
+    chunks = chunk_blocks("N1", [block], max_chars=800).chunks
+    head = chunks[0].text.splitlines()
+    assert len(head[0]) == TABLE_CAPTION_MAX_CHARS and head[0].endswith("…")
+    assert len(head[1]) == TABLE_COLUMNS_MAX_CHARS and head[1].endswith("…")
+    assert len(chunks[0].metadata["table_caption"]) == TABLE_CAPTION_MAX_CHARS
+    # 머리 452자 → 행 몫은 max(800 - 452 - 1, 400) = 400. 조각은 머리 + 400자 이하
+    assert all(len(c.text) <= 452 + 1 + 400 for c in chunks)
+    # 파서 직렬화(블록 text)는 자르지 않는다
+    assert block.text == "원문 직렬화"
 
 
 def test_table_caption_falls_back_to_heading():
@@ -290,7 +350,7 @@ def test_end_page_none_for_single_page_block_and_normalized_when_equal():
 
 def test_end_page_of_split_table():
     block = replace(table_block(SUPPLY_TABLE), end_page=4)  # 3~4쪽 표
-    result = chunk_blocks("N1", [block], max_chars=40, overlap_chars=10)
+    result = chunk_blocks("N1", [block], max_chars=50, overlap_chars=10)
     assert [(c.page, c.end_page, c.metadata["table_rows"]) for c in result.chunks] == [
         (3, 4, "1-1"),
         (3, 4, "2-2"),

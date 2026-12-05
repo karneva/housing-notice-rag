@@ -228,7 +228,8 @@ def _validate(
     if versions and current_version != latest:
         errors.append(
             CorrectionError(
-                E.VERSION_MISMATCH, "",
+                E.VERSION_MISMATCH,
+                "",
                 f"current_version={current_version}가 기록된 최신 버전 {latest}과 다릅니다",
             )
         )
@@ -240,7 +241,8 @@ def _validate(
     if other_docs:
         errors.append(
             CorrectionError(
-                E.DOCUMENT_MISMATCH, "",
+                E.DOCUMENT_MISMATCH,
+                "",
                 f"정정공고 {doc_id}가 아닌 문서의 청크가 있습니다: {other_docs}",
             )
         )
@@ -268,7 +270,8 @@ def _validate(
         if needs_chunk and item not in chunk_items:
             errors.append(
                 CorrectionError(
-                    E.MISSING_CORRECTION_CHUNK, item,
+                    E.MISSING_CORRECTION_CHUNK,
+                    item,
                     f"{action.value} 항목인데 정정공고에서 해당 청크를 찾지 못했습니다",
                 )
             )
@@ -297,7 +300,8 @@ def _validate(
         if action is None or action is CorrectionAction.DELETE:
             errors.append(
                 CorrectionError(
-                    E.UNMAPPED_CORRECTION_CHUNK, item,
+                    E.UNMAPPED_CORRECTION_CHUNK,
+                    item,
                     "정정 매핑(교체·추가)에 없는 항목의 정정 청크입니다",
                 )
             )

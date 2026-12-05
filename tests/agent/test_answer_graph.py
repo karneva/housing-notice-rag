@@ -1,0 +1,323 @@
+"""그래프의 답변 단계와 스트리밍 (AskGraph.stream / run + 답변 생성기).
+
+- 이벤트 순서: 조건 → 카드(분기마다) → 카드 완료 → 답변 토막 → 최종 답변 → 완료
+- 부분 실패: 답변이 실패·시간 초과·과부하여도 카드와 응답 상태는 그대로
+- 취소: 소비자가 중간에 멈추면 답변 생성(LLM 스트림)까지 취소된다
+- 사용량: 도구 스레드에서 기록한 사용량도 요청 단위 집계(collect_usage)에 들어간다
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import threading
+from contextlib import aclosing
+from datetime import date
+from typing import Any
+
+import pytest
+
+from housing_rag.agent.answer import AnswerInput, DraftDelta, DraftDone
+from housing_rag.agent.conditions import RuleBasedExtractor
+from housing_rag.agent.fakes import (
+    FakeCommuteTool,
+    FakeCompetitionTool,
+    FakeDataVersionTool,
+    FakeEvidenceTool,
+)
+from housing_rag.agent.graph import (
+    TOOL_ANSWER,
+    AgentSettings,
+    AnswerDeltaEvent,
+    AnswerFinalEvent,
+    AskGraph,
+    CardEvent,
+    CardsDoneEvent,
+    ConditionsEvent,
+    DoneEvent,
+)
+from housing_rag.domain import (
+    CardStatus,
+    Citation,
+    CommuteOption,
+    CommuteResult,
+    CompetitionResult,
+    DocumentKind,
+    NoticeCounts,
+    QueryConditions,
+)
+from housing_rag.llm.usage import PriceTable, UsageMeter, collect_usage
+
+QUESTION = "세종 신혼부부 특별공급 배우자 육아휴직 소득 증빙 경쟁률 비교, 직장은 정부세종청사 근처"
+
+CITATION = Citation(
+    "N-1",
+    "N-1-corr1",
+    2,
+    7,
+    "Ⅲ-2",
+    "신혼부부 특별공급 신청자격",
+    valid_from_version=2,
+    document_kind=DocumentKind.CORRECTION,
+)
+COMPETITION = CompetitionResult(
+    regions=("세종",),
+    expansion_reason=None,
+    included_notice_ids=("N-1",),
+    total_supply=40,
+    total_applicants=200,
+    aggregate_ratio=5.0,
+    per_notice_ratios={"N-1": 5.0},
+    exclusions=(),
+    sample_size=1,
+    per_notice_counts={"N-1": NoticeCounts(40, 200)},
+    as_of=date(2026, 11, 30),
+)
+COMMUTE = CommuteResult(
+    "정부세종청사", (CommuteOption("C-1", "B1", "상행", "S-1", "S-9", 1, 9, "route"),)
+)
+FAST = AgentSettings(
+    tool_timeout_s=0.3, extractor_timeout_s=0.3, request_budget_s=3.0, answer_timeout_s=1.0
+)
+
+DRAFT = {
+    "sentences": [
+        {
+            "section": "요약",
+            "text": "공고 N-1의 7쪽 Ⅲ-2 항목을 정정공고 v2 문구 기준으로 확인하세요.",
+            "citations": [1],
+        },
+        {"section": "경쟁률", "text": "세종 종합 경쟁률은 5.00대 1입니다.", "citations": [3]},
+    ],
+    "missing_info": [],
+}
+
+
+class FakeComposer:
+    def __init__(
+        self,
+        draft: dict[str, Any] = DRAFT,
+        *,
+        error: Exception | None = None,
+        block: bool = False,
+        hold: asyncio.Event | None = None,
+    ) -> None:
+        self.raw = json.dumps(draft, ensure_ascii=False)
+        self.error = error
+        self.block = block
+        self.hold = hold
+        self.inputs: list[AnswerInput] = []
+        self.cancelled = asyncio.Event()
+
+    async def stream(self, answer_input: AnswerInput):  # noqa: ANN201
+        self.inputs.append(answer_input)
+        try:
+            if self.hold is not None:
+                await self.hold.wait()
+            if self.error is not None:
+                raise self.error
+            for i in range(0, len(self.raw), 8):
+                yield DraftDelta(self.raw[i : i + 8])
+                await asyncio.sleep(0)
+                if self.block and i > 16:
+                    await asyncio.Event().wait()
+            yield DraftDone("completed", text=self.raw, model="fake")
+        except asyncio.CancelledError:
+            self.cancelled.set()
+            raise
+
+
+def graph(composer: Any = None, settings: AgentSettings = FAST, **tools: Any) -> AskGraph:
+    return AskGraph(
+        extractor=tools.get("extractor", RuleBasedExtractor()),
+        evidence=tools.get("evidence", FakeEvidenceTool(default=[CITATION])),
+        competition=FakeCompetitionTool(COMPETITION),
+        commute=tools.get("commute", FakeCommuteTool(COMMUTE)),
+        settings=settings,
+        data_version=FakeDataVersionTool(date(2026, 12, 1)),
+        composer=composer,
+    )
+
+
+async def events_of(g: AskGraph) -> list[Any]:
+    return [e async for e in g.stream(QUESTION)]
+
+
+async def test_stream_event_order_and_cards_match_result() -> None:
+    events = await events_of(graph(FakeComposer()))
+    kinds = [type(e).__name__ for e in events]
+
+    assert kinds[0] == "ConditionsEvent"
+    done_at = kinds.index("CardsDoneEvent")
+    assert set(kinds[1:done_at]) == {"CardEvent"} and done_at == 4  # 카드 3장이 먼저
+    first_delta = kinds.index("AnswerDeltaEvent")
+    final_at = kinds.index("AnswerFinalEvent")
+    assert done_at < first_delta < final_at
+    assert set(kinds[first_delta:final_at]) == {"AnswerDeltaEvent"}
+    assert kinds[final_at + 1 :] == ["DoneEvent"]
+
+    result = events[-1].result
+    streamed = {e.card.kind: e.card for e in events if isinstance(e, CardEvent)}
+    assert streamed == {c.kind: c for c in result.cards}  # 미리 보낸 카드 = 최종 카드
+    assert result.answer is not None and result.answer.source == "llm"
+    draft = "".join(e.text for e in events if isinstance(e, AnswerDeltaEvent))
+    assert result.answer.text.startswith(draft)
+    t = result.timings
+    assert t.first_card_ms <= t.cards_ms <= t.first_token_ms <= t.total_ms
+    assert t.answer_ms is not None
+    answer_call = [c for c in result.tools_called if c.tool == TOOL_ANSWER]
+    assert len(answer_call) == 1 and answer_call[0].ok
+
+
+async def test_cards_stream_before_slow_branch_finishes() -> None:
+    gate = threading.Event()
+    slow_commute = FakeCommuteTool(COMMUTE, block=gate, max_block_s=2.0)
+    g = graph(None, commute=slow_commute)
+    seen: list[str] = []
+    async with aclosing(g.stream(QUESTION)) as events:
+        async for e in events:
+            if isinstance(e, CardEvent):
+                seen.append(e.card.kind)
+                if len(seen) == 2:
+                    assert "commute" not in seen  # 통근이 멈춰 있어도 다른 카드는 먼저 나온다
+                    gate.set()
+    assert seen[-1] == "commute"
+
+
+async def test_composer_receives_validated_cards_not_question() -> None:
+    composer = FakeComposer()
+    await graph(composer).run(QUESTION)
+    (answer_input,) = composer.inputs
+    assert QUESTION not in answer_input.prompt_payload()
+    assert "육아휴직" not in json.dumps([s.text for s in answer_input.sources], ensure_ascii=False)
+    assert answer_input.sources[0].notice_id == "N-1"
+
+
+async def test_answer_failure_keeps_cards() -> None:
+    baseline = await graph(None).run(QUESTION)
+    result = await graph(FakeComposer(error=RuntimeError("llm down"))).run(QUESTION)
+
+    assert result.status == baseline.status == "ok"
+    assert [c.model_dump() for c in result.cards] == [c.model_dump() for c in baseline.cards]
+    assert result.answer is not None and result.answer.source == "fallback"
+    assert result.answer.reason == "error:RuntimeError"
+    call = next(c for c in result.tools_called if c.tool == TOOL_ANSWER)
+    assert (call.ok, call.error_type) == (False, "error")
+
+
+async def test_answer_timeout_falls_back_and_cancels_llm() -> None:
+    composer = FakeComposer(block=True)
+    settings = AgentSettings(
+        tool_timeout_s=0.3, extractor_timeout_s=0.3, request_budget_s=3.0, answer_timeout_s=0.1
+    )
+    result = await graph(composer, settings).run(QUESTION)
+    assert result.answer is not None and result.answer.reason == "timeout"
+    assert composer.cancelled.is_set()
+    assert all(c.status is CardStatus.OK for c in result.cards)
+
+
+async def test_answer_bulkhead_rejects_when_full() -> None:
+    hold = asyncio.Event()
+    settings = AgentSettings(
+        tool_timeout_s=0.3,
+        extractor_timeout_s=0.3,
+        request_budget_s=3.0,
+        answer_timeout_s=2.0,
+        answer_max_concurrency=1,
+    )
+    composer = FakeComposer(hold=hold)
+    g = graph(composer, settings)
+    first = asyncio.create_task(g.run(QUESTION))
+    while not composer.inputs:  # 첫 요청이 격벽 자리를 잡을 때까지
+        await asyncio.sleep(0.01)
+    second = await g.run(QUESTION)
+    hold.set()
+    first_result = await first
+
+    assert second.answer is not None and second.answer.reason == "overloaded"
+    assert first_result.answer is not None and first_result.answer.source == "llm"
+    assert g.answer_bulkhead.in_flight == 0
+
+
+async def test_consumer_stop_cancels_answer_generation() -> None:
+    composer = FakeComposer(block=True)
+    g = graph(composer)
+    async with aclosing(g.stream(QUESTION)) as events:
+        async for e in events:
+            if isinstance(e, AnswerDeltaEvent):
+                break  # 클라이언트가 끊긴 것과 같다
+    await asyncio.wait_for(composer.cancelled.wait(), 1.0)
+    assert g.answer_bulkhead.in_flight == 0
+
+
+async def test_without_composer_no_answer_events() -> None:
+    events = await events_of(graph(None))
+    assert not any(isinstance(e, AnswerDeltaEvent | AnswerFinalEvent) for e in events)
+    assert isinstance(events[-1], DoneEvent) and events[-1].result.answer is None
+    assert isinstance(events[0], ConditionsEvent)
+    assert sum(isinstance(e, CardsDoneEvent) for e in events) == 1
+
+
+async def test_no_sources_skips_llm_and_records_nothing() -> None:
+    composer = FakeComposer()
+    result = await graph(composer, evidence=FakeEvidenceTool(default=[])).run("세종 공고")
+    assert composer.inputs == []
+    assert result.answer is not None and result.answer.reason == "no_sources"
+    assert not any(c.tool == TOOL_ANSWER for c in result.tools_called)
+
+
+class MeteredExtractor:
+    """도구 스레드(격벽)에서 사용량을 기록하는 추출기 (OpenAIExtractor와 같은 위치)."""
+
+    def __init__(self, meter: UsageMeter) -> None:
+        self.meter = meter
+        self.thread: str | None = None
+
+    def extract(self, question: str) -> QueryConditions:
+        self.thread = threading.current_thread().name
+        self.meter.record(
+            provider="openai", model="gpt-6.2-sol", operation="extract", input_tokens=100
+        )
+        return RuleBasedExtractor().extract(question)
+
+
+async def test_usage_recorded_in_tool_threads_reaches_request_collector() -> None:
+    meter = UsageMeter(PriceTable.load())
+    extractor = MeteredExtractor(meter)
+    with collect_usage() as records:
+        await graph(None, extractor=extractor).run(QUESTION)
+    assert extractor.thread is not None and extractor.thread.startswith("tool-")
+    assert [(r.operation, r.input_tokens) for r in records] == [("extract", 100)]
+    # 다른 요청(컨텍스트 밖)의 기록은 섞이지 않는다
+    with collect_usage() as other:
+        pass
+    assert other == []
+
+
+def test_answer_settings_are_validated() -> None:
+    with pytest.raises(ValueError):
+        AgentSettings(answer_timeout_s=0)
+    with pytest.raises(ValueError):
+        AgentSettings(answer_max_concurrency=0)
+
+
+async def test_extractor_or_raise_contract_is_used() -> None:
+    """LLM 추출기의 대체(extract_or_raise 예외)는 tools_called에 남고 규칙 기반으로 진행한다."""
+    from housing_rag.agent.conditions import ExtractionOutcome, ExtractorTimeout
+
+    class FallingBack:
+        def extract(self, question: str) -> QueryConditions:  # pragma: no cover - 안 불린다
+            raise AssertionError("extract_or_raise가 있으면 그것을 불러야 한다")
+
+        def extract_or_raise(self, question: str) -> QueryConditions:
+            conditions = RuleBasedExtractor().extract(question)
+            raise ExtractorTimeout(conditions, ExtractionOutcome("fallback", "timeout"))
+
+    result = await graph(None, extractor=FallingBack()).run(QUESTION)
+    call = result.tools_called[0]
+    assert (call.tool, call.ok, call.error_type) == (
+        "condition_extractor",
+        False,
+        "ExtractorTimeout",
+    )
+    assert result.conditions.region == "세종"

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>청약 공고 확인 도우미</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#answer">답변으로 건너뛰기</a>
+  <header class="top">
+    <h1>청약 공고 확인 도우미</h1>
+    <section class="disclaimer" aria-labelledby="notice-title">
+      <h2 id="notice-title" class="visually-hidden">이용 안내</h2>
+      <ul class="notice-list">
+        <li><strong>자격 판정이 아니라 공고 원문 근거 안내입니다.</strong>
+          공고번호·버전·쪽·항목을 함께 보여 드립니다.</li>
+        <li>정확한 내용은 원문 공고와
+          <a href="https://www.applyhome.co.kr" target="_blank" rel="noopener noreferrer">청약홈(www.applyhome.co.kr)</a>에서
+          확인하세요.</li>
+        <li id="coverage">데이터 범위: 공고 원문 <span id="coverage-notices">확인 중</span>
+          · 경쟁률 <span id="coverage-competition">2022년~</span></li>
+        <li>질문 내용은 저장하지 않습니다.</li>
+      </ul>
+    </section>
+  </header>
+
+  <main>
+    <form id="ask-form" class="ask" novalidate>
+      <label for="question">질문</label>
+      <textarea id="question" name="question" rows="4" maxlength="1000" required
+        aria-describedby="question-help"
+        placeholder="예: 세종 신혼부부 특별공급을 보고 있어요. 배우자가 육아휴직 중인데 무엇을 확인해야 하나요? 경쟁률도 비교해 주세요."></textarea>
+      <p id="question-help" class="help">1~1000자. 질문 원문은 서버 로그에 남기지 않습니다.</p>
+      <div class="actions">
+        <button type="submit" id="submit">물어보기</button>
+        <button type="button" id="stop" class="secondary" disabled>중지</button>
+      </div>
+    </form>
+
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+    <p id="error" class="error" role="alert" hidden></p>
+
+    <section id="conditions-section" class="conditions" aria-labelledby="conditions-title" hidden>
+      <h2 id="conditions-title">질문에서 읽은 조건</h2>
+      <ul id="conditions" class="tags"></ul>
+    </section>
+
+    <section id="answer" class="answer" aria-labelledby="answer-title" tabindex="-1">
+      <div class="answer-head">
+        <h2 id="answer-title">답변</h2>
+        <span id="answer-badge" class="badge" hidden></span>
+      </div>
+      <p id="limit-notice" class="limit-notice" role="status" hidden></p>
+      <p id="answer-note" class="note" hidden></p>
+      <div id="answer-draft" class="draft" aria-live="off" hidden></div>
+      <div id="answer-body" class="answer-body"></div>
+      <p id="data-as-of" class="as-of" hidden></p>
+      <p id="usage" class="usage" hidden></p>
+      <div id="feedback" class="feedback" role="group" aria-labelledby="feedback-title" hidden>
+        <span id="feedback-title" class="feedback-title">이 답변이 도움이 되었나요?</span>
+        <button type="button" id="feedback-up" class="secondary fb" aria-pressed="false" aria-label="도움이 됨">👍</button>
+        <button type="button" id="feedback-down" class="secondary fb" aria-pressed="false" aria-label="도움이 안 됨">👎</button>
+        <span id="feedback-reason-wrap" hidden>
+          <label for="feedback-reason">이유(선택)</label>
+          <select id="feedback-reason">
+            <option value="">선택 안 함</option>
+            <option value="wrong_citation">근거(인용)가 틀림</option>
+            <option value="missing_info">필요한 내용이 빠짐</option>
+            <option value="outdated">정보가 오래됨</option>
+            <option value="judged_eligibility">자격을 판정하는 듯함</option>
+            <option value="other">기타</option>
+          </select>
+        </span>
+        <span id="feedback-status" class="feedback-status" role="status" aria-live="polite"></span>
+      </div>
+    </section>
+
+    <section class="cards" aria-labelledby="cards-title">
+      <h2 id="cards-title" class="visually-hidden">결과 카드</h2>
+      <article id="card-notice_checklist" class="card" aria-labelledby="card-notice_checklist-title" hidden></article>
+      <article id="card-competition" class="card" aria-labelledby="card-competition-title" hidden></article>
+      <article id="card-commute" class="card" aria-labelledby="card-commute-title" hidden></article>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p>자격 판정이 아니라 확인 항목 안내입니다. 경쟁률은 과거 접수 실적이며 당첨 가능성이 아닙니다.</p>
+  </footer>
+</body>
+</html>

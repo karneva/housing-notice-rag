@@ -93,3 +93,51 @@ def test_default_targets_exclude_residual_rank():
     assert "일반공급 1순위" in targets
     assert "신혼부부 특별공급" in targets
     assert "일반공급 2순위" not in targets
+
+
+# ---------------------------------------------------------------------------
+# 공급 계열 (일반공급과 특별공급은 한 분모로 합치지 않는다)
+# ---------------------------------------------------------------------------
+
+
+def test_default_families():
+    m = SupplyTypeMapper()
+    assert m.family("일반공급 1순위") == "일반공급"
+    assert m.family("일반공급 2순위") == "일반공급"
+    for name in m.canonical_names() - {"일반공급 1순위", "일반공급 2순위"}:
+        assert m.family(name) == "특별공급", name
+    assert m.is_residual("일반공급 2순위") and not m.is_residual("일반공급 1순위")
+
+
+def test_split_by_family_orders_families_and_members():
+    m = SupplyTypeMapper()
+    split = m.split_by_family(["생애최초 특별공급", "일반공급 1순위", "신혼부부 특별공급"])
+    # 계열: 일반공급 → 특별공급. 계열 안: 별칭표 순서(신혼부부 → 생애최초)
+    assert split == (
+        ("일반공급", ("일반공급 1순위",)),
+        ("특별공급", ("신혼부부 특별공급", "생애최초 특별공급")),
+    )
+    assert m.split_by_family([]) == ()
+    with pytest.raises(ValueError):
+        m.split_by_family(["신혼부부"])  # 별칭은 표준명이 아님
+
+
+def test_custom_table_without_families_keeps_each_type_alone():
+    m = SupplyTypeMapper({"A형": ("에이",), "B형": ()})
+    assert m.family("A형") == "A형"
+    assert m.split_by_family(["B형", "A형"]) == (("A형", ("A형",)), ("B형", ("B형",)))
+
+
+def test_custom_families_are_validated():
+    aliases = {"A형": (), "B형": (), "C형": ()}
+    m = SupplyTypeMapper(aliases, families={"묶음": ("A형", "B형")})
+    assert m.split_by_family(["C형", "B형", "A형"]) == (
+        ("묶음", ("A형", "B형")),
+        ("C형", ("C형",)),
+    )
+    with pytest.raises(ValueError, match="중복"):
+        SupplyTypeMapper(aliases, families={"가": ("A형",), "나": ("A형",)})
+    with pytest.raises(ValueError, match="표준명"):
+        SupplyTypeMapper(aliases, families={"가": ("D형",)})
+    with pytest.raises(ValueError, match="유형이 없음"):
+        SupplyTypeMapper(aliases, families={"가": ()})

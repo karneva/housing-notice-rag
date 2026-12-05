@@ -147,7 +147,12 @@ def test_output_tuple_follows_declared_columns():
     q_names = [n for n, _ in spark_job.OUTPUT_COLUMNS["quarantine"]]
     assert set(quarantine_rec) - {"record_type", "batch_id"} == set(q_names)
     assert spark_job.to_output_tuple(quarantine_rec) == (
-        "bad", "N1", "/snap/bad.pdf", "c", "parse", "PDFSyntaxError: broken"
+        "bad",
+        "N1",
+        "/snap/bad.pdf",
+        "c",
+        "parse",
+        "PDFSyntaxError: broken",
     )
 
 
@@ -299,8 +304,12 @@ def test_run_carries_region_column_and_supply_type_names(monkeypatch):
     docs = [{**spark_job.document_to_row(doc("A")), "region": "세종특별자치시"}]
     storage = FakeStorage({"in/docs": docs})
     batch_id = spark_job.run(
-        FakeSpark(storage), "in/docs", None, "out",
-        parser=two_page_parser, supply_type_names=("신혼부부 특별공급",),
+        FakeSpark(storage),
+        "in/docs",
+        None,
+        "out",
+        parser=two_page_parser,
+        supply_type_names=("신혼부부 특별공급",),
     )
     names = [n for n, _ in spark_job.OUTPUT_COLUMNS["chunk"]]
     (stored,) = storage.tables[f"out/chunks/batch_id={batch_id}"]

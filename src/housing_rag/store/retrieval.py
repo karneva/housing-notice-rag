@@ -3,6 +3,11 @@
 검색 범위 (항상 적용)
 - 게시된 배치만: 배치의 publish_seq <= serving_pointer.publish_seq
 - 현재 유효한 청크 버전만: valid_to_version IS NULL (실험용으로 current_only=False 가능)
+- 정정 안내 박스의 변경전·섞인 내용은 뺀다: metadata['section']이 'correction_before' 또는
+  'correction_mixed'인 청크 (ingest.correction_notice.NON_CITABLE_SECTIONS). 박스의 변경전 표는
+  지금은 틀린 문구라 현재 근거로 인용하면 안 된다. current_only=False 실험에서도 뺀다.
+  변경후·안내 문구('correction_after'/'correction_notice')는 인용하되, 인용에 section을 실어
+  화면이 '정정 안내 박스 문구'로 표시하게 한다.
 
 메타데이터 필터 위치 (filter_mode, 계획서 4장 튜닝 항목)
 - 'pre' : 필터를 ANN 질의의 WHERE에 함께 건다. 플래너가 HNSW 인덱스를 고르면 인덱스가
@@ -11,6 +16,13 @@
           한다. 실험할 때는 EXPLAIN으로 실제 계획을 함께 기록한다.
 - 'post': 먼저 필터 없이 k * overfetch개 후보를 뽑고 바깥 질의에서 거른다.
           인덱스를 순수하게 쓰지만 걸러진 뒤 k개가 안 될 수 있다.
+
+임베딩 저장 형식 (store.schema.EmbeddingStorage)
+- chunks.embedding은 vector(float4) 또는 halfvec(float2)이다. HNSW 인덱스는 열 형식의 연산자
+  클래스로 만들어지므로 질의 벡터도 같은 형식으로 캐스팅해야 인덱스를 탄다
+  (`%(qvec)s::halfvec`). 다른 형식이면 암묵 캐스트로 계산은 되더라도 인덱스를 못 쓴다.
+- HybridNoticeSearch는 embedding_storage를 주지 않으면 첫 검색 때 카탈로그에서 열 형식을 읽어
+  인스턴스에 기억한다 (repository.EMBEDDING_COLUMN_SQL, 같은 트랜잭션).
 
 HNSW 스캔은 (iterative_scan을 켜지 않으면) 최대 ef_search개만 돌려준다. 그래서 검색 시
 ef_search를 후보 수(pre: k, post: k * overfetch) 이상으로 올려, LIMIT이 조용히 잘리지
@@ -25,6 +37,10 @@ ef_search를 후보 수(pre: k, post: k * overfetch) 이상으로 올려, LIMIT�
 - 인용에는 그 문구가 유효해진 버전(청크 행의 valid_from_version)과 문구가 실린 문서의 종류
   (documents.kind: 원공고/정정공고)도 붙는다. 화면이 "v2 정정공고로 바뀐 문구"와 "원공고
   문구(v2에서도 유효)"를 구분해 보여 주는 근거다.
+- 정정 반영본(원공고 없이 처음 적재한 정정공고)의 문구는 document_kind=correction,
+  valid_from_version=1로 나온다. search는 domain.Citation의 하위 타입
+  CorrectionAwareCitation을 돌려주고, 여기에 청크 구역(section), 인용 문서의 정정 안내 박스,
+  같은 공고의 게시된 정정 이력(correction_notes)을 싣는다.
 
 메타데이터 필터 (키는 domain.META_REGION / META_SUPPLY_TYPES)
 - 지역: 앞부분 일치 ("세종" -> "세종특별자치시"). 지역 키가 없는 청크는 빠진다.
@@ -51,11 +67,15 @@ ef_search를 후보 수(pre: k, post: k * overfetch) 이상으로 올려, LIMIT�
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+import logging
+import math
+import time
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from psycopg import errors as pg_errors
 from psycopg.rows import dict_row
 
 from housing_rag.domain import (
@@ -69,9 +89,38 @@ from housing_rag.domain import (
     QueryConditions,
     ScoredChunk,
 )
-from housing_rag.store.repository import vector_literal
-from housing_rag.store.schema import TS_CONFIG
-from housing_rag.store.tokenize import to_tsquery_text
+from housing_rag.ingest.correction_notice import (
+    META_SECTION,
+    CorrectionAwareCitation,
+    DocumentCorrectionNote,
+)
+from housing_rag.store.repository import (
+    EMBEDDING_COLUMN_SQL,
+    LEGACY_SEARCH_TOKENS_COLUMN_SQL,
+    PUBLISHED_CORRECTION_NOTES_SQL,
+    TOKEN_DF_PRESENT_SQL,
+    citable_section_sql,
+    correction_note_from_row,
+    embedding_spec_from_rows,
+    vector_literal,
+)
+from housing_rag.store.schema import (
+    DEFAULT_EMBEDDING_STORAGE,
+    LEGACY_SEARCH_TOKENS_COLUMN,
+    SEARCH_TOKEN_DF_TABLE,
+    SEARCH_TOKEN_STATS_TABLE,
+    SEARCH_TOKENS_FUNCTION,
+    TS_CONFIG,
+    EmbeddingStorage,
+    check_storage,
+    keyword_tsvector_sql,
+)
+from housing_rag.store.tokenize import (
+    MAX_TSQUERY_TERMS,
+    query_tokens,
+    to_tsquery_text,
+    tsquery_at_least,
+)
 from housing_rag.supply_types import (
     WHITESPACE_RUN_PATTERN,
     SupplyTypeMapper,
@@ -81,12 +130,18 @@ from housing_rag.supply_types import (
 FilterMode = Literal["pre", "post"]
 RetrievalMode = Literal["hybrid", "vector", "keyword"]
 IterativeScan = Literal["off", "relaxed_order", "strict_order"]
+# 키워드 tsvector를 어디서 읽나. 'expression' = 본문에서 만드는 함수(식 GIN 인덱스, 현재 스키마),
+# 'column' = 옛 스키마의 저장 열 search_tokens (마이그레이션 전 DB를 새 코드로 서빙할 때만).
+KeywordSource = Literal["expression", "column"]
+KEYWORD_SOURCES: tuple[KeywordSource, ...] = ("expression", "column")
 
 # pgvector가 허용하는 hnsw.ef_search 상한
 MAX_EF_SEARCH = 1000
 
 # META_SUPPLY_TYPES 값의 구분자 (domain.META_SUPPLY_TYPES 설명). 이름의 앞뒤 공백은 정규화로 지운다.
 SUPPLY_TYPES_SEPARATOR = "|"
+
+_log = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
@@ -181,6 +236,11 @@ def supply_type_filter_params(
     }
 
 
+# 정정 안내 박스의 변경전·섞인 내용 청크를 빼는 조건 (NON_CITABLE_SECTIONS).
+# 키가 없는 청크(박스 밖)는 COALESCE로 ''가 되어 포함된다. 검색 토큰 문서 빈도도 같은 식을 쓴다.
+SECTION_FILTER_SQL = citable_section_sql("c")
+
+
 def _filter_clauses(
     filters: MetadataFilters,
     *,
@@ -188,7 +248,7 @@ def _filter_clauses(
     supply_type_mapper: SupplyTypeMapper | None = None,
 ) -> tuple[list[str], dict[str, Any]]:
     """WHERE 조건 목록과 파라미터. 게시 범위 조건은 항상 들어간다."""
-    clauses = ["b.publish_seq <= sp.publish_seq"]
+    clauses = ["b.publish_seq <= sp.publish_seq", SECTION_FILTER_SQL]
     params: dict[str, Any] = {}
     if current_only:
         clauses.append("c.valid_to_version IS NULL")
@@ -219,12 +279,15 @@ def build_vector_query(
     overfetch: int = 4,
     current_only: bool = True,
     supply_type_mapper: SupplyTypeMapper | None = None,
+    storage: EmbeddingStorage = DEFAULT_EMBEDDING_STORAGE,
 ) -> tuple[str, dict[str, Any]]:
     """코사인 거리 ANN 질의. score = 1 - cosine_distance.
 
     공급 유형 필터는 supply_type_mapper(기본: 기본 별칭표)로 넓힌다. 모르는 이름은 ToolNeedsInfo.
+    storage: chunks.embedding 저장 형식. 질의 벡터를 이 형식으로 캐스팅해 HNSW 인덱스를 탄다.
     """
     _check_common(k, filter_mode, overfetch)
+    qvec = f"%(qvec)s::{check_storage(storage)}"
     clauses, params = _filter_clauses(
         filters or MetadataFilters(),
         current_only=current_only,
@@ -236,10 +299,10 @@ def build_vector_query(
     if filter_mode == "pre":
         sql = f"""
 SELECT {_RESULT_COLUMNS},
-    1 - (c.embedding <=> %(qvec)s::vector) AS score
+    1 - (c.embedding <=> {qvec}) AS score
 FROM chunks c{_SCOPE_JOINS}
 WHERE {where}
-ORDER BY c.embedding <=> %(qvec)s::vector
+ORDER BY c.embedding <=> {qvec}
 LIMIT %(limit)s"""
     else:
         params["candidate_limit"] = k * overfetch
@@ -247,9 +310,9 @@ LIMIT %(limit)s"""
 SELECT {_RESULT_COLUMNS},
     1 - cand.distance AS score
 FROM (
-    SELECT id, embedding <=> %(qvec)s::vector AS distance
+    SELECT id, embedding <=> {qvec} AS distance
     FROM chunks
-    ORDER BY embedding <=> %(qvec)s::vector
+    ORDER BY embedding <=> {qvec}
     LIMIT %(candidate_limit)s
 ) cand
 JOIN chunks c ON c.id = cand.id{_SCOPE_JOINS}
@@ -257,6 +320,265 @@ WHERE {where}
 ORDER BY cand.distance
 LIMIT %(limit)s"""
     return sql, params
+
+
+# ---------------------------------------------------------------------------
+# 키워드 질의 고르기 (모듈 설명 '키워드 질의')
+# ---------------------------------------------------------------------------
+
+KeywordStrategy = Literal["selective", "all"]
+KEYWORD_STRATEGIES: tuple[KeywordStrategy, ...] = ("selective", "all")
+RankWith = Literal["all", "selected"]
+
+
+@dataclass(frozen=True)
+class KeywordOptions:
+    """키워드 질의 손잡이. 기본값은 세종 평가로 고른 값(eval/README.md '선택적 키워드 질의').
+
+    strategy: 'selective' = 문서 빈도로 토큰을 고른다, 'all' = 옛 질의(모든 토큰 OR, 상한 없음).
+    max_df_ratio: df / n_docs가 이 값보다 큰 토큰은 흔한 토큰이라 거르기에서 뺀다.
+    common_df_floor: df가 이 값 이하인 토큰은 비율과 상관없이 흔하지 않다고 본다. 작은 색인
+        (청크 수천 개 미만)에서 비율만으로 모든 토큰이 빠지는 것을 막는다. 걸리는 행이 적어 비용은
+        문제가 되지 않는다.
+    max_tokens: 거르기에 쓰는 토큰 수 상한 (df가 작은 순).
+    min_match: 고른 토큰 중 몇 개 이상이 든 청크를 후보로 하나 (고른 토큰 수보다 크면 그 수).
+    candidate_cap: ts_rank_cd를 계산할 후보 수 상한. 넘으면 고른 토큰의 idf 합(본문 부분 문자열
+        일치, 싼 근사)이 큰 순으로 자른다.
+    rank_with: 'all'이면 후보의 순위를 질문의 모든 토큰으로 매긴다(옛 순위 함수 그대로).
+        'selected'면 고른 토큰으로만 매긴다.
+    timeout_ms: 키워드 질의 한 번의 statement_timeout 상한(ms). 넘으면 키워드 갈래만 버리고
+        벡터 결과로 답한다. 연결에 더 짧은 제한이 있으면 그 값을 쓴다. 0이면 걸지 않는다.
+    """
+
+    strategy: KeywordStrategy = "selective"
+    max_df_ratio: float = 0.05
+    common_df_floor: int = 100
+    max_tokens: int = 16
+    min_match: int = 2
+    candidate_cap: int = 200
+    rank_with: RankWith = "all"
+    timeout_ms: int = 3000
+
+    def __post_init__(self) -> None:
+        if self.strategy not in KEYWORD_STRATEGIES:
+            raise ValueError(f"strategy: {self.strategy!r}")
+        if not 0.0 < self.max_df_ratio <= 1.0:
+            raise ValueError(f"max_df_ratio는 (0, 1]: {self.max_df_ratio!r}")
+        if isinstance(self.common_df_floor, bool) or not isinstance(self.common_df_floor, int):
+            raise ValueError(f"common_df_floor는 정수: {self.common_df_floor!r}")
+        if self.common_df_floor < 0:
+            raise ValueError("common_df_floor는 0 이상")
+        for name in ("max_tokens", "min_match", "candidate_cap"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                raise ValueError(f"{name}는 1 이상 정수: {value!r}")
+        if self.min_match > self.max_tokens:
+            raise ValueError("min_match는 max_tokens 이하")
+        if self.min_match > 1 and math.comb(self.max_tokens, self.min_match) > MAX_TSQUERY_TERMS:
+            raise ValueError(
+                f"max_tokens={self.max_tokens}, min_match={self.min_match}: 조합 수가 "
+                f"tsquery 항 상한 {MAX_TSQUERY_TERMS}를 넘는다"
+            )
+        if self.rank_with not in ("all", "selected"):
+            raise ValueError(f"rank_with: {self.rank_with!r}")
+        if isinstance(self.timeout_ms, bool) or not isinstance(self.timeout_ms, int):
+            raise ValueError(f"timeout_ms는 정수: {self.timeout_ms!r}")
+        if self.timeout_ms < 0:
+            raise ValueError("timeout_ms는 0 이상")
+
+
+# 키워드 갈래를 건너뛴 이유
+SKIP_NO_TOKENS = "no_tokens"  # 질문에서 토큰을 못 뽑음
+SKIP_NO_RARE_TOKENS = "no_rare_tokens"  # 모든 토큰이 색인에 없거나 흔함
+SKIP_EMPTY_INDEX = "empty_index"  # 문서 빈도를 센 청크가 0개
+
+
+@dataclass(frozen=True)
+class KeywordPlan:
+    """키워드 질의 계획. 질문 토큰은 로그에 남기지 않는다(describe는 개수만).
+
+    strategy: 'selective' 또는 'all'(옛 질의: 문서 빈도 표가 없거나 strategy='all').
+    match_tokens: GIN으로 거를 토큰, weights: 그 idf (후보 상한 근사 순위용).
+    rank_tokens: ts_rank_cd에 쓸 토큰.
+    """
+
+    strategy: KeywordStrategy
+    query_tokens: tuple[str, ...]
+    match_tokens: tuple[str, ...] = ()
+    rank_tokens: tuple[str, ...] = ()
+    weights: tuple[float, ...] = ()
+    min_match: int = 1
+    candidate_cap: int | None = None
+    n_docs: int | None = None
+    dropped_absent: int = 0
+    dropped_common: int = 0
+    dropped_over_limit: int = 0
+    skip_reason: str | None = None
+    # 'all' 질의로 돈 이유 ('strategy' = 설정, 'no_df' = 문서 빈도 표·통계 없음)
+    fallback_reason: str | None = None
+
+    @property
+    def skipped(self) -> bool:
+        return self.skip_reason is not None
+
+    def describe(self) -> dict[str, Any]:
+        """로그·평가 기록용 (토큰 문자열은 담지 않는다)."""
+        return {
+            "strategy": self.strategy,
+            "query_tokens": len(self.query_tokens),
+            "match_tokens": len(self.match_tokens),
+            "rank_tokens": len(self.rank_tokens),
+            "min_match": self.min_match,
+            "candidate_cap": self.candidate_cap,
+            "n_docs": self.n_docs,
+            "dropped_absent": self.dropped_absent,
+            "dropped_common": self.dropped_common,
+            "dropped_over_limit": self.dropped_over_limit,
+            "skip_reason": self.skip_reason,
+            "fallback_reason": self.fallback_reason,
+        }
+
+
+KeywordOutcome = Literal["searched", "skipped", "timeout"]
+
+
+@dataclass(frozen=True)
+class KeywordReport:
+    """키워드 갈래 한 번의 결과 (HybridNoticeSearch on_keyword).
+
+    outcome: 'searched' = 실행함, 'skipped' = 고를 토큰이 없어 건너뜀(벡터만),
+    'timeout' = statement_timeout 상한을 넘겨 버림(벡터만).
+    """
+
+    plan: KeywordPlan
+    outcome: KeywordOutcome
+    rows: int = 0
+    elapsed_ms: float = 0.0
+
+
+def _idf(df: int, n_docs: int) -> float:
+    return math.log(1.0 + n_docs / df)
+
+
+def plan_keyword_query(
+    query_text: str,
+    df: Mapping[str, int] | None,
+    n_docs: int | None,
+    options: KeywordOptions | None = None,
+) -> KeywordPlan:
+    """질문 토큰과 문서 빈도로 키워드 질의를 고른다 (순수 함수).
+
+    df가 None이면(문서 빈도 표가 없는 DB) 옛 질의('all')로 돈다. 'selective'는
+    1. 색인에 없는 토큰(df 0)을 빼고, 2. 흔한 토큰(df / n_docs > max_df_ratio이고
+    df > common_df_floor)을 빼고,
+    3. 남은 토큰을 df가 작은 순(같으면 질문 순서)으로 max_tokens개까지 쓴다.
+    남는 토큰이 없으면 skip_reason을 채운다(호출자는 키워드 갈래를 건너뛴다).
+    """
+    options = options or KeywordOptions()
+    tokens = tuple(query_tokens(query_text))
+    if not tokens:
+        return KeywordPlan("all", tokens, skip_reason=SKIP_NO_TOKENS)
+    if options.strategy == "all" or df is None or n_docs is None:
+        return KeywordPlan(
+            "all",
+            tokens,
+            match_tokens=tokens,
+            rank_tokens=tokens,
+            n_docs=n_docs,
+            fallback_reason="strategy" if options.strategy == "all" else "no_df",
+        )
+    if n_docs <= 0:
+        return KeywordPlan("selective", tokens, n_docs=n_docs, skip_reason=SKIP_EMPTY_INDEX)
+    present = [(int(df[t]), i, t) for i, t in enumerate(tokens) if df.get(t, 0) > 0]
+    limit = max(options.max_df_ratio * n_docs, options.common_df_floor)
+    rare = sorted(item for item in present if item[0] <= limit)
+    kept = rare[: options.max_tokens]
+    common = dict(
+        n_docs=n_docs,
+        dropped_absent=len(tokens) - len(present),
+        dropped_common=len(present) - len(rare),
+        dropped_over_limit=len(rare) - len(kept),
+    )
+    if not kept:
+        return KeywordPlan("selective", tokens, skip_reason=SKIP_NO_RARE_TOKENS, **common)
+    match = tuple(t for _, _, t in kept)
+    return KeywordPlan(
+        "selective",
+        tokens,
+        match_tokens=match,
+        rank_tokens=tokens if options.rank_with == "all" else match,
+        weights=tuple(round(_idf(d, n_docs), 6) for d, _, _ in kept),
+        min_match=min(options.min_match, len(match)),
+        candidate_cap=options.candidate_cap,
+        **common,
+    )
+
+
+# 문서 빈도 표가 있는지는 repository.TOKEN_DF_PRESENT_SQL (질의와 같은 search_path 해석으로,
+# chunks와 같은 스키마에 있을 때만; 작업 스키마에서 public의 문서 빈도를 쓰지 않는다).
+# 통계 행과 질문 토큰의 문서 빈도 (통계 행이 없으면 0행)
+TOKEN_DF_LOOKUP_SQL = f"""
+SELECT s.tokens_function, s.n_docs, d.token, d.df
+  FROM {SEARCH_TOKEN_STATS_TABLE} s
+  LEFT JOIN {SEARCH_TOKEN_DF_TABLE} d ON d.token = ANY(%(tokens)s::text[])
+ WHERE s.id = 1"""
+
+
+def token_df_from_rows(rows: Sequence[Any]) -> tuple[dict[str, int], int] | None:
+    """TOKEN_DF_LOOKUP_SQL 결과 -> (문서 빈도, n_docs). 통계가 없거나 다른 토큰 함수로 센
+    값이면 None (옛 질의로 돈다)."""
+    if not rows:
+        return None
+    first = rows[0]
+    function, n_docs = (
+        (first["tokens_function"], first["n_docs"]) if isinstance(first, dict) else first[:2]
+    )
+    if function != SEARCH_TOKENS_FUNCTION:
+        return None
+    df: dict[str, int] = {}
+    for row in rows:
+        token, value = (row["token"], row["df"]) if isinstance(row, dict) else row[2:4]
+        if token is not None:
+            df[str(token)] = int(value)
+    return df, int(n_docs)
+
+
+# 키워드 질의 한 번에 거는 statement_timeout: 연결에 더 짧은 값(0이 아닌)이 있으면 그 값.
+# 바꾸기 전 값을 돌려받아 질의 뒤에 되돌린다 (set_config(..., true)는 트랜잭션 끝까지 유지).
+KEYWORD_TIMEOUT_SQL = """
+SELECT prev, set_config('statement_timeout', next_ms::text, true) AS applied
+  FROM (SELECT current_setting('statement_timeout') AS prev,
+               CASE WHEN setting::bigint = 0 THEN %(ms)s::bigint
+                    ELSE least(setting::bigint, %(ms)s::bigint) END AS next_ms
+          FROM pg_settings WHERE name = 'statement_timeout') s"""
+RESTORE_TIMEOUT_SQL = "SELECT set_config('statement_timeout', %(prev)s, true)"
+
+
+def _tsv(alias: str | None, keyword_source: KeywordSource) -> str:
+    if keyword_source == "column":
+        return f"{alias}.{LEGACY_SEARCH_TOKENS_COLUMN}" if alias else LEGACY_SEARCH_TOKENS_COLUMN
+    return keyword_tsvector_sql(alias)
+
+
+def _proxy_sql(alias: str | None, count: int) -> str:
+    """후보 상한 근사 순위: 고른 토큰이 본문(소문자)에 부분 문자열로 들어 있으면 그 idf를 더한다.
+
+    토큰 함수보다 훨씬 싸다(정규화·tsvector 없이 strpos). 바이그램은 단어 경계를 보지 않으므로
+    근사다. 파라미터: kw_tok_i, kw_w_i.
+    """
+    prefix = f"{alias}." if alias else ""
+    doc = f"lower({prefix}heading || ' ' || {prefix}text)"
+    terms = [
+        f"CASE WHEN strpos({doc}, %(kw_tok_{i})s) > 0 THEN %(kw_w_{i})s::float8 ELSE 0 END"
+        for i in range(count)
+    ]
+    return "(" + " + ".join(terms) + ")"
+
+
+# 후보 거르기에 필요한 게시 범위 조인 (결과 열용 문서·공고 조인은 바깥에서)
+_PUBLISH_JOINS = """
+    JOIN ingest_batches b ON b.batch_id = c.batch_id
+    JOIN serving_pointer sp ON sp.id = 1"""
 
 
 def build_keyword_query(
@@ -268,15 +590,113 @@ def build_keyword_query(
     overfetch: int = 4,
     current_only: bool = True,
     supply_type_mapper: SupplyTypeMapper | None = None,
+    keyword_source: KeywordSource = "expression",
+    plan: KeywordPlan | None = None,
 ) -> tuple[str, dict[str, Any]]:
     """tsvector 키워드 질의 (ts_rank_cd 순위). 토큰이 없으면 ValueError.
 
     공급 유형 필터는 build_vector_query와 같다.
+    keyword_source: 'expression'(기본)이면 거르기와 순위 모두 인덱스 식
+    (schema.keyword_tsvector_sql)을 쓴다. 'column'은 옛 저장 열을 읽는다(마이그레이션 전 DB).
+    두 경우 tsvector 값이 같으므로 결과도 같다.
+    plan: plan_keyword_query의 계획. None이거나 strategy='all'이면 옛 질의(질문의 모든 토큰
+    OR, 상한 없음). 'selective'면 고른 토큰으로 GIN을 거르고 후보를 candidate_cap개로 자른 뒤
+    rank_tokens로 순위를 매긴다(모듈 설명 '키워드 질의'). 건너뛴 계획은 ValueError.
     """
     _check_common(k, filter_mode, overfetch)
-    tsquery = to_tsquery_text(query_text)
-    if not tsquery:
-        raise ValueError("검색어에서 키워드 토큰을 뽑지 못했다")
+    if keyword_source not in KEYWORD_SOURCES:
+        raise ValueError(f"keyword_source: {keyword_source!r}")
+    if plan is not None and plan.skipped:
+        raise ValueError(f"키워드 갈래를 건너뛴 계획이다: {plan.skip_reason}")
+    if plan is None or plan.strategy == "all":
+        tsquery = to_tsquery_text(query_text) if plan is None else " | ".join(plan.match_tokens)
+        if not tsquery:
+            raise ValueError("검색어에서 키워드 토큰을 뽑지 못했다")
+        return _all_tokens_query(
+            tsquery,
+            k=k,
+            filters=filters,
+            filter_mode=filter_mode,
+            overfetch=overfetch,
+            current_only=current_only,
+            supply_type_mapper=supply_type_mapper,
+            keyword_source=keyword_source,
+        )
+    if not plan.match_tokens or plan.candidate_cap is None:
+        raise ValueError("selective 계획에 거를 토큰·후보 상한이 없다")
+
+    clauses, params = _filter_clauses(
+        filters or MetadataFilters(),
+        current_only=current_only,
+        supply_type_mapper=supply_type_mapper,
+    )
+    params.update(
+        tsquery=tsquery_at_least(plan.match_tokens, plan.min_match),
+        rank_tsquery=tsquery_at_least(plan.rank_tokens or plan.match_tokens, 1),
+        candidate_cap=plan.candidate_cap,
+        limit=k,
+    )
+    for i, (token, weight) in enumerate(zip(plan.match_tokens, plan.weights, strict=True)):
+        params[f"kw_tok_{i}"] = token
+        params[f"kw_w_{i}"] = float(weight)
+    where = "\n      AND ".join(clauses)
+    match_q = f"to_tsquery('{TS_CONFIG}', %(tsquery)s)"
+    rank_q = f"to_tsquery('{TS_CONFIG}', %(rank_tsquery)s)"
+    count = len(plan.match_tokens)
+
+    if filter_mode == "pre":
+        sql = f"""
+SELECT {_RESULT_COLUMNS},
+    ts_rank_cd({_tsv("c", keyword_source)}, {rank_q}) AS score
+FROM (
+    SELECT c.id
+    FROM chunks c{_PUBLISH_JOINS}
+    WHERE {_tsv("c", keyword_source)} @@ {match_q}
+      AND {where}
+    ORDER BY {_proxy_sql("c", count)} DESC, c.id
+    LIMIT %(candidate_cap)s
+) cand
+JOIN chunks c ON c.id = cand.id{_SCOPE_JOINS}
+ORDER BY score DESC, c.id
+LIMIT %(limit)s"""
+    else:
+        params["candidate_limit"] = k * overfetch
+        sql = f"""
+SELECT {_RESULT_COLUMNS},
+    cand.rank AS score
+FROM (
+    SELECT r.id, ts_rank_cd({_tsv("r", keyword_source)}, {rank_q}) AS rank
+    FROM (
+        SELECT id, heading, text{
+            f", {LEGACY_SEARCH_TOKENS_COLUMN}" if keyword_source == "column" else ""
+        }
+        FROM chunks
+        WHERE {_tsv(None, keyword_source)} @@ {match_q}
+        ORDER BY {_proxy_sql(None, count)} DESC, id
+        LIMIT %(candidate_cap)s
+    ) r
+    ORDER BY rank DESC, r.id
+    LIMIT %(candidate_limit)s
+) cand
+JOIN chunks c ON c.id = cand.id{_SCOPE_JOINS}
+WHERE {where}
+ORDER BY cand.rank DESC, c.id
+LIMIT %(limit)s"""
+    return sql, params
+
+
+def _all_tokens_query(
+    tsquery: str,
+    *,
+    k: int,
+    filters: MetadataFilters | None,
+    filter_mode: FilterMode,
+    overfetch: int,
+    current_only: bool,
+    supply_type_mapper: SupplyTypeMapper | None,
+    keyword_source: KeywordSource,
+) -> tuple[str, dict[str, Any]]:
+    """옛 질의: 모든 토큰 OR로 걸린 행 전부에 순위를 매긴다 (걸린 행 수에 비례하는 지연)."""
     clauses, params = _filter_clauses(
         filters or MetadataFilters(),
         current_only=current_only,
@@ -285,13 +705,14 @@ def build_keyword_query(
     params.update(tsquery=tsquery, limit=k)
     where = "\n      AND ".join(clauses)
     ts = f"to_tsquery('{TS_CONFIG}', %(tsquery)s)"
+    tsv, inner_tsv = _tsv("c", keyword_source), _tsv(None, keyword_source)
 
     if filter_mode == "pre":
         sql = f"""
 SELECT {_RESULT_COLUMNS},
-    ts_rank_cd(c.search_tokens, {ts}) AS score
+    ts_rank_cd({tsv}, {ts}) AS score
 FROM chunks c{_SCOPE_JOINS}
-WHERE c.search_tokens @@ {ts}
+WHERE {tsv} @@ {ts}
       AND {where}
 ORDER BY score DESC, c.id
 LIMIT %(limit)s"""
@@ -301,9 +722,9 @@ LIMIT %(limit)s"""
 SELECT {_RESULT_COLUMNS},
     cand.rank AS score
 FROM (
-    SELECT id, ts_rank_cd(search_tokens, {ts}) AS rank
+    SELECT id, ts_rank_cd({inner_tsv}, {ts}) AS rank
     FROM chunks
-    WHERE search_tokens @@ {ts}
+    WHERE {inner_tsv} @@ {ts}
     ORDER BY rank DESC, id
     LIMIT %(candidate_limit)s
 ) cand
@@ -403,6 +824,18 @@ class HybridNoticeSearch:
     conn_factory: 호출마다 psycopg 연결(또는 풀의 pool.connection())을 주는 컨텍스트 매니저.
     supply_type_mapper: 공급 유형 별칭표 (기본: 경쟁률 집계와 같은 기본 표).
         조건의 공급 유형을 표로 찾지 못하면 search*가 ToolNeedsInfo를 올린다.
+    embedding_storage: chunks.embedding 저장 형식('vector' | 'halfvec'). None이면 첫 벡터 검색
+        때 카탈로그에서 읽어 기억한다(열을 못 찾으면 'vector'). 실행 중에 DB의 형식을 바꾸면
+        (deploy.publish --replace --storage ...) 프로세스를 다시 띄워야 한다.
+    keyword_source: 키워드 tsvector 출처('expression' | 'column', build_keyword_query). None이면
+        키워드 검색 때 카탈로그를 본다: 옛 저장 열(search_tokens)이 남아 있으면(마이그레이션 전
+        DB) 'column'으로 검색하고 기억하지 않는다. 열이 없으면 'expression'을 기억한다. 그래서
+        새 코드를 먼저 배포하고 DB를 나중에 올려도(deploy.publish가 마이그레이션) 검색이 끊기지
+        않는다.
+    keyword_options: 키워드 질의 고르기 손잡이(KeywordOptions, 기본 'selective'). 문서 빈도 표가
+        없는 DB(마이그레이션 전)에서는 옛 질의로 돌고, 표가 보이면 그 뒤로는 기억한다.
+    on_keyword: 키워드 갈래마다 KeywordReport를 받는 함수(평가·관측용). None이면 건너뜀·시간
+        초과만 로그에 개수로 남긴다(질문 문구·토큰은 남기지 않는다).
     """
 
     def __init__(
@@ -420,9 +853,17 @@ class HybridNoticeSearch:
         current_only: bool = True,
         iterative_scan: IterativeScan = "off",
         supply_type_mapper: SupplyTypeMapper | None = None,
+        embedding_storage: EmbeddingStorage | None = None,
+        keyword_source: KeywordSource | None = None,
+        keyword_options: KeywordOptions | None = None,
+        on_keyword: Callable[[KeywordReport], None] | None = None,
     ) -> None:
         if mode not in ("hybrid", "vector", "keyword"):
             raise ValueError(f"mode: {mode!r}")
+        if embedding_storage is not None:
+            check_storage(embedding_storage)
+        if keyword_source is not None and keyword_source not in KEYWORD_SOURCES:
+            raise ValueError(f"keyword_source: {keyword_source!r}")
         ef_search_statement(ef_search)  # 값 검증
         iterative_scan_statement(iterative_scan)  # 값 검증
         self._conn_factory = conn_factory
@@ -437,9 +878,17 @@ class HybridNoticeSearch:
         self.current_only = current_only
         self.iterative_scan = iterative_scan
         self._supply_type_mapper = supply_type_mapper or SupplyTypeMapper()
+        self.embedding_storage: EmbeddingStorage | None = embedding_storage
+        self.keyword_source: KeywordSource | None = keyword_source
+        self.keyword_options = keyword_options or KeywordOptions()
+        self._on_keyword = on_keyword
+        self._token_df_present = False  # 문서 빈도 표를 본 뒤로는 다시 확인하지 않는다
 
     def search(self, query: str, conditions: QueryConditions, k: int = 5) -> list[Citation]:
-        return [self._to_citation(row) for row, _ in self._search_rows(query, conditions, k)]
+        """인용 목록. 각 인용은 CorrectionAwareCitation(구역·정정 안내 박스·정정 이력 포함)."""
+        history: dict[str, tuple[DocumentCorrectionNote, ...]] = {}
+        rows = self._search_rows(query, conditions, k, history=history)
+        return [self._to_citation(row, history) for row, _ in rows]
 
     def search_scored(
         self, query: str, conditions: QueryConditions, k: int = 5
@@ -468,8 +917,14 @@ class HybridNoticeSearch:
     # -- 내부 ---------------------------------------------------------------
 
     def _search_rows(
-        self, query: str, conditions: QueryConditions, k: int
+        self,
+        query: str,
+        conditions: QueryConditions,
+        k: int,
+        *,
+        history: dict[str, tuple[DocumentCorrectionNote, ...]] | None = None,
     ) -> list[tuple[dict[str, Any], float]]:
+        """history를 주면 결과에 든 공고의 게시된 정정 이력을 같은 트랜잭션에서 채운다."""
         filters = MetadataFilters.from_conditions(conditions)
         # 모르는 공급 유형이면 임베딩·DB 호출 전에 되묻는다 (ToolNeedsInfo).
         match_evidence_labels(filters.supply_types, self._supply_type_mapper)
@@ -483,52 +938,189 @@ class HybridNoticeSearch:
             supply_type_mapper=self._supply_type_mapper,
         )
         use_vector = self.mode in ("hybrid", "vector")
-        use_keyword = self.mode in ("hybrid", "keyword") and bool(to_tsquery_text(query))
+        use_keyword = self.mode in ("hybrid", "keyword")
 
-        queries: list[tuple[str, dict[str, Any]]] = []
-        if use_vector:
-            embedding = self._embedder.embed([query])[0]
-            queries.append(build_vector_query(embedding, **common))
-        if use_keyword:
-            queries.append(build_keyword_query(query, **common))
-        if not queries:
+        embedding = self._embedder.embed([query])[0] if use_vector else None
+        if not use_vector and not query_tokens(query):
+            self.report_keyword(KeywordReport(plan_keyword_query(query, None, None), "skipped"))
             return []
 
         rankings: list[list[str]] = []
         rows_by_id: dict[str, dict[str, Any]] = {}
         raw_scores: dict[str, float] = {}
+
+        def add_ranking(rows: Sequence[dict[str, Any]]) -> None:
+            ranking = []
+            for row in rows:
+                row_id = str(row["id"])
+                ranking.append(row_id)
+                rows_by_id.setdefault(row_id, row)
+                raw_scores.setdefault(row_id, float(row["score"]))
+            rankings.append(ranking)
+
         with (
             self._conn_factory() as conn,
             conn.transaction(),
             conn.cursor(row_factory=dict_row) as cur,
         ):
+            vector_query = None
+            if embedding is not None:
+                storage = self._resolve_storage(cur)
+                vector_query = build_vector_query(embedding, storage=storage, **common)
+            keyword_query, plan = None, None
+            if use_keyword:
+                plan = self.plan_keyword(cur, query)
+                if plan.skipped:
+                    self.report_keyword(KeywordReport(plan, "skipped"))
+                else:
+                    source = self.resolve_keyword_source(cur)
+                    keyword_query = build_keyword_query(
+                        query, keyword_source=source, plan=plan, **common
+                    )
             # SET LOCAL은 이 트랜잭션 안에서만 유효하다.
-            if use_vector:
+            if vector_query is not None:
                 limit = vector_candidate_limit(candidate_k, self.filter_mode, self.overfetch)
                 cur.execute(ef_search_statement(effective_ef_search(self.ef_search, limit)))
                 if self.iterative_scan != "off":
                     cur.execute(iterative_scan_statement(self.iterative_scan))
-            for sql, params in queries:
-                cur.execute(sql, params)
-                ranking = []
-                for row in cur.fetchall():
-                    row_id = str(row["id"])
-                    ranking.append(row_id)
-                    rows_by_id.setdefault(row_id, row)
-                    raw_scores.setdefault(row_id, float(row["score"]))
-                rankings.append(ranking)
+                cur.execute(*vector_query)
+                add_ranking(cur.fetchall())
+            if keyword_query is not None and plan is not None:
+                keyword_rows = self.run_keyword(conn, cur, *keyword_query, plan=plan)
+                if keyword_rows is not None:
+                    add_ranking(keyword_rows)
+            if not rankings:
+                return []
 
-        if len(rankings) == 1:
-            ordered = [(row_id, raw_scores[row_id]) for row_id in rankings[0]]
+            if len(rankings) == 1:
+                ordered = [(row_id, raw_scores[row_id]) for row_id in rankings[0]]
+            else:
+                ordered = rrf_fuse(rankings, k=self.rrf_k)
+            results = [(rows_by_id[row_id], score) for row_id, score in ordered[:k]]
+            if history is not None and results:
+                notice_ids = sorted({str(row["notice_id"]) for row, _ in results})
+                cur.execute(PUBLISHED_CORRECTION_NOTES_SQL, {"notice_ids": notice_ids})
+                grouped: dict[str, list[DocumentCorrectionNote]] = {}
+                for note_row in cur.fetchall():
+                    note = correction_note_from_row(note_row)
+                    grouped.setdefault(note.notice_id, []).append(note)
+                history.update({nid: tuple(notes) for nid, notes in grouped.items()})
+        return results
+
+    def plan_keyword(self, cur: Any, query: str) -> KeywordPlan:
+        """키워드 질의 계획 (같은 트랜잭션의 커서로 문서 빈도를 읽는다).
+
+        문서 빈도 표가 없거나(마이그레이션 전 DB) 통계 행이 없으면 옛 질의('all')로 돈다.
+        표가 보이면 기억한다.
+        """
+        options = self.keyword_options
+        tokens = query_tokens(query)
+        if not tokens or options.strategy == "all":
+            return plan_keyword_query(query, None, None, options)
+        if not self._token_df_present:
+            cur.execute(TOKEN_DF_PRESENT_SQL)
+            row = next(iter(cur.fetchall()), None)
+            present = bool(row and (row["present"] if isinstance(row, dict) else row[0]))
+            if not present:
+                return plan_keyword_query(query, None, None, options)
+            self._token_df_present = True
+        cur.execute(TOKEN_DF_LOOKUP_SQL, {"tokens": tokens})
+        looked_up = token_df_from_rows(cur.fetchall())
+        if looked_up is None:
+            return plan_keyword_query(query, None, None, options)
+        df, n_docs = looked_up
+        return plan_keyword_query(query, df, n_docs, options)
+
+    def run_keyword(
+        self, conn: Any, cur: Any, sql: str, params: dict[str, Any], *, plan: KeywordPlan
+    ) -> list[dict[str, Any]] | None:
+        """키워드 질의를 savepoint 안에서 statement_timeout 상한을 걸고 실행한다.
+
+        시간을 넘기면 savepoint만 되돌리고 None (호출자는 벡터 결과로 답한다). 바깥 트랜잭션과
+        앞서 실행한 벡터 결과는 그대로다. timeout_ms가 0이면 savepoint 없이 실행한다.
+        결과는 on_keyword로 알린다.
+
+        질의는 서버 prepared statement로 만들지 않는다(prepare=False). 토큰 수가 같은 질문은 SQL
+        문이 같아서, psycopg가 5번째 실행부터 prepare하면 PostgreSQL이 tsquery 값을 모르는 일반
+        계획(generic plan)을 고를 수 있다. 1년치에서 그 계획은 게시 배치마다 GIN을 다시 훑는
+        중첩 루프(328배치 x 27 ms = 9 s)라 시간 상한에 걸린다
+        (eval/results/serving-latency-1y.md). 이름 없는 문은 매번 값을 보고 계획한다.
+        """
+        timeout_ms = self.keyword_options.timeout_ms
+        started = time.perf_counter()
+        if not timeout_ms:
+            cur.execute(sql, params, prepare=False)
+            rows = list(cur.fetchall())
         else:
-            ordered = rrf_fuse(rankings, k=self.rrf_k)
-        return [(rows_by_id[row_id], score) for row_id, score in ordered[:k]]
+            try:
+                with conn.transaction():
+                    cur.execute(KEYWORD_TIMEOUT_SQL, {"ms": timeout_ms})
+                    row = next(iter(cur.fetchall()), None)
+                    previous = None
+                    if row is not None:
+                        previous = row["prev"] if isinstance(row, dict) else row[0]
+                    cur.execute(sql, params, prepare=False)
+                    rows = list(cur.fetchall())
+                    if previous is not None:
+                        cur.execute(RESTORE_TIMEOUT_SQL, {"prev": previous})
+            except pg_errors.QueryCanceled:
+                elapsed = (time.perf_counter() - started) * 1000
+                self.report_keyword(KeywordReport(plan, "timeout", elapsed_ms=elapsed))
+                return None
+        elapsed = (time.perf_counter() - started) * 1000
+        self.report_keyword(KeywordReport(plan, "searched", rows=len(rows), elapsed_ms=elapsed))
+        return rows
 
-    def _to_citation(self, row: dict[str, Any]) -> Citation:
+    def report_keyword(self, report: KeywordReport) -> None:
+        if self._on_keyword is not None:
+            self._on_keyword(report)
+        elif report.outcome != "searched":
+            _log.info("keyword arm %s: %s", report.outcome, report.plan.describe())
+
+    def _resolve_storage(self, cur: Any) -> EmbeddingStorage:
+        """저장 형식. 카탈로그에서 찾으면 그 뒤로는 캐시한다.
+
+        열을 못 찾으면(테이블이 아직 없는 첫 적재 전 등) 이번 회차만 기본값 'vector'를 쓰고
+        캐시하지 않는다. 나중에 생긴 halfvec 테이블을 계속 vector로 캐스팅하지 않게 한다.
+        """
+        if self.embedding_storage is not None:
+            return self.embedding_storage
+        cur.execute(EMBEDDING_COLUMN_SQL)
+        rows = [
+            (row["typname"], row["atttypmod"]) if isinstance(row, dict) else row
+            for row in cur.fetchall()
+        ]
+        spec = embedding_spec_from_rows(rows)
+        if spec is None:
+            return DEFAULT_EMBEDDING_STORAGE
+        self.embedding_storage = spec.storage
+        return spec.storage
+
+    def resolve_keyword_source(self, cur: Any) -> KeywordSource:
+        """키워드 tsvector 출처. 'expression'은 기억하고, 옛 열('column')은 매번 다시 본다.
+
+        옛 DB가 검색 중에 마이그레이션되어 열이 사라져도 다음 검색부터 식으로 넘어간다.
+        """
+        if self.keyword_source is not None:
+            return self.keyword_source
+        cur.execute(LEGACY_SEARCH_TOKENS_COLUMN_SQL)
+        if cur.fetchall():
+            return "column"
+        self.keyword_source = "expression"
+        return "expression"
+
+    def _to_citation(
+        self,
+        row: dict[str, Any],
+        history: dict[str, tuple[DocumentCorrectionNote, ...]] | None = None,
+    ) -> CorrectionAwareCitation:
         text = row["text"]
         if len(text) > self.max_quote_chars:
             text = text[: self.max_quote_chars].rstrip() + "…"
-        return Citation(
+        notes = (history or {}).get(str(row["notice_id"]), ())
+        document_note = next((n.note for n in notes if n.document_id == row["document_id"]), None)
+        section = (row.get("metadata") or {}).get(META_SECTION)
+        return CorrectionAwareCitation(
             notice_id=row["notice_id"],
             document_id=row["document_id"],
             notice_version=int(row["notice_version"]),
@@ -538,4 +1130,7 @@ class HybridNoticeSearch:
             end_page=_optional_int(row["end_page"]),
             valid_from_version=int(row["valid_from_version"]),
             document_kind=DocumentKind(row["document_kind"]),
+            section=None if section is None else str(section),
+            document_note=document_note,
+            notice_history=notes,
         )

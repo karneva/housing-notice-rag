@@ -1,0 +1,97 @@
+# LLM·임베딩 단가표 (USD, 100만 토큰당). 코드에 상수로 두지 않고 여기서 읽는다.
+#
+# 출처: https://developers.openai.com/api/docs/pricing  (Standard 등급 표)
+# 조회일: 2026-12-04
+#
+# 규칙
+# - 공식 페이지에서 확인한 값만 적는다. 확인하지 못한 값은 적지 않는다(TOML에는 null이 없다).
+#   값이 없는 항목에 토큰이 쓰이면 비용은 "알 수 없음"(None)으로 보고한다. 추정하지 않는다.
+# - 데이터 레지던시(지역 처리) 엔드포인트는 2026-03-05 이후 출시 모델에 10% 할증이 붙는다고
+#   같은 페이지에 적혀 있다. 이 표는 기본 엔드포인트 기준이다.
+# - long_context_*: 입력 토큰이 long_context_threshold를 넘으면 이 단가를 쓴다.
+# - Anthropic 단가는 아직 확인하지 않았다 → 비용은 알 수 없음으로 나온다.
+# - cache_write_30m/12h: 캐시 쓰기 "총"단가(가산 요금 아님). 프롬프트 캐싱 가이드
+#   (https://developers.openai.com/api/docs/guides/prompt-caching, 2026-12-04 확인):
+#     일반 입력 = input_tokens - cached_tokens - cache_write_tokens   → input
+#     캐시 읽기 = cached_tokens                                       → cached_input
+#     캐시 쓰기 = cache_write_tokens_details.ttl_30m_tokens / ttl_12h_tokens
+#                                                                     → cache_write_30m / 12h
+#   GPT-5.6 이후 모델은 쓰기 30분 = 입력의 1.25배, 12시간 = 2.5배, 읽기 = 0.1배(일부 GPT-6.x는
+#   0.05배). 아래 gpt-6.2-sol 값(2.00 / 2.50 / 5.00 / 0.10)이 이 배수와 맞는다.
+#   쓰기 단가가 없는 모델에 쓰기 토큰이 오거나 TTL 분할이 없으면 비용은 알 수 없음(None).
+#   gpt-6.2-sol은 암묵적 캐싱이라 답변 단계 usage에 쓰기 토큰이 거의 항상 있다.
+
+[meta]
+source = "https://developers.openai.com/api/docs/pricing"
+retrieved = "2026-12-04"
+tier = "standard"
+unit = "USD per 1M tokens"
+
+# .env에서 사용자가 고른 추출·답변 모델 (2026-12-04)
+[openai."gpt-6.2-sol"]
+input = 2.00
+cached_input = 0.10
+output = 10.00
+cache_write_30m = 2.50
+cache_write_12h = 5.00
+long_context_threshold = 272000
+long_context_input = 4.00
+long_context_cached_input = 0.20
+long_context_output = 15.00
+long_context_cache_write_30m = 5.00
+long_context_cache_write_12h = 10.00
+
+[openai."gpt-5.5"]
+input = 5.00
+cached_input = 0.50
+output = 30.00
+long_context_threshold = 272000
+long_context_input = 10.00
+long_context_cached_input = 1.00
+long_context_output = 45.00
+
+[openai."gpt-5.4"]
+input = 2.50
+cached_input = 0.25
+output = 15.00
+long_context_threshold = 272000
+long_context_input = 5.00
+long_context_cached_input = 0.50
+long_context_output = 22.50
+
+[openai."gpt-5.4-mini"]
+input = 0.75
+cached_input = 0.075
+output = 4.50
+
+[openai."gpt-5.4-nano"]
+input = 0.20
+cached_input = 0.02
+output = 1.25
+
+[openai."gpt-5"]
+input = 1.25
+cached_input = 0.125
+output = 10.00
+
+[openai."gpt-5-mini"]
+input = 0.25
+cached_input = 0.025
+output = 2.00
+
+[openai."gpt-4.1-mini"]
+input = 0.40
+cached_input = 0.10
+output = 1.60
+
+[openai."gpt-4o-mini"]
+input = 0.15
+cached_input = 0.075
+output = 0.60
+
+# 임베딩: 출력 토큰이 없다. 캐시 단가는 페이지에 "-"로 나와 적지 않는다.
+[openai."text-embedding-3-small"]
+input = 0.02
+
+[openai."text-embedding-3-large"]
+input = 0.13

@@ -18,7 +18,11 @@ from datetime import date, datetime
 import pytest
 
 from housing_rag.agent.cards import CommuteCard, CompetitionCard, NoticeChecklistCard
-from housing_rag.agent.conditions import RuleBasedExtractor
+from housing_rag.agent.conditions import (
+    ExtractionOutcome,
+    ExtractorTimeout,
+    RuleBasedExtractor,
+)
 from housing_rag.agent.fakes import (
     FakeCommuteTool,
     FakeCompetitionTool,
@@ -158,10 +162,16 @@ async def test_representative_question_produces_three_ok_cards() -> None:
     ] == [("N-SJ-1", 40, 200, 5.0), ("N-DJ-1", 60, 180, 3.0)]
     assert competition.as_of == date(2026, 12, 1)
     assert competition.notes == ["부산은 지표 거리가 멀어 확장에서 뺐습니다."]
+    # 범위(groups)가 없는 결과는 기존 모양 그대로 (범위별 카드는 test_cards_contracts.py)
+    assert competition.groups == [] and competition.basis is None
 
     commute: CommuteCard = by_kind(result)["commute"]
     assert commute.destination == "정부세종청사"
     assert [(c.board_stop_id, c.alight_stop_id) for c in commute.candidates] == [("S-12", "S-20")]
+    # 이름이 없는 후보(가짜 도구)는 ID로 요약한다 (이름이 있으면 이름: test_cards_contracts.py)
+    assert [c.summary for c in commute.candidates] == [
+        "노선 B1(상행) S-12 승차 → S-20 하차, 6정류장"
+    ]
     assert commute.childcare_facilities is None  # 돌봄 시설은 요청하지 않음
 
     tools = [(t.tool, t.ok) for t in result.tools_called]
@@ -288,6 +298,32 @@ async def test_extractor_failure_falls_back_to_rules() -> None:
     assert result.conditions.region == "세종"
 
 
+async def test_graph_prefers_extract_or_raise_to_record_llm_fallback() -> None:
+    """extract_or_raise가 있는 추출기(LLM)는 그것을 부른다: 대체가 tools_called에 ok=False로 남고
+    답은 규칙 기반 조건으로 계속 만든다. extract는 부르지 않는다."""
+
+    class FallingBackExtractor:
+        def __init__(self) -> None:
+            self.extract_calls = 0
+
+        def extract(self, question: str) -> QueryConditions:
+            self.extract_calls += 1
+            return RuleBasedExtractor().extract(question)
+
+        def extract_or_raise(self, question: str) -> QueryConditions:
+            fallback = RuleBasedExtractor().extract(question)
+            raise ExtractorTimeout(fallback, ExtractionOutcome("fallback", "timeout"))
+
+    extractor = FallingBackExtractor()
+    result = await make_graph(extractor=extractor).run(REPRESENTATIVE)
+
+    record = next(t for t in result.tools_called if t.tool == "condition_extractor")
+    assert (record.ok, record.error_type) == (False, "ExtractorTimeout")
+    assert extractor.extract_calls == 0
+    assert result.conditions.region == "세종"
+    assert len(result.cards) == 3
+
+
 async def test_empty_results_are_empty_not_failure() -> None:
     evidence = FakeEvidenceTool(default=[])
     commute = FakeCommuteTool(CommuteResult("정부세종청사", ()))
@@ -300,20 +336,22 @@ async def test_empty_results_are_empty_not_failure() -> None:
 
 
 async def test_slow_extractor_and_hung_tools_still_return_partial_answer() -> None:
-    """임계 경로 = 추출 0.3 + 도구 0.5 + 여유 0.2 = 1.0초 = 한도.
+    """임계 경로 = 추출 0.6 + 도구 1.0 + 여유 0.4 = 2.0초 = 한도.
 
-    추출이 0.25초 걸리고 통근 도구와 데이터 기준일 조회가 모두 멈춰도
-    0.25 + 0.5 ≈ 0.75초에 부분 응답이 나와야 한다. (기준일 조회를 그래프 뒤에 순서대로 하면
-    0.25 + 0.5 + 0.5 = 1.25초 > 1.0초라 504가 된다.)
+    추출이 0.5초 걸리고 통근 도구와 데이터 기준일 조회가 모두 멈춰도
+    0.5 + 1.0 ≈ 1.5초에 부분 응답이 나와야 한다. (기준일 조회를 그래프 뒤에 순서대로 하면
+    0.5 + 1.0 + 1.0 = 2.5초 > 2.0초라 504가 된다.)
+    시간은 계획서 값(1.0초 한도)의 2배로 늘려 잡았다: 여유가 0.25초면 다른 작업이 CPU를 쓰는
+    동안(PDF 파싱 등) 스레드 시작이 늦어져 가끔 한도를 넘었다. 비율은 같다.
     """
     release = threading.Event()
     settings = AgentSettings(
-        tool_timeout_s=0.5, extractor_timeout_s=0.3, budget_margin_s=0.2, request_budget_s=1.0
+        tool_timeout_s=1.0, extractor_timeout_s=0.6, budget_margin_s=0.4, request_budget_s=2.0
     )
 
     class SlowExtractor:
         def extract(self, question: str) -> QueryConditions:
-            time.sleep(0.25)
+            time.sleep(0.5)
             return RuleBasedExtractor().extract(question)
 
     graph = AskGraph(
@@ -888,8 +926,10 @@ def test_end_page_equal_to_page_is_shown_as_single_page() -> None:
         {"end_page": 6},  # 끝 페이지가 시작 페이지보다 앞
         {"valid_from_version": 3},  # 게시 버전 2보다 나중에 유효해진 문구
         {"valid_from_version": 0},
-        {"valid_from_version": 1},  # 정정공고 문서인데 원공고 버전부터 유효
         {"document_kind": DocumentKind.ORIGINAL},  # 원공고 문서인데 버전 2부터 유효
+        # 정정공고 문서가 버전 1부터 유효: 정정 반영본 표시가 없으면 틀린 기록
+        # (표시가 있는 경우는 tests/agent/test_correction_reissue_card.py)
+        {"valid_from_version": 1, "document_kind": DocumentKind.CORRECTION},
     ],
 )
 def test_inconsistent_version_fields_reject_citation(changes: dict) -> None:

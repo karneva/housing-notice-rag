@@ -235,3 +235,72 @@ def test_place_like_workplace_with_copula_is_a_destination() -> None:
         conditions = RuleBasedExtractor().extract(q)
         assert conditions.commute_destination == dest, q
         assert conditions.wants_commute, q
+
+
+# --- 공급 유형: 경쟁률 데이터의 모든 유형을 알아본다 ------------------------------
+
+
+def test_transfer_institution_special_supply_scopes_competition() -> None:
+    """'경기 이전기관 특별공급 경쟁률' → 이전기관 특별공급 범위 하나 (기본 범위로 새지 않는다)."""
+    from housing_rag.analytics.competition import plan_scopes
+    from housing_rag.supply_types import SupplyTypeMapper
+
+    conditions = RuleBasedExtractor().extract("경기 이전기관 특별공급 경쟁률")
+    assert conditions.region == "경기"
+    assert conditions.supply_types == ("이전기관 특별공급",)
+    assert conditions.wants_competition
+    assert (conditions.period_from, conditions.period_to) == (None, None)  # '이전'은 기간이 아님
+    scopes = plan_scopes(conditions.supply_types, SupplyTypeMapper())
+    assert [s.label for s in scopes] == ["이전기관 특별공급"]
+    spaced = RuleBasedExtractor().extract("세종 이전 기관 종사자 특별공급 경쟁률")
+    assert spaced.supply_types == ("이전기관 특별공급",)
+
+
+def test_every_competition_supply_type_is_extractable() -> None:
+    """경쟁률 적재가 만드는 표준 유형(sources.competition_api)마다 질문에서 그 범위로 간다."""
+    from housing_rag.analytics.competition import plan_scopes
+    from housing_rag.sources.competition_api import GENERAL_RANK_TYPES, SPECIAL_TYPES
+    from housing_rag.supply_types import SupplyTypeMapper
+
+    mapper = SupplyTypeMapper()
+    loaded = [*GENERAL_RANK_TYPES.values(), *(t.supply_type for t in SPECIAL_TYPES)]
+    assert set(loaded) == mapper.canonical_names()  # 별칭표와 적재 데이터의 유형이 같다
+    for name in loaded:
+        conditions = RuleBasedExtractor().extract(f"세종 {name} 경쟁률")
+        assert conditions.supply_types, name
+        labels = [s.label for s in plan_scopes(conditions.supply_types, mapper)]
+        assert labels == [name], (name, conditions.supply_types)
+
+
+def test_general_supply_ranks() -> None:
+    extract = RuleBasedExtractor().extract
+    # 1순위는 상위 구분 '일반공급'으로 (경쟁률은 1순위 범위, 근거 검색은 일반공급 조항 전체)
+    assert extract("세종 일반공급 1순위 경쟁률").supply_types == ("일반공급",)
+    assert extract("세종 1순위 경쟁률").supply_types == ("일반공급",)
+    # 2순위만 물으면 2순위만
+    assert extract("세종 일반공급 2순위 경쟁률").supply_types == ("일반공급 2순위",)
+    assert extract("세종 2순위 경쟁률").supply_types == ("일반공급 2순위",)
+    assert extract("세종 1순위와 2순위 경쟁률").supply_types == ("일반공급", "일반공급 2순위")
+    # 특별공급의 순위(신혼부부 특별공급 1순위 등)는 일반공급 순위가 아니다
+    assert extract("세종 신혼부부 특별공급 1순위 경쟁률").supply_types == ("신혼부부 특별공급",)
+    assert extract("세종 특별공급 2순위 경쟁률").supply_types == ()
+    # 앞에 '일반공급'을 붙이면 특별공급과 함께 물어도 일반공급 순위다
+    assert extract("세종 신혼부부와 일반공급 2순위 경쟁률").supply_types == (
+        "신혼부부 특별공급",
+        "일반공급 2순위",
+    )
+
+
+def test_llm_supply_values_use_the_same_table() -> None:
+    parsed = ExtractedConditions(
+        region="경기",
+        supply_types=["이전기관", "일반공급 2순위", "일반공급 1순위", "신혼부부·생애최초"],
+        wants_competition=True,
+    )
+    assert to_conditions(parsed).supply_types == (
+        "이전기관 특별공급",
+        "일반공급 2순위",
+        "일반공급",
+        "신혼부부 특별공급",
+        "생애최초 특별공급",
+    )

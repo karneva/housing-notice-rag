@@ -13,8 +13,10 @@ Neo4j 경로(commute_cypher.py)도 같은 규칙을 Cypher로 표현한다. 이 
 from __future__ import annotations
 
 import math
+import re
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
 
 from housing_rag.domain import CommuteOption, QueryConditions, RouteStop
 
@@ -23,6 +25,14 @@ Coord = tuple[float, float]  # (위도, 경도)
 ROUTE = "route"
 STRAIGHT_LINE = "straight_line"
 EARTH_RADIUS_M = 6_371_000.0
+
+# RouteDirection.direction 값 (TAGO 적재 기준, sources/commute_load.py)
+DIRECTION_UP = "상행"  # TAGO updowncd 0 (기점 → 회차지)
+DIRECTION_DOWN = "하행"  # TAGO updowncd 1 (회차지 → 기점)
+DIRECTION_WHOLE = (
+    "전구간"  # 방향 구분 없음: nodeord 전체를 한 방향 순서로 본다 (왕복은 갔다 오는 순서)
+)
+DIRECTION_CIRCULAR = "순환"  # 기점으로 돌아오는 순환 노선 (되짚지 않음)
 
 
 class StopOrderUnavailable(LookupError):
@@ -103,6 +113,90 @@ def find_direct_options(
                 best[o.complex_id] = o
         options = list(best.values())
     return sorted(options, key=_rank_key)
+
+
+# ---------------------------------------------------------------------------
+# 통근지 지명 사전 (데모 범위)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Place:
+    """이름으로 찾는 장소. 좌표 대신 **정류장 이름 패턴**으로 위치를 정한다.
+
+    지오코딩 출처가 없어서 좌표를 지어내지 않는다. 적재할 때 TAGO 정류장 이름이 stop_patterns
+    (정규식) 중 하나와 맞는 정류장을 기준 정류장으로 삼고, 그 정류장에서 걸어갈 반경 안의
+    정류장까지 NEAR로 잇는다(정류장 좌표는 TAGO 원값). 그래서 '그 장소 근처 정류장'의 정확도는
+    정류장 이름에 장소 이름이 들어가 있느냐에 달려 있다.
+    """
+
+    name: str  # 그래프 Destination.name / 화면 표시 이름
+    aliases: tuple[str, ...]  # 질문에서 이 장소를 가리키는 표현 (공백 무시)
+    stop_patterns: tuple[str, ...]  # 기준 정류장 이름 정규식
+    city_codes: tuple[str, ...] = ()  # 기준 정류장을 찾을 TAGO 도시 코드 (빈 값이면 전체)
+    note: str = ""
+
+
+def _squash(text: str) -> str:
+    return re.sub(r"\s+", "", text)
+
+
+class PlaceGazetteer:
+    """질문 속 통근지 표현 → 사전의 표준 이름. 모르는 곳이면 None.
+
+    가장 긴 별칭부터 맞춰 본다(예: '정부세종청사 근처' → 정부세종청사). 부분 일치는 별칭이
+    질문 표현 안에 들어 있고 그 앞이 글자가 아닐 때만 본다('서대전역'은 대전역이 아니다).
+    """
+
+    def __init__(self, places: Iterable[Place]) -> None:
+        self.places: tuple[Place, ...] = tuple(places)
+        names = [p.name for p in self.places]
+        if len(names) != len(set(names)):
+            raise ValueError(f"장소 이름 중복: {names}")
+        pairs = [(_squash(a), p.name) for p in self.places for a in (p.name, *p.aliases)]
+        self._aliases = sorted(pairs, key=lambda x: (-len(x[0]), x[0]))
+
+    def resolve(self, text: str) -> str | None:
+        query = _squash(text)
+        if not query:
+            return None
+        for alias, name in self._aliases:
+            if alias == query:
+                return name
+        for alias, name in self._aliases:
+            # 별칭 앞이 글자면 다른 이름의 일부다 ('서대전역'의 '대전역')
+            if alias and re.search(rf"(?<![0-9A-Za-z가-힣]){re.escape(alias)}", query):
+                return name
+        return None
+
+    def known_names(self) -> tuple[str, ...]:
+        return tuple(p.name for p in self.places)
+
+    def get(self, name: str) -> Place | None:
+        return next((p for p in self.places if p.name == name), None)
+
+
+# 데모 통근지. 정류장 이름 패턴은 2026-12-05 TAGO 세종·대전·청주 노선 경유 정류소에서 확인했다.
+DESTINATIONS: tuple[Place, ...] = (
+    Place(
+        name="정부세종청사",
+        aliases=("세종청사", "세종정부청사", "정부청사세종", "세종시청사"),
+        stop_patterns=(r"정부세종청사", r"^세종청사"),
+        note="청사 단지가 길어(약 3km) 동·남·북측 정류장이 모두 기준 정류장이다",
+    ),
+    Place(
+        name="대전역",
+        aliases=("대전역", "KTX대전역"),
+        stop_patterns=(r"^대전역",),
+        note="'서대전역'은 다른 역이라 이름이 '대전역'으로 시작하는 정류장만 쓴다",
+    ),
+    Place(
+        name="오송역",
+        aliases=("오송역", "KTX오송역", "오송KTX역"),
+        stop_patterns=(r"오송역",),
+    ),
+)
+DEFAULT_GAZETTEER = PlaceGazetteer(DESTINATIONS)
 
 
 # ---------------------------------------------------------------------------

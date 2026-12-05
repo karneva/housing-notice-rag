@@ -240,25 +240,23 @@ def run(
 
     from pyspark.sql import types as T
 
-    rows = [
-        {**raw_rows[d.document_id], **document_to_row(d)} for d in plan.to_process
-    ]
+    rows = [{**raw_rows[d.document_id], **document_to_row(d)} for d in plan.to_process]
     batch_id = plan.batch_id
     names = tuple(supply_type_names)
     rdd = (
         spark.sparkContext.parallelize(rows, numSlices=max(1, min(len(rows), 64)))
         .mapPartitions(
-            lambda part: process_partition(
-                part, batch_id, max_chars, overlap_chars, parser, names
-            )
+            lambda part: process_partition(part, batch_id, max_chars, overlap_chars, parser, names)
         )
         .cache()
     )
 
     for record_type, path in output_partitions(output_path, batch_id):
         schema = T.StructType(
-            [T.StructField(name, getattr(T, type_name)(), True)
-             for name, type_name in OUTPUT_COLUMNS[record_type]]
+            [
+                T.StructField(name, getattr(T, type_name)(), True)
+                for name, type_name in OUTPUT_COLUMNS[record_type]
+            ]
         )
         subset = rdd.filter(lambda r, t=record_type: r["record_type"] == t).map(to_output_tuple)
         # 0건이어도 쓴다: 명시 스키마의 빈 DataFrame으로 덮어써 이전 실행의 파티션을 비운다

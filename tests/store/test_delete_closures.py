@@ -129,6 +129,7 @@ def test_migration_adds_closure_kind_after_closures_table():
         "NOT NULL DEFAULT 'replace'"
     ) in joined
     assert "CHECK (closure_kind IN ('replace', 'delete'))" in joined
+
     def index_of(fragment: str) -> int:
         return next(i for i, s in enumerate(statements) if fragment in s)
 
@@ -320,9 +321,9 @@ def test_migration_adds_closure_kind_to_old_schema_in_place(pg_conn):
     repo.apply_migrations(pg_conn, DIM)  # 올린 뒤에도 멱등
 
     # 옛 예약 행은 'replace'로 채워져 예전처럼 엄격한 검사를 받는다
-    assert pg_conn.execute(
-        "SELECT chunk_key, closure_kind FROM chunk_closures"
-    ).fetchall() == [("D1:3:0", "replace")]
+    assert pg_conn.execute("SELECT chunk_key, closure_kind FROM chunk_closures").fetchall() == [
+        ("D1:3:0", "replace")
+    ]
     constraints = pg_conn.execute(
         "SELECT conname FROM pg_constraint "
         "WHERE conrelid = 'chunk_closures'::regclass AND contype = 'c'"

@@ -8,6 +8,10 @@
 - 비교 불가 공고가 집계에 들어감 (예: 집계 단위가 다른 공고 포함)
 - 공고별 분모·분자(per_notice_counts)와 원값의 공고 단위 불일치
 - 총합이 공고별 값의 합과 다름, 전체 분모·분자, 집계 경쟁률, 표본 수, 기준일 불일치
+- 대조 범위의 공급 유형이 공급 계열 여러 개(일반공급·특별공급)에 걸침. 일반공급 공급세대수에는
+  특별공급 잔여 세대 전환분이 들어 있어 한 분모로 더하면 전환분이 두 번 잡힌다(사용자 결정 a안).
+  그래서 supply_types를 비워 두면(기본 대상 = 두 계열 모두) 이 대조는 실패한다. 계열별
+  범위(competition.plan_scopes)마다 따로 대조한다.
 
 competition.py의 요약 함수를 재사용하지 않고 비교 가능성 판정을 여기서 단순하게 다시 쓴다.
 같은 코드를 쓰면 같은 버그가 양쪽에서 동시에 통과하기 때문이다. (공급 유형 이름의 해석,
@@ -122,12 +126,14 @@ def reconcile(
     aggregation_unit: str = DEFAULT_AGGREGATION_UNIT,
     nationwide: bool = False,
     mapper: SupplyTypeMapper | None = None,
+    label: str | None = None,
 ) -> ReconcileReport:
     """집계 결과를 API 원값과 대조한다.
 
     raw_records는 집계 범위의 지역에 속한 **모든** 원값 행이어야 한다(포함 공고만이 아니라).
     지역 범위는 aggregated.regions이고, nationwide=True면 지역을 거르지 않는다.
-    supply_types가 비면 집계와 같은 기본 대상(잔여 물량 유형 제외)을 쓴다.
+    supply_types가 비면 기본 대상(잔여 물량 유형 제외)이고, 계열이 섞이므로 불일치로 보고한다.
+    label을 주면 불일치 문장 앞에 '[label] '을 붙인다(범위 여러 개를 대조할 때).
     """
     mapper = mapper or SupplyTypeMapper()
     wanted = resolve_supply_types(supply_types, mapper)
@@ -143,6 +149,13 @@ def reconcile(
     )
 
     mismatches: list[str] = []
+    families = mapper.split_by_family(wanted)
+    if len(families) > 1:
+        mismatches.append(
+            "공급 계열이 섞인 범위: "
+            + " + ".join(f for f, _ in families)
+            + " (일반공급과 특별공급은 한 분모로 합치지 않음)"
+        )
     included = set(aggregated.included_notice_ids)
     excluded = {e.notice_id for e in aggregated.exclusions}
 
@@ -210,6 +223,8 @@ def reconcile(
     if aggregated.sample_size != len(expected):
         mismatches.append(f"표본 수 {aggregated.sample_size} ≠ 원값 기준 {len(expected)}")
 
+    if label:
+        mismatches = [f"[{label}] {m}" for m in mismatches]
     return ReconcileReport(
         expected_total_supply=exp_supply,
         expected_total_applicants=exp_applicants,
@@ -232,6 +247,7 @@ def reconcile_strict(
     aggregation_unit: str = DEFAULT_AGGREGATION_UNIT,
     nationwide: bool = False,
     mapper: SupplyTypeMapper | None = None,
+    label: str | None = None,
 ) -> ReconcileReport:
     """불일치가 하나라도 있으면 ReconcileError. 통과하면 보고서를 돌려준다."""
     report = reconcile(
@@ -244,6 +260,7 @@ def reconcile_strict(
         aggregation_unit=aggregation_unit,
         nationwide=nationwide,
         mapper=mapper,
+        label=label,
     )
     if report.failed:
         raise ReconcileError(report)

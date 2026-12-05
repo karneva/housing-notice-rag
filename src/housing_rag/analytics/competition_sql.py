@@ -18,7 +18,11 @@ from collections.abc import Iterable, Mapping, Sequence
 from datetime import date
 from typing import Any, Protocol
 
-from housing_rag.analytics.competition import DEFAULT_AGGREGATION_UNIT, NoticeSummary
+from housing_rag.analytics.competition import (
+    DEFAULT_AGGREGATION_UNIT,
+    NoticeSummary,
+    require_single_family,
+)
 from housing_rag.domain import QueryConditions
 from housing_rag.supply_types import WHITESPACE_RUN_PATTERN, SupplyTypeMapper
 
@@ -134,8 +138,11 @@ def build_query_params(
     aggregation_unit: str = DEFAULT_AGGREGATION_UNIT,
     regions: Sequence[str] | None = None,
 ) -> dict[str, Any]:
-    """NOTICE_SUMMARY_QUERY 파라미터. supply_types는 표준명(빈 집합이면 기본 대상 유형)."""
-    targets = supply_types or mapper.default_targets()
+    """NOTICE_SUMMARY_QUERY 파라미터. supply_types는 한 공급 계열의 표준명 집합.
+
+    빈 집합이나 계열이 섞인 집합은 ValueError (competition.require_single_family와 같은 규칙).
+    """
+    targets = require_single_family(supply_types, mapper)
     return {
         "as_of": as_of,
         "period_from": conditions.period_from,

@@ -188,7 +188,7 @@ class OdcloudClient:
                 status = response.status_code
                 if status == 200:
                     return self._parse(response, where)
-                body = self._redact(response.text[:300])
+                body = self._redact(response.text)[:300]
                 if status not in _RETRY_STATUS:
                     raise OdcloudError(f"{where}: HTTP {status}: {body}", status=status) from None
                 failure = f"{where}: HTTP {status}: {body}"
@@ -205,13 +205,15 @@ class OdcloudClient:
             payload = response.json()
         except ValueError:
             raise OdcloudError(
-                f"{where}: JSON이 아닌 응답: {self._redact(response.text[:300])}"
+                f"{where}: JSON이 아닌 응답: {self._redact(response.text)[:300]}"
             ) from None
         if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
             # 예: perPage가 너무 크면 200 + {"code": 0, "msg": "정상"} (data 없음)
-            shown = {k: v for k, v in payload.items() if k != "data"} if isinstance(
-                payload, dict
-            ) else type(payload).__name__
+            shown = (
+                {k: v for k, v in payload.items() if k != "data"}
+                if isinstance(payload, dict)
+                else type(payload).__name__
+            )
             raise OdcloudError(
                 f"{where}: 응답에 data 목록이 없음 ({self._redact(str(shown))[:300]}). "
                 "perPage를 줄여 보세요."

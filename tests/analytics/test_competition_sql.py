@@ -82,12 +82,28 @@ def test_params_alias_lists():
     assert p["as_of"] == AS_OF and p["regions"] is None
     assert p["whitespace_run"] == WHITESPACE_RUN_PATTERN
 
-    # 공급 유형 조건이 없으면 2순위(잔여 물량)를 뺀 모든 유형
+    # 일반공급 1순위 범위: 2순위(잔여 물량) 별칭은 들어가지 않는다
     mapper = SupplyTypeMapper()
-    all_types = build_query_params(frozenset(), QueryConditions(), as_of=AS_OF, mapper=mapper)
-    assert "1순위" in all_types["target_aliases"]
-    assert "2순위" not in all_types["target_aliases"]
-    assert "일반공급 2순위" not in all_types["target_aliases"]
+    general = build_query_params(
+        frozenset({"일반공급 1순위"}), QueryConditions(), as_of=AS_OF, mapper=mapper
+    )
+    assert "1순위" in general["target_aliases"]
+    assert "2순위" not in general["target_aliases"]
+    assert "일반공급 2순위" not in general["target_aliases"]
+
+
+@pytest.mark.parametrize(
+    "supply_types",
+    [frozenset(), frozenset({"일반공급 1순위", "신혼부부 특별공급"})],
+    ids=["empty", "mixed-families"],
+)
+def test_query_params_reject_empty_or_mixed_family_sets(supply_types):
+    # 빈 집합(예전의 '기본 대상')이나 섞인 집합은 일반+특별을 한 분모로 더하게 된다 (a안 위반)
+    mapper = SupplyTypeMapper()
+    with pytest.raises(ValueError):
+        build_query_params(supply_types, QueryConditions(), as_of=AS_OF, mapper=mapper)
+    with pytest.raises(ValueError):
+        summarize_notices([], supply_types=supply_types, mapper=mapper, as_of=AS_OF)
 
 
 def test_rows_to_summaries_from_tuples_and_dicts():
@@ -227,7 +243,9 @@ def test_sql_and_python_paths_agree():
         sql_summaries, stats, target_region="세종", as_of=AS_OF, min_samples=3
     )
     via_py = compare_competition(COND, INTEGRATION_RECORDS, stats, as_of=AS_OF, min_samples=3)
-    assert via_sql == via_py
+    # 신혼부부 하나만 물었으므로 범위도 하나: 최상위 값 = 그 범위의 결과
+    assert len(via_py.groups) == 1
+    assert via_sql == via_py.groups[0].result
     # 세종 비교 가능: S1 75/15, W1 10/4, W2 12/8 → 3건이라 확장 없음
     # 합계 (75 + 10 + 12) / (15 + 4 + 8) = 97 / 27
     assert via_py.regions == ("세종",)
@@ -248,7 +266,7 @@ def test_sql_and_python_paths_agree():
         sql_summaries, stats, target_region="세종", as_of=AS_OF, min_samples=4
     )
     expanded_py = compare_competition(COND, INTEGRATION_RECORDS, stats, as_of=AS_OF, min_samples=4)
-    assert expanded_sql == expanded_py
+    assert expanded_sql == expanded_py.groups[0].result
     assert expanded_sql.regions == ("세종", "A")
     assert expanded_sql.per_notice_counts["A1"] == NoticeCounts(20, 40)
     assert len(expanded_sql.notes) == 1 and "1곳뿐" in expanded_sql.notes[0]

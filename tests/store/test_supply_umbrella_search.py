@@ -64,7 +64,7 @@ class _Cursor:
     def __exit__(self, *exc):
         return False
 
-    def execute(self, sql, params=None):
+    def execute(self, sql, params=None, *, prepare=None):
         self._executed.append((sql, params))
 
     def fetchall(self):
@@ -100,7 +100,8 @@ def test_extracted_conditions_build_a_filter_instead_of_needs_info(question):
         yield conn
 
     HybridNoticeSearch(factory, _Embedder()).search(question, conditions, k=5)
-    queries = [(sql, p) for sql, p in conn.executed if p is not None]
+    # 검색 질의만 (키워드 statement_timeout 상한 설정문은 빼고)
+    queries = [(sql, p) for sql, p in conn.executed if p is not None and "FROM chunks" in sql]
     assert queries
     for sql, params in queries:
         assert SUPPLY_TYPE_FILTER_SQL in sql

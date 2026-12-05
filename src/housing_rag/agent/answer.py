@@ -1,0 +1,1452 @@
+"""답변 생성 계층: 검증된 카드 → 근거 번호가 달린 한국어 답변 (스트리밍·구조화 출력·검증).
+
+흐름
+    cards(검증 통과) ─ build_answer_input ─→ AnswerInput(번호 붙인 근거 sources + 카드 상태)
+        ─ AnswerComposer.stream (LLM, 구조화 출력 JSON을 토막으로) ─→ DraftDelta… DraftDone
+        ─ compose_answer: 토막을 화면용 글로 바꿔 흘려보내고(on_delta), 끝나면 파싱·검증
+        ─→ ComposedAnswer(source="llm")  또는  카드만으로 만든 대체 답변(source="fallback", reason)
+
+원칙
+- LLM 입력은 검증을 통과한 카드뿐이다. 질문 원문은 보내지 않는다(카드에 이미 조건이 반영됨).
+- 출력은 JSON 스키마(AnswerDraft)로 받는다: 문장마다 section·text·citations(근거 번호).
+  화면용 글은 render_draft가 만든다: "■ 섹션" 줄 + "문장 [1][2]" 줄 + "■ 추가로 필요한 정보".
+  스트리밍 중에도 같은 함수로 부분 JSON을 그려서 앞부분이 바뀌지 않는다(덧붙이기만 한다).
+- 검증(validate_draft)을 통과하지 못하면 LLM 글을 버리고 카드만으로 만든 대체 답변을 낸다.
+  스트리밍으로 이미 보낸 글은 '검증 전 초안'이고 answer_final이 그것을 바꾼다(화면이 교체).
+  검증 항목:
+    · 모든 문장에 근거 번호가 있고(uncited_sentence), 번호가 근거 목록에 있다(unknown_citation)
+    · 숫자가 든 문장은 근거가 있고(uncited_number), 그 숫자가 인용한 근거 글에 그대로 있다
+      (ungrounded_number). 새로 계산한 숫자(예: 일반공급과 특별공급을 더한 경쟁률)는 근거 글에
+      없으므로 여기서 걸린다. 소수는 값이 같아야 하고, 조각 비교는 날짜 모양에만 허용한다.
+    · 경쟁률 문장의 공급 계열·범위 이름이 인용한 근거와 맞고(family_mislabel), 여러 계열을
+      함께 쓰면 각각 밝히며(unlabeled_family_mix), 합친·평균 값으로 서술하지 않는다
+      (family_combined)
+    · 범위 합계 근거(비교 기간이 있는 competition 근거)로 경쟁률을 말하는 문장은 그 범위의
+      비교 기간 시작·끝 연월을 밝힌다(missing_period). 같은 근거를 인용한 다른 문장에 밝혀도
+      된다. 대체 답변은 근거 글(비교 기간 포함)을 그대로 옮기므로 통과한다
+    · 자격·당첨 가능성 판정 표현이 없다(eligibility_judgment, agent.judgment가 절 단위로 판정).
+      정규식 검사를 다 통과한 초안만 LLM 2차 검사(agent.guard.JudgmentGuard)를 한 번 더 받는다:
+      판정 문장이 있으면 같은 코드 eligibility_judgment, 검사 실패는 fail mode에 따라
+      judgment_guard_unavailable(closed, 기본) 또는 통과(open)
+    · 정정 근거가 있으면 '정정' 표시가 있고, 정정공고 문구·정정 이력을 인용한 근거마다 그
+      근거를 인용한 문장 하나는 '정정'을 밝힌다(missing_correction_label). 정정이 없다고 쓰지
+      않는다(correction_denied)
+    · 빠진 정보(needs_info·일시 실패·결과 없음 카드)가 있으면 missing_info가 비어 있지 않다
+- 프롬프트 캐시: 고정 지시문을 developer 메시지 맨 앞에 두고 그 끝에 명시적 캐시 지점을 둔다
+  (gpt-5.6 이후 모델). GPT-6.2부터 top-level instructions는 input 뒤에 붙고 캐시되지 않는다
+  (https://developers.openai.com/api/docs/guides/prompt-caching, 2026-12-05 확인).
+  가변 부분(카드 JSON)은 그 뒤 user 메시지라 캐시 쓰기(입력 단가의 1.25배)를 만들지 않는다.
+- 사용량(토큰·캐시·지연·$)은 llm.usage.UsageMeter에 operation="answer"로 기록한다.
+  질문·프롬프트·답변 원문은 로그에 남기지 않는다.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import re
+import threading
+import time
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping, Sequence
+from contextlib import aclosing
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal, InvalidOperation
+from typing import TYPE_CHECKING, Any, Literal, Protocol
+
+from pydantic import BaseModel, Field, ValidationError
+
+from housing_rag.agent.cards import (
+    Card,
+    CommuteCard,
+    CompetitionCard,
+    EvidenceItem,
+    NoticeChecklistCard,
+)
+from housing_rag.agent.judgment import is_judgment
+from housing_rag.domain import CardStatus, DocumentKind
+
+if TYPE_CHECKING:
+    from housing_rag.agent.guard import GuardReport, JudgmentGuard
+    from housing_rag.llm.settings import LLMSettings
+    from housing_rag.llm.usage import UsageMeter
+
+_log = logging.getLogger(__name__)
+
+GUARD_UNAVAILABLE_PROBLEM = "judgment_guard_unavailable"  # = agent.guard.UNAVAILABLE_PROBLEM
+
+DISCLAIMER = (
+    "자격 판정이 아니라 확인 항목 안내입니다. 최종 확인은 공고 원문과 사업주체 안내를 따르세요."
+)
+
+Section = Literal["요약", "확인 항목", "소득·증빙", "정정", "경쟁률", "통근", "기타"]
+MISSING_HEADING = "추가로 필요한 정보"
+QUOTE_LIMIT = 700  # LLM에 넘기는 원문 인용 길이 상한(자). 화면 칩은 카드의 전체 인용을 쓴다
+MAX_COMMUTE_SOURCES = 8
+MAX_EXCLUSIONS_IN_SOURCE = 10
+
+# 사용자 화면에 보일 대체 사유 문구 (사유 코드 → 문장). 코드는 로그·응답에 그대로 싣는다.
+FALLBACK_MESSAGES: dict[str, str] = {
+    "no_sources": "답변에 쓸 확인된 근거가 없어 카드 내용만 안내합니다.",
+    "timeout": "답변 생성이 시간 안에 끝나지 않아 카드의 근거만 정리했습니다.",
+    "overloaded": "답변 생성 요청이 몰려 카드의 근거만 정리했습니다.",
+    "refusal": "답변 생성이 거절되어 카드의 근거만 정리했습니다.",
+    "validation_failed": "생성된 답변이 근거 검증을 통과하지 못해 카드의 근거만 정리했습니다.",
+    "daily_budget": "오늘 사용량 한도에 도달해 카드의 근거만 정리했습니다.",
+    "budget_unavailable": "사용량을 확인하지 못해 카드의 근거만 정리했습니다.",
+}
+DEFAULT_FALLBACK_MESSAGE = "답변을 생성하지 못해 카드의 근거만 정리했습니다."
+
+
+# ---------------------------------------------------------------------------
+# 근거(인용) 목록과 LLM 입력
+# ---------------------------------------------------------------------------
+
+SourceKind = Literal["notice", "correction", "competition", "competition_note", "commute", "data"]
+
+
+class AnswerCitation(BaseModel):
+    """답변의 [n]이 가리키는 근거 하나. 화면의 인용 칩이 펼쳐 보이는 내용이다."""
+
+    id: int
+    kind: SourceKind
+    title: str  # 칩 펼침 머리글. 예: "공고 2025000123 · v2 · 7쪽 · Ⅲ-2"
+    text: str  # LLM에 넘긴 근거 글 (숫자 검증 기준)
+    # 공고 근거(kind="notice")일 때만
+    topic: str | None = None
+    notice_id: str | None = None
+    notice_version: int | None = None
+    page_label: str | None = None
+    item_no: str | None = None
+    quote: str | None = None  # 전체 원문 인용
+    document_kind: DocumentKind | None = None
+    applied_version_label: str | None = None
+    section_label: str | None = None
+    # 경쟁률 근거(kind="competition")일 때: 비교 범위 이름과 공급 계열(일반공급·특별공급)
+    scope: str | None = None
+    supply_family: str | None = None
+    # 범위 합계 근거일 때: 실제 비교한 공고의 기간. 예: "비교 기간: 2023.12 ~ 2026.10 (공고 12건)".
+    # 이 근거로 경쟁률을 말하는 문장은 이 기간을 함께 밝혀야 한다(missing_period).
+    period_label: str | None = None
+
+
+@dataclass(frozen=True)
+class CardStatusNote:
+    """LLM과 대체 답변에 넘기는 카드 상태 (근거가 아닌 안내)."""
+
+    kind: str
+    title: str
+    status: CardStatus
+    message: str | None
+    to_confirm: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class AnswerInput:
+    """검증된 카드에서 만든 LLM 입력. 질문 원문은 없다."""
+
+    sources: tuple[AnswerCitation, ...]
+    cards: tuple[CardStatusNote, ...]
+    data_as_of: date | None = None
+    data_as_of_source: int | None = None
+
+    @property
+    def source_ids(self) -> frozenset[int]:
+        return frozenset(s.id for s in self.sources)
+
+    @property
+    def has_evidence(self) -> bool:
+        """답변할 근거(데이터 기준일 말고)가 하나라도 있는가. 없으면 LLM을 부르지 않는다."""
+        return any(s.kind != "data" for s in self.sources)
+
+    @property
+    def has_correction(self) -> bool:
+        """정정 반영본·정정공고 문구나 정정 이력이 근거에 있는가 → 답변에 '정정' 표시가 필요."""
+        return any(
+            needs_correction_label(s) or (s.kind == "notice" and (s.notice_version or 1) > 1)
+            for s in self.sources
+        )
+
+    @property
+    def missing(self) -> tuple[CardStatusNote, ...]:
+        """사용자에게 알려야 할 빠진 정보가 있는 카드 (추가 정보 필요·일시 실패·결과 없음)."""
+        return tuple(c for c in self.cards if c.status is not CardStatus.OK)
+
+    def prompt_payload(self) -> str:
+        """user 메시지 본문(JSON). 근거 번호·종류·글과 카드 상태만 싣는다."""
+        payload = {
+            "data_as_of_source": self.data_as_of_source,
+            "sources": [{"id": s.id, "kind": s.kind, "text": s.text} for s in self.sources],
+            "cards": [
+                {
+                    "kind": c.kind,
+                    "title": c.title,
+                    "status": c.status.value,
+                    "message": c.message,
+                    "to_confirm": list(c.to_confirm),
+                }
+                for c in self.cards
+            ],
+        }
+        return json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+
+
+def _ratio(value: float | None) -> str:
+    return "계산하지 않음" if value is None else f"{value:.2f}대 1"
+
+
+def _truncate(text: str, limit: int) -> str:
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def _evidence_source(sid: int, item: EvidenceItem) -> AnswerCitation:
+    head = [
+        item.topic,
+        f"공고 {item.notice_id}",
+        item.applied_version_label,
+        item.page_label,
+        f"항목 {item.item_no}",
+    ]
+    if item.section_label:
+        head.append(item.section_label)
+    kind_label = {DocumentKind.ORIGINAL: "원공고", DocumentKind.CORRECTION: "정정공고"}.get(
+        item.document_kind  # type: ignore[arg-type]
+    )
+    if kind_label:
+        head.append(f"문서 {kind_label}")
+    text = " | ".join(head) + f"\n원문: {_truncate(item.quote, QUOTE_LIMIT)}"
+    return AnswerCitation(
+        id=sid,
+        kind="notice",
+        title=(
+            f"공고 {item.notice_id} · v{item.notice_version} · {item.page_label} · {item.item_no}"
+        ),
+        text=text,
+        topic=item.topic,
+        notice_id=item.notice_id,
+        notice_version=item.notice_version,
+        page_label=item.page_label,
+        item_no=item.item_no,
+        quote=item.quote,
+        document_kind=item.document_kind,
+        applied_version_label=item.applied_version_label,
+        section_label=item.section_label,
+    )
+
+
+_PRIMARY_SCOPE = re.compile(r"위 경쟁률은 '([^']+)' 값")
+_BASIS_PREFIX = "기준: "
+
+
+@dataclass(frozen=True)
+class _Scope:
+    """경쟁률 수치 한 묶음(한 분모). 카드의 groups 항목 또는 groups가 없을 때의 최상위 값."""
+
+    label: str | None
+    family: str | None
+    regions: list[str]
+    expansion_reason: str | None
+    compared_notices: list[Any]
+    total_supply: int | None
+    total_applicants: int | None
+    aggregate_ratio: float | None
+    sample_size: int
+    exclusions: list[Any]
+    notes: list[str]
+    period_label: str | None = None
+
+
+def _family_of(label: str | None) -> str | None:
+    if not label:
+        return None
+    if "특별공급" in label:
+        return "특별공급"
+    if "일반공급" in label:
+        return "일반공급"
+    return None
+
+
+def _scopes(card: CompetitionCard) -> list[_Scope]:
+    groups = list(getattr(card, "groups", None) or [])
+    if groups:
+        return [
+            _Scope(
+                g.label,
+                g.family,
+                list(g.regions),
+                g.expansion_reason,
+                list(g.compared_notices),
+                g.total_supply,
+                g.total_applicants,
+                g.aggregate_ratio,
+                g.sample_size,
+                list(g.exclusions),
+                list(g.notes),
+                getattr(g, "period_label", None),
+            )
+            for g in groups
+        ]
+    basis = getattr(card, "basis", None)
+    label = basis[len(_BASIS_PREFIX) :] if basis and basis.startswith(_BASIS_PREFIX) else basis
+    label = label or next((m.group(1) for n in card.notes if (m := _PRIMARY_SCOPE.search(n))), None)
+    return [
+        _Scope(
+            label,
+            _family_of(label),
+            list(card.regions),
+            card.expansion_reason,
+            list(card.compared_notices),
+            card.total_supply,
+            card.total_applicants,
+            card.aggregate_ratio,
+            card.sample_size,
+            list(card.exclusions),
+            [],
+            getattr(card, "period_label", None),
+        )
+    ]
+
+
+def _exclusion_source(sid: int, exclusions: Sequence[Any], label: str | None) -> AnswerCitation:
+    shown = exclusions[:MAX_EXCLUSIONS_IN_SOURCE]
+    lines = "; ".join(f"공고 {e.notice_id}: {e.reason}" for e in shown)
+    more = len(exclusions) - len(shown)
+    if more > 0:
+        lines += f"; 외 {more}건"
+    scope = f" | 범위 {label}" if label else ""
+    return AnswerCitation(
+        id=sid,
+        kind="competition_note",
+        title="경쟁률 비교 제외" + (f" · {label}" if label else ""),
+        text=f"경쟁률 비교 제외 공고 {len(exclusions)}건{scope} | {lines}",
+        scope=label,
+    )
+
+
+def _competition_sources(card: CompetitionCard, next_id: Callable[[], int]) -> list[AnswerCitation]:
+    """경쟁률 카드 → 근거. 비교 범위(일반공급 1순위, 특별공급 합계 …)마다 따로 만든다.
+
+    범위마다 합계 근거 하나와 공고별 근거를 두고, 근거에 범위 이름·공급 계열을 붙인다. 한 분모로
+    계산한 값만 근거 글에 있으므로 일반공급·특별공급을 섞은 숫자는 근거 검증(ungrounded_number)에서
+    걸린다. 상태가 ok가 아니면 수치 근거는 만들지 않는다(참고·제외 사유만).
+
+    기간: 범위 합계 근거 글에 그 범위의 비교 기간(period_label)을 넣고, 조회 기간(window_label)은
+    참고 근거 하나로 싣는다. 제도 변화 안내(ERA_NOTE)는 카드 참고(notes)라 참고 근거로 실린다.
+    """
+    sources: list[AnswerCitation] = []
+    as_of = f" | 비교 기준일 {card.as_of.isoformat()}" if card.as_of else ""
+    for scope in _scopes(card) if card.status is CardStatus.OK else []:
+        regions = ", ".join(scope.regions) or "지역 미상"
+        head = f"경쟁률 비교({regions})" + (f" | 범위 {scope.label}" if scope.label else "")
+        if scope.family:
+            head += f" | 공급 계열 {scope.family}"
+        period_label = None
+        if scope.compared_notices and scope.aggregate_ratio is not None:
+            period_label = scope.period_label
+            period = f" | {period_label}" if period_label else ""
+            text = (
+                f"{head} | 비교 공고 {scope.sample_size}건 | 총공급 {scope.total_supply}세대"
+                f" | 총접수 {scope.total_applicants}건"
+                f" | 종합 경쟁률 {_ratio(scope.aggregate_ratio)} (총접수÷총공급){period}{as_of}"
+            )
+        else:
+            text = f"{head} | 비교 가능한 공고 없음{as_of}"
+        if scope.expansion_reason:
+            text += f" | 지역 확장 이유: {scope.expansion_reason}"
+        for note in scope.notes:
+            text += f" | 참고: {note}"
+        sources.append(
+            AnswerCitation(
+                id=next_id(),
+                kind="competition",
+                title="경쟁률 비교" + (f" · {scope.label}" if scope.label else f" · {regions}"),
+                text=text,
+                scope=scope.label,
+                supply_family=scope.family,
+                period_label=period_label,
+            )
+        )
+        for n in scope.compared_notices:
+            label = f" | 범위 {scope.label}" if scope.label else ""
+            sources.append(
+                AnswerCitation(
+                    id=next_id(),
+                    kind="competition",
+                    title=f"경쟁률 · 공고 {n.notice_id}"
+                    + (f" · {scope.label}" if scope.label else ""),
+                    text=(
+                        f"경쟁률 공고 {n.notice_id}{label} | 공급 {n.supply_count}세대"
+                        f" | 접수 {n.applicant_count}건 | 경쟁률 {_ratio(n.ratio)}"
+                    ),
+                    notice_id=n.notice_id,
+                    scope=scope.label,
+                    supply_family=scope.family,
+                )
+            )
+        if scope.exclusions and getattr(card, "groups", None):
+            sources.append(_exclusion_source(next_id(), scope.exclusions, scope.label))
+    window_label = getattr(card, "window_label", None)
+    if window_label:
+        sources.append(
+            AnswerCitation(
+                id=next_id(),
+                kind="competition_note",
+                title="경쟁률 조회 기간",
+                text=f"경쟁률 조회 기간 | {window_label}",
+            )
+        )
+    for note in card.notes:
+        sources.append(
+            AnswerCitation(
+                id=next_id(),
+                kind="competition_note",
+                title="경쟁률 참고",
+                text=f"경쟁률 참고 | {note}",
+            )
+        )
+    if card.exclusions and not (card.status is CardStatus.OK and getattr(card, "groups", None)):
+        sources.append(_exclusion_source(next_id(), card.exclusions, None))
+    return sources
+
+
+def _commute_sources(card: CommuteCard, next_id: Callable[[], int]) -> list[AnswerCitation]:
+    sources: list[AnswerCitation] = []
+    if card.status is not CardStatus.OK:
+        return sources
+    for c in card.candidates[:MAX_COMMUTE_SOURCES]:
+        if c.distance_kind == "straight_line":
+            meters = "미상" if c.distance_m is None else f"{round(c.distance_m)}m"
+            body = f"직선거리 {meters} (정류소 순서 자료 없음, 직행 여부 미확인)"
+        else:
+            body = (
+                f"노선 {c.route_id} {c.direction} | 승차 {c.board_stop_id}(순서 {c.board_seq})"
+                f" → 하차 {c.alight_stop_id}(순서 {c.alight_seq})"
+            )
+        text = f"통근 후보 단지 {c.complex_id} | {body} | 통근지 {card.destination or '미상'}"
+        facilities = (card.childcare_facilities or {}).get(c.complex_id)
+        if facilities:
+            text += f" | 돌봄 시설: {', '.join(facilities)}"
+        sources.append(
+            AnswerCitation(
+                id=next_id(), kind="commute", title=f"통근 · 단지 {c.complex_id}", text=text
+            )
+        )
+    return sources
+
+
+def build_answer_input(cards: Sequence[Card], data_as_of: date | None) -> AnswerInput:
+    """검증된 카드 → 번호 붙인 근거 목록 + 카드 상태. 번호는 1부터 카드 순서대로."""
+    counter = iter(range(1, 10_000))
+
+    def next_id() -> int:
+        return next(counter)
+
+    sources: list[AnswerCitation] = []
+    notes: list[CardStatusNote] = []
+    for card in cards:
+        to_confirm: tuple[str, ...] = ()
+        if isinstance(card, NoticeChecklistCard):
+            to_confirm = tuple(card.to_confirm)
+            for item in [*card.evidence, *card.income_proof_evidence]:
+                sources.append(_evidence_source(next_id(), item))
+            for h in card.correction_history:
+                text = f"정정 이력 | 공고 {h.notice_id} | {h.label}"
+                if h.reason:
+                    text += f" | 사유: {_truncate(h.reason, 300)}"
+                sources.append(
+                    AnswerCitation(
+                        id=next_id(),
+                        kind="correction",
+                        title=f"정정 이력 · 공고 {h.notice_id}",
+                        text=text,
+                        notice_id=h.notice_id,
+                    )
+                )
+        elif isinstance(card, CompetitionCard):
+            sources.extend(_competition_sources(card, next_id))
+        elif isinstance(card, CommuteCard):
+            sources.extend(_commute_sources(card, next_id))
+        notes.append(CardStatusNote(card.kind, card.title, card.status, card.message, to_confirm))
+
+    as_of_id = None
+    if data_as_of is not None:
+        as_of_id = next_id()
+        sources.append(
+            AnswerCitation(
+                id=as_of_id,
+                kind="data",
+                title="데이터 기준일",
+                text=f"데이터 기준일 {data_as_of.isoformat()} (마지막으로 게시된 데이터 배치)",
+            )
+        )
+    return AnswerInput(tuple(sources), tuple(notes), data_as_of, as_of_id)
+
+
+# ---------------------------------------------------------------------------
+# 구조화 출력 스키마와 고정 지시문
+# ---------------------------------------------------------------------------
+
+
+class DraftSentence(BaseModel):
+    section: Section
+    text: str = Field(description="한 문장. [n] 번호는 쓰지 않는다")
+    citations: list[int] = Field(description="이 문장을 뒷받침하는 sources id")
+
+
+class AnswerDraft(BaseModel):
+    """LLM 구조화 출력 스키마 (strict). 필드 순서 = 생성 순서 = 화면 순서."""
+
+    sentences: list[DraftSentence]
+    missing_info: list[str] = Field(description="빠진 정보·사용자에게 요청할 것")
+
+
+ANSWER_INSTRUCTIONS = (  # 고정 지시문: 요청마다 같아야 프롬프트 캐시에 맞는다
+    "너는 청약 모집·정정공고 안내 도우미다. user 메시지에는 검증"
+    "을 마친 결과 카드에서 뽑은 자료만 JSON으로 들어 있다.\n"
+    "- sources: 번호(id)를 붙인 근거 목록. kind는 n"
+    "otice(공고 원문 인용), correction(정정 이력), "
+    "competition(경쟁률 수치), competition_not"
+    "e(경쟁률 참고·제외), commute(통근 후보), data(데"
+    "이터 기준일).\n"
+    "- cards: 카드별 상태(status: ok, empty, n"
+    "eeds_info, temporary_failure)와 안내 문구"
+    "(message), 추가 확인 항목(to_confirm).\n"
+    "- data_as_of_source: 데이터 기준일 근거 번호(없"
+    "으면 null).\n"
+    "질문 원문은 주어지지 않는다. 이 자료만으로 한국어 답변을 JSO"
+    "N 스키마에 맞춰 쓴다.\n"
+    "\n"
+    "[절대 규칙]\n"
+    "1. 자격 판정 금지. 사용자가 신청 자격이 있는지 없는지, 어떤 공급 유형·순위·계층에 "
+    "해당하는지, 당첨 가능성이 높은지 낮은지, 유리한지 불리한지 말하지 않는다. 다음 꼴은 "
+    "모두 판정이다.\n"
+    "  (가) 자격·요건·조건·기준·대상·순위·유형을 주어로 한 판정: '자격이 있습니다/없습니다/"
+    "되십니다', '1순위 자격에 해당합니다', '요건을 충족합니다/만족합니다/갖추셨습니다', "
+    "'조건에 맞습니다', '특별공급 대상입니다/대상이 아닙니다'.\n"
+    "  (나) 신청·청약·접수·지원·응모를 허락하거나 막는 말: '신청할 수 있습니다/없습니다', "
+    "'지원 가능합니다/불가합니다', '신청하셔도 됩니다'.\n"
+    "  (다) 당첨 평가: '당첨 가능성·확률이 높습니다/낮습니다', '당첨이 쉽습니다/어렵습니다/"
+    "유력합니다', '유리합니다/불리합니다'.\n"
+    "  (라) 위 판정을 추정·완곡 어미로 돌려 말한 것('…것 같습니다', '…것으로 보입니다', "
+    "'…듯합니다', '…겠습니다')과 사용자 조건을 이유로 붙인 것('말씀하신 조건이면 …', "
+    "'무주택 세대구성원이시므로 …'). 존댓말·어순·단어를 바꿔도 같다.\n"
+    "  대신 공고 원문에서 확인할 항목과 그 근거(공고번호·쪽·항목)를 '…인지 확인하세요'처럼 "
+    "안내하고, 요건은 '…이어야 합니다', '…인 경우'처럼 공고 문구대로 옮긴다. 신청 경로·기간"
+    "(예: 접수 기간에 청약홈에서 접수)은 안내해도 된다. 경쟁률은 과거 접수 실적일 뿐 당첨 "
+    "가능성이 아니다.\n"
+    "2. 근거 번호. sentences의 모든 문장은 citation"
+    "s에 그 문장을 뒷받침하는 sources의 id를 하나 이상 넣는"
+    "다. sources에 없는 번호는 쓰지 않는다. 근거가 없는 내용"
+    "은 문장으로 쓰지 말고 필요하면 missing_info에 넣는다."
+    " text 안에는 [1] 같은 번호 표기를 쓰지 않는다(화면이 c"
+    "itations로 붙인다).\n"
+    "3. 숫자. 공고번호, 버전, 쪽, 항목 번호, 세대수, 건수, "
+    "경쟁률, 날짜, 거리 같은 숫자는 인용한 source의 text에"
+    " 적힌 값을 그대로 옮긴다. 반올림, 합산, 평균, 차이, 비율,"
+    " 단위 환산 등 새 계산을 하지 않는다. 숫자가 든 문장은 그 숫"
+    "자가 적힌 source를 반드시 citations에 넣는다.\n"
+    "4. 경쟁률 범위 분리. 일반공급과 특별공급의 경쟁률·세대수·건수"
+    "를 한 분모로 합치거나 평균하거나 비교해 하나의 값으로 만들지 않"
+    "는다. 범위(예: 일반공급 1순위, 특별공급 합계, 신혼부부 특별"
+    "공급)가 다른 값은 범위 이름을 붙여 각각 따로 쓴다. 범위 이름"
+    "이 source에 없으면 붙이지 않는다. 범위 이름은 인용한 source"
+    "의 범위 이름과 같아야 한다.\n"
+    "4-1. 비교 기간. 경쟁률을 말하는 문장에는 인용한 competition source에 적힌 "
+    "'비교 기간'(예: 2023.12 ~ 2026.10)을 같은 문장에 함께 쓴다. 범위마다 비교 기간이 "
+    "다르면 범위마다 밝힌다. 경쟁률 조회 기간이나 제도 변화 안내가 competition_note에 "
+    "있으면 경쟁률 section에서 한 번 그 source를 인용해 밝힌다.\n"
+    "5. 정정공고 표시. notice source의 적용 버전 표시에"
+    " '정정 반영본' 또는 '정정공고'가 있으면 그 문장에 \"정정 반"
+    '영본 문구 기준" 또는 "정정공고 v2 문구 기준"처럼 그대로 밝'
+    "힌다. correction source(정정 이력)가 있으면 se"
+    "ction '정정'에서 정정일과 정정된 원공고 쪽을 안내한다. 정정"
+    "이 있는 공고에 정정 사항이 없다고 쓰지 않는다.\n"
+    "6. 빠진 정보. cards에 status가 needs_info,"
+    " temporary_failure, empty인 카드가 있거나 t"
+    "o_confirm 항목이 있으면 missing_info에 무엇이 "
+    "빠졌는지, 사용자가 무엇을 알려 주면 되는지 한 줄씩 쓴다. 카드"
+    "의 message와 to_confirm을 바탕으로 쓰고 추측으로 "
+    "채우지 않는다. missing_info에는 숫자를 새로 만들지 않"
+    "는다.\n"
+    "7. sources에 없는 내용(일반 상식, 다른 공고, 법령 해"
+    "설, 일정 예측)을 덧붙이지 않는다.\n"
+    "\n"
+    "[형식]\n"
+    "- section은 '요약', '확인 항목', '소득·증빙', '"
+    "정정', '경쟁률', '통근', '기타' 중 하나다. 같은 sec"
+    "tion의 문장은 이어서 쓰고, 순서는 요약 → 확인 항목 → 소"
+    "득·증빙 → 정정 → 경쟁률 → 통근 → 기타로 한다. 해당 자료"
+    "가 없는 section은 쓰지 않는다.\n"
+    "- 요약은 1~2문장으로, 어떤 공고의 어떤 항목을 확인하면 되는"
+    "지 말한다. 요약 문장도 근거 번호를 단다.\n"
+    "- 문장은 존댓말 평서문이고 한 문장에 한 가지 사실만 담는다. "
+    "전체 4~12문장.\n"
+    "- 공고 문구는 짧게 요약하고 공고번호와 쪽, 항목을 함께 쓴다."
+    "\n"
+    "- 데이터 기준일을 말할 때는 data source를 인용한다.\n"
+    "\n"
+    "[예시] 형식만 보이는 예시다. 실제 답변에는 입력의 source"
+    "s만 쓴다.\n"
+    "입력 sources 일부:\n"
+    '{"id":1,"kind":"notice","text":"공고 근'
+    "거 | 공고 2025000123 | 정정공고 v2 문구, 현재 게"
+    "시 버전 v2 기준 | 7쪽 | 항목 Ⅲ-2 | 문서 정정공고\\n"
+    '원문: 신혼부부 특별공급 신청자격 ..."}\n'
+    '{"id":2,"kind":"correction","text":"'
+    "정정 이력 | 공고 2025000123 | 2025.06.10 정"
+    '정: 원공고 7쪽 (신혼부부 특별공급 신청자격)"}\n'
+    '{"id":3,"kind":"competition","text":'
+    '"경쟁률 비교(세종) | 범위 일반공급 1순위 | 비교 공고 2건'
+    " | 총공급 100세대 | 총접수 380건 | 종합 경쟁률 3.8"
+    '0대 1 (총접수÷총공급) | 비교 기간: 2024.01 ~ 2026.10 (공고 2건)"}\n'
+    "출력:\n"
+    '{"sentences":[{"section":"요약","text"'
+    ':"공고 2025000123의 신혼부부 특별공급 신청자격 항목을 '
+    '정정공고 v2 문구 기준으로 확인하시면 됩니다.","citatio'
+    'ns":[1]},{"section":"확인 항목","text":"'
+    "7쪽 Ⅲ-2 항목에서 신혼부부 특별공급 신청자격 요건을 확인하세요"
+    '.","citations":[1]},{"section":"정정",'
+    '"text":"이 공고는 2025.06.10 정정으로 원공고 7쪽'
+    '의 신혼부부 특별공급 신청자격이 바뀌었습니다.","citation'
+    's":[2]},{"section":"경쟁률","text":"세종 '
+    "일반공급 1순위는 비교 기간 2024.01 ~ 2026.10의 비교 공고 2건 기준 총공급 100세대, 총접수"
+    ' 380건으로 종합 경쟁률 3.80대 1입니다.","citatio'
+    'ns":[3]}],"missing_info":["통근 경로를 보려'
+    '면 직장 등 통근지를 알려 주세요."]}\n'
+)
+
+
+def answer_text_format() -> dict[str, Any]:
+    """Responses API text.format (strict JSON 스키마). SDK 헬퍼로 pydantic 모델에서 만든다."""
+    from openai.lib._parsing._responses import type_to_text_format_param
+
+    return dict(type_to_text_format_param(AnswerDraft))
+
+
+# ---------------------------------------------------------------------------
+# 화면용 글 (완성본·부분 JSON 공용)
+# ---------------------------------------------------------------------------
+
+
+def _markers(ids: Iterable[Any]) -> str:
+    shown = [i for i in ids if isinstance(i, int) and not isinstance(i, bool)]
+    return " " + "".join(f"[{i}]" for i in shown) if shown else ""
+
+
+def render_draft(obj: Mapping[str, Any], *, complete: bool = True) -> str:
+    """AnswerDraft 모양의 dict(부분 JSON 포함) → 화면용 글.
+
+    부분 JSON이면 끝난 부분만 그린다: 마지막 문장은 글까지만(근거 번호는 문장 객체가 끝나야),
+    섹션 이름은 다 받은 뒤에. 그래서 토막이 늘어날 때 앞서 그린 글은 바뀌지 않는다.
+    """
+    out: list[str] = []
+    sentences = obj.get("sentences")
+    sentences = sentences if isinstance(sentences, list) else []
+    closed = complete or "missing_info" in obj  # sentences 배열이 닫혔는가
+    prev: object = None
+    stopped = False
+    for i, s in enumerate(sentences):
+        if not isinstance(s, Mapping) or "text" not in s:
+            stopped = True
+            break
+        section = s.get("section")
+        if section != prev:
+            out.append(("\n" if out else "") + f"■ {section}\n")
+            prev = section
+        text = s.get("text")
+        out.append(text if isinstance(text, str) else "")
+        if i < len(sentences) - 1 or closed:
+            citations = s.get("citations")
+            out.append(_markers(citations if isinstance(citations, list) else []) + "\n")
+        else:
+            stopped = True
+            break
+    missing = obj.get("missing_info")
+    if not stopped and isinstance(missing, list):
+        items = [m for m in missing if isinstance(m, str)]
+        if items:
+            out.append(("\n" if out else "") + f"■ {MISSING_HEADING}\n")
+            for j, item in enumerate(items):
+                out.append(f"- {item}")
+                if j < len(items) - 1 or complete:
+                    out.append("\n")
+    return "".join(out)
+
+
+class PartialJsonScanner:
+    """스트리밍되는 JSON 텍스트를 받아, 지금까지의 부분을 닫아 파싱할 수 있게 만든다.
+
+    상태(괄호 스택·문자열 안인지·이스케이프)를 증분으로 유지해 토막마다 새 글자만 본다.
+    """
+
+    def __init__(self) -> None:
+        self.raw = ""
+        self._stack: list[str] = []
+        self._in_str = False
+        self._esc = False
+
+    def feed(self, text: str) -> None:
+        self.raw += text
+        for ch in text:
+            if self._in_str:
+                if self._esc:
+                    self._esc = False
+                elif ch == "\\":
+                    self._esc = True
+                elif ch == '"':
+                    self._in_str = False
+                continue
+            if ch == '"':
+                self._in_str = True
+            elif ch in "{[":
+                self._stack.append("}" if ch == "{" else "]")
+            elif ch in "}]" and self._stack:
+                self._stack.pop()
+
+    def snapshot(self) -> Any | None:
+        """지금까지 받은 부분을 닫아 파싱한 값. 닫을 수 없는 지점이면 None."""
+        body = self.raw
+        if self._in_str:
+            if self._esc:
+                body = body[:-1]
+            body = re.sub(r"\\u[0-9a-fA-F]{0,3}$", "", body) + '"'
+        body = body.rstrip()
+        if body.endswith(","):
+            body = body[:-1]
+        closers = "".join(reversed(self._stack))
+        for candidate in (body + closers, body + ":null" + closers, body + "null" + closers):
+            try:
+                return json.loads(candidate)
+            except ValueError:
+                continue
+        return None
+
+
+class PartialDraftRenderer:
+    """JSON 토막 → 새로 보여 줄 글(덧붙일 부분). 앞서 보낸 글과 어긋나면 이번엔 보내지 않는다."""
+
+    def __init__(self) -> None:
+        self.scanner = PartialJsonScanner()
+        self.emitted = ""
+
+    def feed(self, text: str) -> str:
+        self.scanner.feed(text)
+        obj = self.scanner.snapshot()
+        if not isinstance(obj, dict):
+            return ""
+        rendered = render_draft(obj, complete=False)
+        if not rendered.startswith(self.emitted) or len(rendered) == len(self.emitted):
+            return ""
+        delta = rendered[len(self.emitted) :]
+        self.emitted = rendered
+        return delta
+
+
+# ---------------------------------------------------------------------------
+# 검증
+# ---------------------------------------------------------------------------
+
+_MARKER = re.compile(r"\[(\d{1,4})\]")
+# 숫자 토막. 점이 여러 번 든 날짜("2025.06.10")도 한 토막으로 본다.
+_NUMBER = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)*")
+_DIGITS = re.compile(r"\d+")
+_YEAR = re.compile(r"(?:19|20)\d{2}")
+
+
+def _numbers(text: str) -> list[str]:
+    return _NUMBER.findall(text)
+
+
+def _as_decimal(token: str) -> Decimal | None:
+    try:
+        return Decimal(token.replace(",", ""))
+    except InvalidOperation:
+        return None
+
+
+def _date_parts(token: str) -> list[Decimal] | None:
+    """날짜 모양 토막("2025.06.10", "2026.08")이면 연·월·일 조각, 아니면 None.
+
+    세 조각(연 2·4자리, 월 1~12, 일 1~31) 또는 두 조각(19xx·20xx 연도 + 월 1~12)만 날짜로 본다.
+    "3.80", "11.3" 같은 소수는 날짜가 아니다.
+    """
+    parts = token.replace(",", "").split(".")
+    if len(parts) not in (2, 3) or not all(p.isdigit() for p in parts):
+        return None
+    year, month = parts[0], int(parts[1])
+    if not 1 <= month <= 12 or len(parts[1]) > 2:
+        return None
+    if len(parts) == 2:
+        if not _YEAR.fullmatch(year):
+            return None
+    elif len(year) not in (2, 4) or len(parts[2]) > 2 or not 1 <= int(parts[2]) <= 31:
+        return None
+    return [Decimal(p) for p in parts]
+
+
+def source_numbers(text: str) -> set[Decimal]:
+    """근거 글의 숫자 집합. 정수·소수는 값 그대로, 날짜 모양은 연·월·일 조각으로도 넣는다.
+
+    "2026.08.06" → {2026, 8, 6}, "3.80" → {3.80} (조각 3·80은 넣지 않는다)
+    """
+    values: set[Decimal] = set()
+    for token in _numbers(text):
+        parts = _date_parts(token)
+        if parts is not None:
+            values.update(parts)
+            if len(parts) == 2 and (value := _as_decimal(token)) is not None:
+                values.add(value)
+            continue
+        value = _as_decimal(token)
+        if value is not None:
+            values.add(value)
+        elif "." in token:  # 날짜가 아닌 여러 점 토막(예: 버전 1.2.3): 조각을 넣는다
+            values.update(Decimal(p) for p in _DIGITS.findall(token))
+    return values
+
+
+def is_grounded(token: str, allowed: set[Decimal]) -> bool:
+    """문장 속 숫자가 근거 숫자에 있는가.
+
+    값으로 비교한다(3.8 = 3.80). 조각 비교는 날짜 모양 토막("2025.06.10", "2026.08")에만 허용해
+    근거에 흩어진 숫자로 만든 경쟁률("1.3", "11.3")이 통과하지 않게 한다.
+    """
+    parts = _date_parts(token)
+    if parts is not None:
+        return all(p in allowed for p in parts)
+    value = _as_decimal(token)
+    return value is not None and value in allowed
+
+
+_FAMILIES = ("일반공급", "특별공급")
+# 여러 공급 계열 수치를 한 값으로 묶는 말 (부정형 "합치지 않고", "따로"는 통과)
+_COMBINE = re.compile(
+    r"합치|합친|합쳐|합산|합하|합한|더한|더하|더해|평균|통틀|전체\s*(?:경쟁률|공급|접수)"
+)
+_NO_COMBINE = re.compile(r"(?:합치|합산하|합하|더하|섞|평균하|통틀)지\s*(?:는\s*)?않|따로|각각")
+# 정정이 있는데 없다고 하는 문장
+_CORRECTION_DENIED = re.compile(
+    r"정정\s*(?:사항|내용|이력|공고|된\s*(?:내용|사항|것|부분))?\s*(?:은|는|이|가|도)?\s*"
+    r"(?:없습니다|없으며|없고|없어|없는|없음|없다)"
+)
+
+
+def needs_correction_label(source: AnswerCitation) -> bool:
+    """이 근거를 인용한 문장 중 하나는 '정정' 표시를 해야 하는가 (정정 이력·정정공고 문구)."""
+    if source.kind == "correction":
+        return True
+    return source.kind == "notice" and (
+        source.document_kind is DocumentKind.CORRECTION
+        or "정정" in (source.applied_version_label or "")
+    )
+
+
+def _family_problems(bare: str, cited: Sequence[AnswerCitation], scopes: set[str]) -> list[str]:
+    """숫자가 든 문장의 공급 계열 표시 검사. 인용한 경쟁률 근거의 계열·범위와 글이 맞아야 한다."""
+    problems: list[str] = []
+    families = {s.supply_family for s in cited if s.kind == "competition"} - {None}
+    named = {f for f in _FAMILIES if f in bare}
+    # 일반공급·특별공급 수치를 한 문장에 함께 쓰면 계열 이름을 각각 밝혀야 한다.
+    if len(families) > 1 and not all(f in bare for f in families if f):
+        problems.append("unlabeled_family_mix")
+    # 글이 말하는 계열(또는 범위 이름)이 인용한 경쟁률 근거의 계열·범위와 다르다
+    # (예: 일반공급 근거를 인용하고 '신혼부부 특별공급 경쟁률'이라고 쓴 문장).
+    if families and named and not (named & families):
+        problems.append("family_mislabel")
+    cited_scopes = {s.scope for s in cited if s.kind == "competition" and s.scope}
+    named_scopes = {label for label in scopes if label in bare}
+    # 긴 범위 이름이 짧은 이름을 품으면(예: '특별공급 합계' ⊃ '특별공급') 긴 쪽만 본다.
+    named_scopes = {a for a in named_scopes if not any(a != b and a in b for b in named_scopes)}
+    if cited_scopes and named_scopes and not (named_scopes & cited_scopes):
+        problems.append("family_mislabel")
+    # 여러 계열을 한 값으로 묶는 서술 (합친·합산·평균·전체 경쟁률)
+    if (
+        (len(families) > 1 or len(named) > 1)
+        and _COMBINE.search(bare)
+        and not _NO_COMBINE.search(bare)
+    ):
+        problems.append("family_combined")
+    return problems
+
+
+# 경쟁률을 말하는 문장 ('경쟁률' 또는 'N대 1')
+_RATIO_MENTION = re.compile(r"경쟁률|대\s*1(?!\d)")
+# 비교 기간 표시의 연·월 ("비교 기간: 2023.12 ~ 2026.10 (공고 12건)" → (2023, 12), (2026, 10))
+_PERIOD_MONTH = re.compile(r"((?:19|20)\d{2})\.(\d{1,2})(?!\d)")
+
+
+def period_months(period_label: str) -> list[tuple[int, int]]:
+    """비교 기간 표시의 (연, 월) 목록. 한 달이면 하나, 기간이면 시작·끝 둘."""
+    return [(int(y), int(m)) for y, m in _PERIOD_MONTH.findall(period_label)]
+
+
+def mentions_period(text: str, period_label: str) -> bool:
+    """문장이 비교 기간의 시작·끝 연월을 모두 밝히는가.
+
+    "2023.12", "2023-12", "2023/12", "2023년 12월" 꼴을 받는다. 연월을 못 읽는 표시면 참.
+    """
+    for year, month in period_months(period_label):
+        pattern = rf"{year}\s*(?:[.\-/]\s*0?{month}(?!\d)|년\s*0?{month}\s*월)"
+        if not re.search(pattern, text):
+            return False
+    return True
+
+
+def validate_draft(
+    draft: AnswerDraft, answer_input: AnswerInput, *, addressed_default: bool = True
+) -> list[str]:
+    """문제 코드 목록(중복 없음, 발견 순). 비어 있으면 통과. 코드에는 원문이 없다.
+
+    addressed_default: 판정 정규식의 규칙 (7) 스위치 (judgment.is_judgment, 기본 켬).
+
+    한계: 숫자가 없는 사실 문장이 엉뚱한 근거(예: 데이터 기준일)를 인용해도 내용이 그 근거에서
+    나왔는지는 판단하지 못한다(의미 대조가 필요). 번호·숫자·판정 표현·계열·정정 표시만 본다.
+    """
+    problems: list[str] = []
+
+    def add(code: str) -> None:
+        if code not in problems:
+            problems.append(code)
+
+    by_id = {s.id: s for s in answer_input.sources}
+    numbers_by_id = {s.id: source_numbers(s.text) for s in answer_input.sources}
+    scopes = {s.scope for s in answer_input.sources if s.kind == "competition" and s.scope}
+    if not draft.sentences:
+        add("empty_answer")
+    cited_any = False
+    has_correction_label = False
+    cited_ids: set[int] = set()
+    labeled_ids: set[int] = set()  # '정정'을 밝힌 문장이 인용한 근거
+    period_stated: set[int] = set()  # 비교 기간을 밝힌 문장이 인용한 범위 합계 근거
+    period_needed: set[int] = set()  # 기간 없이 경쟁률을 말한 문장이 인용한 범위 합계 근거
+    for sentence in draft.sentences:
+        text = sentence.text.strip()
+        if not text:
+            add("empty_sentence")
+            continue
+        ids = set(sentence.citations) | {int(m) for m in _MARKER.findall(text)}
+        if ids - by_id.keys():
+            add("unknown_citation")
+        known = ids & by_id.keys()
+        cited_any = cited_any or bool(known)
+        cited_ids |= known
+        if not ids:
+            add("uncited_sentence")
+        bare = _MARKER.sub("", text)
+        tokens = _numbers(bare)
+        if tokens and not known:
+            add("uncited_number")
+        elif tokens:
+            allowed = set().union(*(numbers_by_id[i] for i in known))
+            if not all(is_grounded(t, allowed) for t in tokens):
+                add("ungrounded_number")
+            for code in _family_problems(bare, [by_id[i] for i in sorted(known)], scopes):
+                add(code)
+            # 범위 합계 근거로 경쟁률을 말하면 그 범위의 비교 기간을 밝힌다. 지시문은 같은
+            # 문장을 요구하지만, 같은 근거를 인용한 다른 문장("비교 기간은 …입니다 [3]. 이 기간
+            # 경쟁률은 … [3]")에 밝혀도 통과시킨다(좋은 답변이 대체 답변으로 떨어지지 않게).
+            ratio_sentence = _RATIO_MENTION.search(bare) is not None
+            for i in known:
+                label = by_id[i].period_label
+                if by_id[i].kind != "competition" or not label:
+                    continue
+                if mentions_period(bare, label):
+                    period_stated.add(i)
+                elif ratio_sentence:
+                    period_needed.add(i)
+        if is_judgment(bare, addressed_default=addressed_default):
+            add("eligibility_judgment")
+        if answer_input.has_correction and _CORRECTION_DENIED.search(" ".join(bare.split())):
+            add("correction_denied")
+        elif "정정" in bare:
+            has_correction_label = True
+            labeled_ids |= known
+
+    every_number: set[Decimal] = set().union(*numbers_by_id.values()) if numbers_by_id else set()
+    for c in answer_input.cards:
+        for line in (c.message or "", *c.to_confirm):
+            every_number |= source_numbers(line)
+    for item in draft.missing_info:
+        if is_judgment(item, addressed_default=addressed_default):
+            add("eligibility_judgment")
+        if not all(is_grounded(t, every_number) for t in _numbers(item)):
+            add("ungrounded_number")
+
+    if answer_input.sources and draft.sentences and not cited_any:
+        add("no_citations")
+    if period_needed - period_stated:
+        add("missing_period")
+    # 정정 근거가 있으면 답변 어딘가에, 그리고 정정 근거를 인용했다면 그 근거를 인용한 문장 중
+    # 하나에 '정정'을 밝힌다 (정정공고 문구를 표시 없이 옮기는 답변을 막는다).
+    unlabeled = {i for i in cited_ids - labeled_ids if needs_correction_label(by_id[i])}
+    if answer_input.has_correction and (not has_correction_label or unlabeled):
+        add("missing_correction_label")
+    if answer_input.missing and not [m for m in draft.missing_info if m.strip()]:
+        add("missing_info_absent")
+    return problems
+
+
+def guard_texts(draft: AnswerDraft) -> list[str]:
+    """LLM 판정 검사에 넘길 글: 문장(근거 번호 표기를 뺀 것)과 missing_info, 빈 것은 뺀다."""
+    texts = [_MARKER.sub("", s.text).strip() for s in draft.sentences]
+    texts += [m.strip() for m in draft.missing_info]
+    return [t for t in texts if t]
+
+
+# ---------------------------------------------------------------------------
+# 결과
+# ---------------------------------------------------------------------------
+
+
+class AnswerSentence(BaseModel):
+    section: str
+    text: str
+    citations: list[int] = Field(default_factory=list)
+
+
+class ComposedAnswer(BaseModel):
+    """최종 답변. source="llm"이면 검증 통과, "fallback"이면 카드만으로 만든 대체 답변."""
+
+    source: Literal["llm", "fallback"]
+    reason: str | None = None  # 대체 사유 코드 (예: "timeout", "validation_failed")
+    problems: list[str] = Field(default_factory=list)  # 검증 실패 코드
+    text: str  # 화면용 글 ("■ 섹션", "문장 [1]" 줄)
+    sentences: list[AnswerSentence] = Field(default_factory=list)
+    missing_info: list[str] = Field(default_factory=list)
+    citations: list[AnswerCitation] = Field(default_factory=list)  # [n] → 근거
+    data_as_of: date | None = None
+    model: str | None = None
+    disclaimer: str = DISCLAIMER
+
+
+_SECTION_BY_TOPIC = {"소득·증빙": "소득·증빙"}
+
+
+def fallback_answer(
+    answer_input: AnswerInput, reason: str, problems: Sequence[str] = ()
+) -> ComposedAnswer:
+    """카드만으로 만든 결정적 대체 답변. 문장은 근거 글을 옮기므로 검증을 항상 통과한다."""
+    family = reason.split(":", 1)[0]
+    intro = FALLBACK_MESSAGES.get(family, DEFAULT_FALLBACK_MESSAGE)
+    sentences: list[dict[str, Any]] = []
+    first_notice = next((s for s in answer_input.sources if s.kind == "notice"), None)
+    for s in answer_input.sources:
+        if s.kind == "notice":
+            shown = s.applied_version_label or ""
+            if needs_correction_label(s) and "정정" not in shown:
+                shown = ", ".join(x for x in (shown, "정정공고") if x)
+            label = f"({shown})" if shown else ""
+            sentences.append(
+                {
+                    "section": _SECTION_BY_TOPIC.get(s.topic or "", "확인 항목"),
+                    "text": (
+                        f"공고 {s.notice_id}의 {s.page_label} {s.item_no} 항목{label}을 "
+                        "원문에서 확인하세요."
+                    ),
+                    "citations": [s.id],
+                }
+            )
+        elif s.kind == "correction":
+            sentences.append({"section": "정정", "text": s.text, "citations": [s.id]})
+        elif s.kind in ("competition", "competition_note"):
+            sentences.append({"section": "경쟁률", "text": s.text, "citations": [s.id]})
+        elif s.kind == "commute":
+            sentences.append({"section": "통근", "text": s.text, "citations": [s.id]})
+        elif s.kind == "data":
+            sentences.append({"section": "기타", "text": s.text, "citations": [s.id]})
+    order = ["요약", "확인 항목", "소득·증빙", "정정", "경쟁률", "통근", "기타"]
+    sentences.sort(key=lambda d: order.index(d["section"]))
+    if first_notice is not None:
+        sentences.insert(0, {"section": "요약", "text": intro, "citations": [first_notice.id]})
+    missing: list[str] = []
+    for c in answer_input.cards:
+        if c.status is not CardStatus.OK and c.message:
+            missing.append(f"{c.title}: {c.message}")
+        missing.extend(c.to_confirm)
+    if first_notice is None:
+        missing.insert(0, intro)
+    draft = {"sentences": sentences, "missing_info": list(dict.fromkeys(missing))}
+    return ComposedAnswer(
+        source="fallback",
+        reason=reason,
+        problems=list(problems),
+        text=render_draft(draft),
+        sentences=[AnswerSentence(**s) for s in sentences],
+        missing_info=draft["missing_info"],
+        citations=list(answer_input.sources),
+        data_as_of=answer_input.data_as_of,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 생성기 계약 (LLM 뒤의 Protocol)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class DraftDelta:
+    """구조화 출력 JSON 토막."""
+
+    text: str
+
+
+DraftStatus = Literal["completed", "refusal", "incomplete", "failed", "error"]
+
+
+@dataclass(frozen=True)
+class DraftDone:
+    """생성 끝. text는 완성된 JSON 전체(없으면 받은 토막을 이어 쓴다)."""
+
+    status: DraftStatus
+    text: str | None = None
+    reason: str | None = None  # 완료가 아니면 사유 코드 (예: "incomplete:max_output_tokens")
+    model: str | None = None
+
+
+ComposerEvent = DraftDelta | DraftDone
+
+
+class AnswerComposer(Protocol):
+    """답변 생성기. 구조화 출력(AnswerDraft) JSON을 토막으로 흘려보내고 DraftDone으로 끝낸다.
+
+    취소(CancelledError)는 그대로 올린다. 그 밖의 오류는 DraftDone(status="error")로 알려도
+    되고 예외로 올려도 된다(compose_answer가 대체 답변으로 바꾼다).
+    """
+
+    def stream(self, answer_input: AnswerInput) -> AsyncIterator[ComposerEvent]: ...
+
+
+async def compose_answer(
+    composer: AnswerComposer,
+    answer_input: AnswerInput,
+    *,
+    timeout_s: float,
+    on_delta: Callable[[str], Awaitable[None] | None] | None = None,
+    guard: JudgmentGuard | None = None,
+    on_guard: Callable[[GuardReport], None] | None = None,
+) -> ComposedAnswer:
+    """생성 → 화면용 토막 전달 → 파싱 → 검증. 실패는 모두 대체 답변으로 바꾼다(예외 없음).
+
+    timeout_s는 생성 전체(첫 토막부터 끝까지)의 벽시계 한도다. 취소는 그대로 올린다.
+    guard: 판정 검사 설정. 정규식 규칙 (7) 스위치를 주고, 분류기가 있으면 정규식을 포함한
+    검증을 모두 통과한 최종 초안에 한 번 LLM 검사를 한다(자기 timeout, GUARD_TIMEOUT_S).
+    on_guard: LLM 검사를 한 경우 그 결과(GuardReport, 원문 없음)를 받는다.
+    가드 설정이 틀렸고 fail closed면(guard.blocks_answers) 생성기를 부르지 않고 대체 답변을 낸다
+    (그래프는 그 전에 답변 단계를 건너뛴다. 여기는 다른 호출자를 위한 이중 안전장치).
+    """
+    if not answer_input.has_evidence:
+        return fallback_answer(answer_input, "no_sources")
+    if guard is not None and guard.blocks_answers:
+        return fallback_answer(answer_input, "guard_unavailable", [GUARD_UNAVAILABLE_PROBLEM])
+    renderer = PartialDraftRenderer()
+    done: DraftDone | None = None
+    try:
+        async with asyncio.timeout(timeout_s):
+            async with aclosing(composer.stream(answer_input)) as events:
+                async for event in events:
+                    if isinstance(event, DraftDone):
+                        done = event
+                        break
+                    visible = renderer.feed(event.text)
+                    if visible and on_delta is not None:
+                        result = on_delta(visible)
+                        if result is not None:
+                            await result
+    except TimeoutError:
+        return fallback_answer(answer_input, "timeout")
+    except Exception as exc:  # 생성기 오류는 유형만 남긴다
+        return fallback_answer(answer_input, f"error:{type(exc).__name__}")
+
+    if done is None:
+        return fallback_answer(answer_input, "no_output")
+    if done.status != "completed":
+        return fallback_answer(answer_input, done.reason or done.status)
+    raw = done.text if done.text is not None else renderer.scanner.raw
+    try:
+        draft = AnswerDraft.model_validate_json(raw)
+    except ValidationError:
+        return fallback_answer(answer_input, "parse_error")
+    addressed_default = guard.regex_addressed_default if guard is not None else True
+    problems = validate_draft(draft, answer_input, addressed_default=addressed_default)
+    # 정규식이 아무것도 못 찾은 초안만 LLM이 본다. 다른 문제가 있으면 어차피 대체 답변이다.
+    if not problems and guard is not None and guard.enabled:
+        report = await guard.check(guard_texts(draft))
+        if on_guard is not None:
+            on_guard(report)
+        if report.problem:
+            problems.append(report.problem)
+    if problems:
+        return fallback_answer(answer_input, "validation_failed", problems)
+    dumped = draft.model_dump()
+    return ComposedAnswer(
+        source="llm",
+        text=render_draft(dumped),
+        sentences=[AnswerSentence(**s) for s in dumped["sentences"]],
+        missing_info=list(draft.missing_info),
+        citations=list(answer_input.sources),
+        data_as_of=answer_input.data_as_of,
+        model=done.model,
+    )
+
+
+# ---------------------------------------------------------------------------
+# OpenAI 구현 (Responses API 스트리밍 + 구조화 출력)
+# ---------------------------------------------------------------------------
+
+_MODEL_VERSION = re.compile(r"^gpt-(\d+)(?:\.(\d+))?")
+
+
+def supports_explicit_cache(model: str) -> bool:
+    """prompt_cache_options·명시적 캐시 지점은 gpt-5.6 이후 모델만 받는다(SDK 타입 설명)."""
+    m = _MODEL_VERSION.match(model)
+    if not m:
+        return False
+    return (int(m.group(1)), int(m.group(2) or 0)) >= (5, 6)
+
+
+def _final_text(response: Any) -> tuple[str | None, bool]:
+    """(최종 답변 메시지의 글, 거절 여부). 단계가 final_answer가 아닌 메시지는 뺀다."""
+    texts: list[str] = []
+    refused = False
+    for item in getattr(response, "output", None) or []:
+        if getattr(item, "type", None) != "message":
+            continue
+        if getattr(item, "phase", None) not in (None, "final_answer"):
+            continue
+        for content in getattr(item, "content", None) or []:
+            ctype = getattr(content, "type", None)
+            if ctype == "refusal":
+                refused = True
+            elif ctype == "output_text" and getattr(content, "text", None):
+                texts.append(content.text)
+    return ("".join(texts) if texts else None), refused
+
+
+class OpenAIAnswerComposer:
+    """AsyncOpenAI `responses.create(stream=True)`로 구조화 출력 답변을 생성한다.
+
+    SDK 확인(openai 3.63, resources/responses/responses.py·types/responses/*_event.py):
+    이벤트는 `.type`으로 구분한다.
+      response.output_item.added      item.type == "message"면 item.phase를 본다
+                                      (commentary 단계 메시지의 글은 답변이 아니다)
+      response.output_text.delta      event.item_id, event.delta → DraftDelta
+      response.refusal.delta          거절
+      response.completed / response.incomplete / response.failed  event.response (usage 포함)
+      error                           event.code
+    SDK 파싱(responses.stream의 text_format)은 쓰지 않는다: 파싱 예외가 나면 usage를 잃는다.
+    파싱·검증은 compose_answer가 한다.
+
+    - 요청: developer 메시지(고정 지시문 + 명시적 캐시 지점) → user 메시지(카드 JSON).
+      store=False, reasoning.effort, max_output_tokens, SDK 단계별 timeout.
+    - 취소되면 스트림을 닫고(연결 종료 → 생성 중단) 사용량을 error_type="cancelled"로 기록한다.
+      토큰 수는 받지 못했으므로 0이다(비용은 하한값).
+    """
+
+    provider = "openai"
+
+    def __init__(
+        self,
+        client: Any,
+        *,
+        model: str,
+        reasoning_effort: str | None = "low",
+        max_output_tokens: int = 4000,
+        timeout_s: float = 20.0,
+        explicit_cache: bool | None = None,
+        meter: UsageMeter | None = None,
+        clock: Callable[[], float] = time.perf_counter,
+    ) -> None:
+        if max_output_tokens <= 0 or timeout_s <= 0:
+            raise ValueError("max_output_tokens·timeout_s는 양수")
+        self._client = client
+        self.model = model
+        self.reasoning_effort = reasoning_effort
+        self.max_output_tokens = max_output_tokens
+        self.timeout_s = timeout_s
+        self.explicit_cache = (
+            supports_explicit_cache(model) if explicit_cache is None else explicit_cache
+        )
+        self._meter = meter
+        self._clock = clock
+        self._text_format = answer_text_format()
+
+    def request(self, answer_input: AnswerInput) -> dict[str, Any]:
+        developer: dict[str, Any] = {"type": "input_text", "text": ANSWER_INSTRUCTIONS}
+        request: dict[str, Any] = {
+            "model": self.model,
+            "input": [
+                {"role": "developer", "content": [developer]},
+                {
+                    "role": "user",
+                    "content": [{"type": "input_text", "text": answer_input.prompt_payload()}],
+                },
+            ],
+            "text": {"format": self._text_format},
+            "max_output_tokens": self.max_output_tokens,
+            "store": False,
+            "stream": True,
+            "timeout": self.timeout_s,
+        }
+        if self.explicit_cache:
+            # 고정 지시문 끝에서만 캐시를 쓴다. 가변 카드 JSON은 캐시 쓰기 대상이 아니다.
+            developer["prompt_cache_breakpoint"] = {"mode": "explicit"}
+            request["prompt_cache_options"] = {"mode": "explicit"}
+        if self.reasoning_effort:
+            request["reasoning"] = {"effort": self.reasoning_effort}
+        return request
+
+    async def stream(self, answer_input: AnswerInput) -> AsyncIterator[ComposerEvent]:
+        from housing_rag.llm.openai_errors import classify
+
+        started = self._clock()
+        final: Any = None
+        refused = False
+        error_code: str | None = None
+        skip_items: set[str] = set()
+        recorded = False
+        try:
+            stream = await self._client.responses.create(**self.request(answer_input))
+            try:
+                async for event in stream:
+                    etype = getattr(event, "type", None)
+                    if etype == "response.output_item.added":
+                        item = getattr(event, "item", None)
+                        if getattr(item, "type", None) == "message" and getattr(
+                            item, "phase", None
+                        ) not in (None, "final_answer"):
+                            skip_items.add(getattr(item, "id", ""))
+                    elif etype == "response.output_text.delta":
+                        if getattr(event, "item_id", None) not in skip_items and event.delta:
+                            yield DraftDelta(event.delta)
+                    elif etype == "response.refusal.delta":
+                        refused = True
+                    elif etype in ("response.completed", "response.incomplete", "response.failed"):
+                        final = event.response
+                    elif etype == "error":
+                        error_code = getattr(event, "code", None) or "stream_error"
+            finally:
+                await stream.close()
+        except Exception as exc:
+            recorded = True
+            self._record(started, None, error_type=type(exc).__name__)
+            yield DraftDone("error", reason=classify(exc) or f"error:{type(exc).__name__}")
+            return
+        finally:
+            # 취소(타임아웃·연결 끊김)나 소비자가 중간에 닫은 경우: 스트림은 위에서 닫혔다.
+            # 토큰 수는 받지 못했으므로 0으로 남는다(비용은 하한값).
+            if not recorded and final is None and error_code is None:
+                recorded = True
+                self._record(started, None, error_type="cancelled")
+
+        status = getattr(final, "status", None)
+        if not recorded:
+            self._record(
+                started, final, error_type=None if status == "completed" else (status or "no_final")
+            )
+        text, refused_final = _final_text(final) if final is not None else (None, False)
+        model = getattr(final, "model", None)
+        if refused or refused_final:
+            yield DraftDone("refusal", reason="refusal", model=model)
+        elif error_code is not None and final is None:
+            yield DraftDone("error", reason=f"error:{error_code}", model=model)
+        elif status == "incomplete":
+            detail = getattr(getattr(final, "incomplete_details", None), "reason", None)
+            yield DraftDone("incomplete", reason=f"incomplete:{detail or 'unknown'}", model=model)
+        elif status != "completed":
+            yield DraftDone("failed", reason=f"failed:{status or 'no_final'}", model=model)
+        else:
+            yield DraftDone("completed", text=text, model=model)
+
+    def _record(self, started: float, response: Any, *, error_type: str | None) -> None:
+        if self._meter is None:
+            return
+        from housing_rag.llm.usage import response_usage_tokens
+
+        self._meter.record(
+            provider=self.provider,
+            model=self.model,
+            operation="answer",
+            latency_ms=(self._clock() - started) * 1000,
+            ok=error_type is None,
+            error_type=error_type,
+            response_model=getattr(response, "model", None),
+            **response_usage_tokens(getattr(response, "usage", None)),
+        )
+
+
+def build_answer_composer(
+    settings: LLMSettings | None,
+    *,
+    env: Mapping[str, str] | None = None,
+    meter: UsageMeter | None = None,
+    client: Any = None,
+) -> OpenAIAnswerComposer | None:
+    """설정으로 답변 생성기를 만든다. OpenAI 키가 없거나 ANSWER_PROVIDER=off면 None(답변 없음).
+
+    환경 변수 (env를 주면 거기서 읽는다)
+      ANSWER_PROVIDER                 openai | off (기본: OPENAI_API_KEY가 있으면 openai)
+      OPENAI_ANSWER_REASONING_EFFORT  기본 low (빈 값이면 보내지 않음)
+      ANSWER_MAX_OUTPUT_TOKENS        기본 4000 (추론 토큰 포함)
+      ANSWER_TIMEOUT_S                SDK 단계별 timeout (기본 20초). 전체 한도는 그래프의
+                                      AgentSettings.answer_timeout_s가 지킨다.
+      ANSWER_PROMPT_CACHE             explicit | implicit (기본: 모델이 gpt-5.6 이후면 explicit)
+    모델은 LLMSettings.openai_answer_model(OPENAI_ANSWER_MODEL).
+    """
+    env = env or {}
+    provider = (env.get("ANSWER_PROVIDER") or "").strip().lower()
+    if settings is None or provider == "off":
+        return None
+    if provider not in ("", "openai"):
+        raise ValueError(f"ANSWER_PROVIDER={provider!r}: openai, off 중 하나여야 한다")
+    if client is None:
+        if settings.openai_api_key is None:
+            return None
+        import openai
+
+        # SDK 자체 재시도는 끈다: 스트리밍 도중 재시도는 이미 보낸 토막과 섞인다.
+        client = openai.AsyncOpenAI(
+            api_key=settings.openai_api_key.get_secret_value(), max_retries=0
+        )
+    if meter is None:
+        from housing_rag.llm.settings import build_usage_meter
+
+        meter = build_usage_meter(settings)
+    effort_raw = env.get("OPENAI_ANSWER_REASONING_EFFORT")
+    effort = "low" if effort_raw is None else (effort_raw.strip() or None)
+    cache = (env.get("ANSWER_PROMPT_CACHE") or "").strip().lower()
+    return OpenAIAnswerComposer(
+        client,
+        model=settings.openai_answer_model,
+        reasoning_effort=effort,
+        max_output_tokens=int((env.get("ANSWER_MAX_OUTPUT_TOKENS") or "").strip() or 4000),
+        timeout_s=float((env.get("ANSWER_TIMEOUT_S") or "").strip() or 20.0),
+        explicit_cache=None if not cache else cache == "explicit",
+        meter=meter,
+    )
+
+
+class AnswerBulkhead:
+    """답변 생성 동시 호출 상한. 가득 차면 기다리지 않고 바로 거절한다(카드 격벽과 같다)."""
+
+    def __init__(self, max_in_flight: int) -> None:
+        self.max_in_flight = max_in_flight
+        self._in_flight = 0
+        self._lock = threading.Lock()  # 앱 하나를 여러 이벤트 루프(테스트 포털 등)가 쓸 수 있다
+
+    @property
+    def in_flight(self) -> int:
+        with self._lock:
+            return self._in_flight
+
+    def try_acquire(self) -> bool:
+        with self._lock:
+            if self._in_flight >= self.max_in_flight:
+                return False
+            self._in_flight += 1
+            return True
+
+    def release(self) -> None:
+        with self._lock:
+            self._in_flight -= 1

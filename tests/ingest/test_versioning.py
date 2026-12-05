@@ -24,9 +24,7 @@ def correct(versions, current_version, chunks, mappings, doc: str | None = None)
     """정정공고 문서 ID는 따로 주지 않으면 정정 청크의 문서 (청크가 없으면 'CORR1')."""
     if doc is None:
         doc = chunks[0].document_id if chunks else "CORR1"
-    return apply_correction(
-        versions, current_version, chunks, mappings, correction_document_id=doc
-    )
+    return apply_correction(versions, current_version, chunks, mappings, correction_document_id=doc)
 
 
 def ch(doc: str, item: str, seq: int = 0, notice: str = "N1") -> Chunk:
@@ -184,8 +182,9 @@ def test_replace_and_delete_in_one_correction():
 
 def test_delete_only_correction_records_closing_document():
     result = correct(original(), 1, [], [CorrectionMapping("3", D)], doc="CORR1")
-    assert [(c.chunk.chunk_key, c.valid_to_version, c.closed_by_document_id)
-            for c in result.closed] == [("ORIG:3:0", 2, "CORR1")]
+    assert [
+        (c.chunk.chunk_key, c.valid_to_version, c.closed_by_document_id) for c in result.closed
+    ] == [("ORIG:3:0", 2, "CORR1")]
 
 
 def test_delete_only_correction_reapplied_is_already_applied():
@@ -269,10 +268,15 @@ def assert_unchanged(result, before):
 
 def test_replace_without_correction_chunk_is_missing_target():
     before = original()
-    result = correct(before, 1, [ch("CORR1", "1")], [
-        CorrectionMapping("1", R),
-        CorrectionMapping("2", R),  # 정정 청크 없음
-    ])
+    result = correct(
+        before,
+        1,
+        [ch("CORR1", "1")],
+        [
+            CorrectionMapping("1", R),
+            CorrectionMapping("2", R),  # 정정 청크 없음
+        ],
+    )
     assert [(e.code, e.item_no) for e in result.errors] == [
         (CorrectionErrorCode.MISSING_CORRECTION_CHUNK, "2")
     ]
@@ -288,9 +292,7 @@ def test_add_without_correction_chunk_is_missing_target():
 
 def test_correction_chunk_not_in_mappings():
     before = original()
-    result = correct(
-        before, 1, [ch("CORR1", "2"), ch("CORR1", "3")], [CorrectionMapping("2", R)]
-    )
+    result = correct(before, 1, [ch("CORR1", "2"), ch("CORR1", "3")], [CorrectionMapping("2", R)])
     assert [(e.code, e.item_no) for e in result.errors] == [
         (CorrectionErrorCode.UNMAPPED_CORRECTION_CHUNK, "3")
     ]
@@ -359,9 +361,7 @@ def test_empty_correction_rejected():
 
 
 def test_chunks_from_other_notice_rejected():
-    result = correct(
-        original(), 1, [ch("CORR1", "1", notice="N2")], [CorrectionMapping("1", R)]
-    )
+    result = correct(original(), 1, [ch("CORR1", "1", notice="N2")], [CorrectionMapping("1", R)])
     assert [e.code for e in result.errors] == [CorrectionErrorCode.NOTICE_MISMATCH]
 
 
@@ -416,7 +416,9 @@ def test_same_document_id_with_changed_content_is_not_silently_ignored():
     first = correct(original(), 1, [ch("CORR1", "2")], [CorrectionMapping("2", R)])
     fixed = replace(ch("CORR1", "2"), text="고친 내용", content_hash="h-new")
     again = correct(
-        first.versions, 2, [fixed, ch("CORR1", "3")],
+        first.versions,
+        2,
+        [fixed, ch("CORR1", "3")],
         [CorrectionMapping("2", R), CorrectionMapping("3", R)],
     )
     assert not again.already_applied
