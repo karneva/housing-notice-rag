@@ -34,10 +34,10 @@ import math
 import operator
 import threading
 import time
-from collections.abc import AsyncIterator, Callable, Iterator, Sequence
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
 from contextlib import aclosing, contextmanager, suppress
 from contextvars import ContextVar
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from typing import Annotated, Any, Literal, TypedDict
 
@@ -45,6 +45,7 @@ from langgraph.graph import END, START, StateGraph
 
 from housing_rag.agent.answer import (
     DEFAULT_COMPETITION_NOTICE_LIMIT,
+    NOTICE_NOT_INDEXED,
     AnswerBulkhead,
     AnswerComposer,
     AnswerFocus,
@@ -53,6 +54,10 @@ from housing_rag.agent.answer import (
     compose_answer,
     fallback_answer,
     trim_prompt_sources,
+    with_asked,
+)
+from housing_rag.agent.answer import (
+    not_indexed_message as answer_not_indexed_message,
 )
 from housing_rag.agent.cards import (
     AppliedNoticeVersion,
@@ -79,10 +84,15 @@ from housing_rag.agent.conditions import (
     ConditionExtractor,
     RuleBasedExtractor,
     apply_overrides,
+    asked_form,
+    asked_housing_types,
+    asked_topics,
+    topic_search_terms,
     wants_correction_text,
 )
 from housing_rag.agent.guard import GUARD_TOOL, GuardReport, JudgmentGuard
 from housing_rag.domain import (
+    MATCHED_BY_BLOCK,
     CardStatus,
     Citation,
     CommuteOption,
@@ -92,8 +102,12 @@ from housing_rag.domain import (
     CompetitionTool,
     DataVersionTool,
     DocumentKind,
+    NoticeCandidate,
     NoticeCounts,
     NoticeEvidenceTool,
+    NoticeReference,
+    NoticeReferenceStatus,
+    NoticeResolver,
     QueryConditions,
     ToolNeedsInfo,
 )
@@ -105,7 +119,8 @@ from housing_rag.ingest.correction_notice import (
     correction_date_label,
     is_citable_section,
 )
-from housing_rag.regions import competition_region
+from housing_rag.notice_names import candidate_label
+from housing_rag.regions import PROVINCE_KEYS, competition_region
 from housing_rag.supply_types import SupplyTypeMapper
 
 EVIDENCE = "evidence"
@@ -114,6 +129,7 @@ COMMUTE = "commute"
 
 # tools_called에 남는 도구 이름
 TOOL_EXTRACTOR = "condition_extractor"
+TOOL_RESOLVER = "notice_resolver"  # 질문의 단지·공고 이름 → 공고 ID (domain.NoticeResolver)
 TOOL_EVIDENCE = "notice_evidence"
 TOOL_EVIDENCE_INCOME = "notice_evidence_income_proof"
 TOOL_COMPETITION = "competition"
@@ -132,6 +148,15 @@ DISTANCE_LABELS = {ROUTE: "노선 경로", STRAIGHT_LINE: "직선거리"}
 
 INCOME_PROOF_TOPIC = "소득·증빙"
 GENERAL_TOPIC = "공고 근거"
+# 공고 근거 카드의 error_type: 질문한 단지 공고가 서비스 데이터에 없다(NOTICE_NOT_INDEXED,
+# agent.answer) / 하나로 정하지 못했다
+NOTICE_AMBIGUOUS = "notice_ambiguous"
+# 질문한 공고 안 검색의 근거 수: 공고 하나면 SCOPED_SINGLE_K(evidence_k가 더 크면 그 값),
+# 여럿이면 공고마다 나눠 찾는 근거 수의 합. 공고 안 검색은 표·숫자 청크가 많아 금본이 5위
+# 밖에 있는 일이 잦다(DEV recall@5 15/19, @6 16/19).
+SCOPED_SINGLE_K = 6
+SCOPED_TOTAL_K = 8
+SCOPED_MESSAGE_PREFIX = "질문한 공고:"
 COMPETITION_VALIDATION_MESSAGE = "경쟁률 집계 검증에 실패해 표시하지 않습니다."
 
 ResponseStatus = Literal["ok", "partial", "failed"]
@@ -319,6 +344,9 @@ class AskState(TypedDict, total=False):
     overrides: dict[str, Any] | None
     budget_deadline: float  # 카드 예산이 끝나는 time.monotonic() 시각 (없으면 늘리지 않는다)
     conditions: QueryConditions
+    # 질문의 단지·공고 이름 해석 결과 (resolver가 없거나 실패하면 없음). search_text는 질문 원문의
+    # 일부라 로그·LLM 입력에 싣지 않는다.
+    notice_ref: NoticeReference
     branches: Annotated[dict[str, BranchOutcome], _merge_branches]
     validated: dict[str, BranchOutcome]
     tools_called: Annotated[list[ToolCallRecord], operator.add]
@@ -475,12 +503,24 @@ def answer_focus(question: str, conditions: QueryConditions) -> AnswerFocus:
     """질문이 무엇을 물었는가 → 답변 LLM에 보낼 근거 고르기(trim_prompt_sources)용.
 
     질문 원문은 여기서만 읽고 LLM에는 보내지 않는다. 정정 의도는 질문 낱말로 본다(조건 추출
-    스키마를 바꾸지 않는다).
+    스키마를 바꾸지 않는다). 질문이 가리킨 공고 안에서 근거를 찾았으면(conditions.notice_ids)
+    물은 주제를 정해 둔 이름(asked_topics)과 주택형 표기로만 넘긴다.
+
+    '질문 원문 미전송'의 예외: 주택형 표기('84DT4', '59C')는 질문에 나온 그대로 넘긴다. 원문
+    근거 행을 고르는 데 필요하고, 가구 조건(소득·자산·가족)은 이 표기 꼴에 걸리지 않는다.
     """
+    scoped = bool(conditions.notice_ids)
+    # 가구 조건이 있으면 질문 꼴을 정하지 않는다: '되나요?'의 결론이 자격 판정이 되기 쉽다
+    form = asked_form(question) if scoped and not conditions.household_situations else None
     return AnswerFocus(
         wants_competition=conditions.wants_competition,
         wants_correction=wants_correction_text(question),
         has_household=bool(conditions.household_situations),
+        notice_scoped=scoped,
+        asked_topics=asked_topics(question) if scoped else (),
+        asked_housing_types=asked_housing_types(question) if scoped else (),
+        asked_form=form,
+        asked_supply_types=tuple(conditions.supply_types) if scoped else (),
     )
 
 
@@ -766,8 +806,10 @@ class AskGraph:
         data_version: DataVersionTool | None = None,
         composer: AnswerComposer | None = None,
         guard: JudgmentGuard | None = None,
+        resolver: NoticeResolver | None = None,
     ) -> None:
         self._extractor = extractor
+        self._resolver = resolver
         self._composer = composer
         self._guard = guard
         self._evidence = evidence
@@ -780,6 +822,7 @@ class AskGraph:
         # 도구별 격벽. 공고 근거는 요청당 최대 2번(일반 + 소득·증빙) 호출하므로 두 배로 둔다.
         self.bulkheads: dict[str, Bulkhead] = {
             TOOL_EXTRACTOR: Bulkhead(TOOL_EXTRACTOR, workers),
+            TOOL_RESOLVER: Bulkhead(TOOL_RESOLVER, workers),
             EVIDENCE: Bulkhead(EVIDENCE, workers * 2),
             COMPETITION: Bulkhead(COMPETITION, workers),
             COMMUTE: Bulkhead(COMMUTE, workers),
@@ -807,6 +850,10 @@ class AskGraph:
     @property
     def guard(self) -> JudgmentGuard | None:
         return self._guard
+
+    @property
+    def resolver(self) -> NoticeResolver | None:
+        return self._resolver
 
     def attach_guard(self, guard: JudgmentGuard | None) -> None:
         """조립 루트가 판정 검사(정규식 설정 + LLM 2차 검사)를 붙인다. None이면 정규식 기본값만."""
@@ -1005,6 +1052,8 @@ class AskGraph:
         composer = self.composer
         assert composer is not None
         answer_input = build_answer_input(cards, data_as_of)
+        if focus is not None:
+            answer_input = with_asked(answer_input, focus)
         if focus is not None and self._settings.answer_prompt_trim:
             answer_input = trim_prompt_sources(
                 answer_input,
@@ -1073,17 +1122,42 @@ class AskGraph:
             if llm_skip_reason() is not None
             else getattr(self._extractor, "extract_or_raise", self._extractor.extract)
         )
-        conditions, record = await call_tool(
+        # 단지·공고 이름 해석은 결정적 규칙(LLM 없음)이라 추출과 동시에 돌린다: 추출이 늦거나
+        # 규칙 기반으로 떨어져도 이름 해석은 그대로다. 실패·타임아웃이면 이름 해석 없이 진행한다.
+        extracting = call_tool(
             TOOL_EXTRACTOR,
             self.bulkheads[TOOL_EXTRACTOR],
             extract,
             question,
             timeout_s=self._settings.extractor_timeout_s,
         )
+        if self._resolver is None:
+            (conditions, record), resolved = await extracting, None
+        else:
+            (conditions, record), resolved = await asyncio.gather(
+                extracting,
+                call_tool(
+                    TOOL_RESOLVER,
+                    self.bulkheads[TOOL_RESOLVER],
+                    self._resolver.resolve,
+                    question,
+                    timeout_s=self._settings.tool_timeout_s,
+                ),
+            )
         if not record.ok or conditions is None:  # LLM 타임아웃·오류 → 규칙 기반으로 계속 진행
             conditions = self._fallback_extractor.extract(question)
+        records = [record]
+        update: dict[str, Any] = {}
+        if resolved is not None:
+            ref, resolver_record = resolved
+            records.append(resolver_record)
+            if resolver_record.ok and isinstance(ref, NoticeReference):
+                if region_conflicts(ref, conditions):
+                    ref = NoticeReference()  # 블록 표기만 맞고 지역이 다르다 → 범위 없이 진행
+                update["notice_ref"] = ref
+                conditions = replace(conditions, notice_ids=ref.notice_ids)
         conditions = apply_overrides(conditions, state.get("overrides"))
-        return {"conditions": conditions, "tools_called": [record]}
+        return {"conditions": conditions, "tools_called": records, **update}
 
     # --- 2. 병렬 분기 -------------------------------------------------------
 
@@ -1116,46 +1190,78 @@ class AskGraph:
 
     async def _evidence_branch(self, state: AskState) -> dict[str, Any]:
         conditions = state["conditions"]
+        ref = state.get("notice_ref")
+        if ref is not None and ref.status is NoticeReferenceStatus.NOT_INDEXED:
+            # 질문한 단지 공고가 서비스 데이터에 없다 → 다른 공고 문구로 대신 답하지 않는다.
+            outcome = BranchOutcome(
+                CardStatus.EMPTY,
+                {"general": [], "income_proof": []},
+                error_type=NOTICE_NOT_INDEXED,
+                message=not_indexed_message(ref.candidates),
+            )
+            return {"branches": {EVIDENCE: outcome}}
+        if ref is not None and ref.status is NoticeReferenceStatus.AMBIGUOUS:
+            outcome = BranchOutcome(
+                CardStatus.NEEDS_INFO,
+                {"general": [], "income_proof": []},
+                error_type=NOTICE_AMBIGUOUS,
+                message=ambiguous_message(ref.candidates),
+            )
+            return {"branches": {EVIDENCE: outcome}}
+
         k = self._settings.evidence_k
         timeout = self.evidence_timeout(state)
         bulkhead = self.bulkheads[EVIDENCE]
 
-        calls = [
-            call_tool(
-                TOOL_EVIDENCE,
+        def search(tool: str, query: str, scoped: QueryConditions, top_k: int) -> Any:
+            return call_tool(
+                tool,
                 bulkhead,
                 self._evidence.search,
-                general_query(conditions),
-                conditions,
-                k,
+                query,
+                scoped,
+                top_k,
                 timeout_s=timeout,
             )
-        ]
+
+        scoped_notices = conditions.notice_ids
+        if scoped_notices:
+            # 질문한 공고 안에서 질문 글(단지 이름을 뺀 것)로 찾는다. 공고가 여럿이면 공고마다
+            # 나눠 찾아 한 공고가 근거를 독차지하지 않게 한다.
+            query = scoped_query(ref, conditions)
+            per_notice = scoped_k(k, len(scoped_notices))
+            general_calls = [
+                search(TOOL_EVIDENCE, query, replace(conditions, notice_ids=(nid,)), per_notice)
+                for nid in scoped_notices
+            ]
+        else:
+            general_calls = [search(TOOL_EVIDENCE, general_query(conditions), conditions, k)]
+        calls = list(general_calls)
         if conditions.household_situations:
             calls.append(
-                call_tool(
-                    TOOL_EVIDENCE_INCOME,
-                    bulkhead,
-                    self._evidence.search,
-                    income_proof_query(conditions),
-                    conditions,
-                    k,
-                    timeout_s=timeout,
-                )
+                search(TOOL_EVIDENCE_INCOME, income_proof_query(conditions), conditions, k)
             )
         results = await asyncio.gather(*calls)
         records = [r for _, r in results]
+        n_general = len(general_calls)
 
         # 실패한 호출의 값(None 또는 ToolNeedsInfo)은 근거로 쓰지 않는다.
-        general = results[0][0] if results[0][1].ok else None
-        income = results[1][0] if len(results) > 1 and results[1][1].ok else None
-        payload = {"general": list(general or []), "income_proof": list(income or [])}
+        general = [c for value, r in results[:n_general] if r.ok for c in (value or [])]
+        income = [c for value, r in results[n_general:] if r.ok for c in (value or [])]
+        names = (
+            {c.notice_id: c.name for c in ref.candidates}
+            if ref is not None and scoped_notices
+            else {}
+        )
+        payload = {"general": general, "income_proof": income, "names": names}
         failed = [r for r in records if not r.ok]
+        scope_note = scoped_message(ref.candidates) if ref is not None and scoped_notices else None
 
         if payload["general"] or payload["income_proof"]:
-            message = None
+            message = scope_note
             if failed:
-                message = "일부 근거 검색이 실패해 확인된 근거만 표시합니다."
+                partial = "일부 근거 검색이 실패해 확인된 근거만 표시합니다."
+                message = f"{message} {partial}" if message else partial
             outcome = BranchOutcome(CardStatus.OK, payload, message=message)
         elif needs_info := [v for v, _ in results if isinstance(v, ToolNeedsInfo)]:
             outcome = BranchOutcome(
@@ -1174,9 +1280,10 @@ class AskGraph:
                 message="공고 근거를 일시적으로 조회하지 못했습니다.",
             )
         else:  # 모든 호출이 성공했고 모두 0건일 때만 결과 없음
-            outcome = BranchOutcome(
-                CardStatus.EMPTY, payload, message="조건에 맞는 공고 근거가 없습니다."
-            )
+            message = "조건에 맞는 공고 근거가 없습니다."
+            if scope_note:
+                message = f"{scope_note} 원문에서 관련 문구를 찾지 못했습니다."
+            outcome = BranchOutcome(CardStatus.EMPTY, payload, message=message)
         return {"branches": {EVIDENCE: outcome}, "tools_called": records}
 
     async def _competition_branch(self, state: AskState) -> dict[str, Any]:
@@ -1357,6 +1464,81 @@ def income_proof_query(conditions: QueryConditions) -> str:
 
 
 # ---------------------------------------------------------------------------
+# 질문한 공고 (이름 해석 결과) 안내 문구
+# ---------------------------------------------------------------------------
+
+
+def scoped_k(k: int, notices: int) -> int:
+    """질문한 공고 안 검색에서 공고 하나당 찾을 근거 수. 공고 하나면 max(k, SCOPED_SINGLE_K),
+    여럿이면 합이 SCOPED_TOTAL_K 안팎이 되게 나눈다(공고당 최소 2)."""
+    if notices <= 1:
+        return max(k, SCOPED_SINGLE_K)
+    return max(2, -(-SCOPED_TOTAL_K // notices))
+
+
+def scoped_query(ref: NoticeReference | None, conditions: QueryConditions) -> str:
+    """질문한 공고 안 검색 질의: 질문 글에서 단지 이름을 뺀 것 + 물은 주제의 원문 낱말.
+
+    이름은 공고 ID 필터가 이미 맡으므로 질의에서 빼 순위를 흐리지 않게 한다. 주제 낱말
+    (conditions.TOPIC_SEARCH_TERMS)은 질문 말투와 원문 표기가 다른 것을 메운다. 질문 글이
+    비면(이름만 물음) 조건으로 만든 일반 질의를 쓴다.
+    """
+    text = (ref.search_text if ref is not None else "").strip()
+    if not text:
+        return general_query(conditions)
+    terms = topic_search_terms(asked_topics(text))
+    return f"{text} {terms}" if terms else text
+
+
+def region_conflicts(ref: NoticeReference, conditions: QueryConditions) -> bool:
+    """이름 없이 블록 표기('L6')만으로 정한 공고가 조건 추출의 지역(시도)과 어긋나는가.
+
+    이름 해석은 질문에 지역 표기가 있으면 이미 그 지역 공고만 남기지만, 표에 없는 지역 표기
+    ('해운대')는 조건 추출(LLM)만 알아본다. 이름으로 정한 공고는 검사하지 않는다: 이름이
+    강한 근거이고, 질문의 지역은 거주지('대전 사는데 …')일 때가 많다.
+    """
+    if ref.status is not NoticeReferenceStatus.RESOLVED or ref.matched_by != MATCHED_BY_BLOCK:
+        return False
+    province = competition_region(conditions.region)
+    if province not in PROVINCE_KEYS:
+        return False
+    return all(c.region != province for c in ref.candidates)
+
+
+def _labels(candidates: Sequence[NoticeCandidate]) -> str:
+    return ", ".join(candidate_label(c) for c in candidates)
+
+
+def scoped_message(candidates: Sequence[NoticeCandidate]) -> str:
+    """질문한 공고 안에서 찾은 근거라는 안내 (카드 message, 답변 LLM이 직접 답할 신호)."""
+    return f"{SCOPED_MESSAGE_PREFIX} {_labels(candidates)}."
+
+
+def not_indexed_message(candidates: Sequence[NoticeCandidate]) -> str:
+    """질문한 단지 공고가 게시본에 없을 때. 다른 공고 문구로 대신 답하지 않는다고 밝힌다."""
+    return answer_not_indexed_message(_labels(candidates))
+
+
+def ambiguous_message(candidates: Sequence[NoticeCandidate]) -> str:
+    """이름에 맞는 공고가 여럿일 때 (또는 없는 블록을 물었을 때) 되묻는 문구."""
+    if not candidates:
+        return (
+            "질문하신 단지·블록의 공고를 이 서비스 데이터에서 찾지 못했습니다. "
+            "단지 이름과 블록을 확인해 다시 알려 주세요."
+        )
+    if len(candidates) == 1:
+        return (
+            "질문하신 이름(또는 블록)과 정확히 맞는 공고를 하나로 정하지 못했습니다. 이 서비스 "
+            f"데이터에서 비슷한 이름의 공고는 {_labels(candidates)}입니다. 이 공고를 물으신 거면 "
+            "단지 이름(블록·단지 번호 포함)을 그대로 알려 주세요."
+        )
+    return (
+        "질문하신 이름에 맞는 공고가 여러 개라 하나로 정할 수 없습니다. 이 서비스 데이터에 "
+        f"있는 공고: {_labels(candidates)}. 어느 단지인지 이름(블록·단지 번호 포함)을 알려 주세요."
+    )
+
+
+# ---------------------------------------------------------------------------
 # 분기별 검증
 # ---------------------------------------------------------------------------
 
@@ -1366,7 +1548,11 @@ def _validate_evidence(outcome: BranchOutcome) -> BranchOutcome:
     income = [c for c in outcome.payload["income_proof"] if is_valid_citation(c)]
     total = len(outcome.payload["general"]) + len(outcome.payload["income_proof"])
     dropped = total - len(general) - len(income)
-    payload = {"general": general, "income_proof": income}
+    payload = {
+        "general": general,
+        "income_proof": income,
+        "names": dict(outcome.payload.get("names") or {}),
+    }
     if not general and not income:
         return BranchOutcome(
             CardStatus.EMPTY,
@@ -1473,12 +1659,16 @@ def applied_version_label(c: Citation) -> str:
     return f"{source}, {current}"
 
 
-def _evidence_items(citations: Sequence[Citation], topic: str) -> list[EvidenceItem]:
+def _evidence_items(
+    citations: Sequence[Citation], topic: str, names: Mapping[str, str] | None = None
+) -> list[EvidenceItem]:
     """인용을 카드 항목으로 바꾼다. 완전히 같은 근거(검색 경로만 다른 같은 청크)만 합친다.
 
     키에 페이지 범위와 인용문을 넣는다. 긴 조항이 여러 청크로 나뉘면 모든 청크가 같은
     page·item_no를 가지므로, 그 둘만으로 합치면 관련 문구가 든 뒤쪽 청크가 사라진다.
+    names: 질문한 공고의 주택명 (공고 ID → 이름). 있으면 항목에 싣는다.
     """
+    names = names or {}
     seen: set[tuple[str, int, int, int | None, str, str]] = set()
     items: list[EvidenceItem] = []
     for c in citations:
@@ -1503,6 +1693,7 @@ def _evidence_items(citations: Sequence[Citation], topic: str) -> list[EvidenceI
                 applied_version_label=applied_version_label(c),
                 section=citation_section(c),
                 section_label=SECTION_LABELS.get(citation_section(c) or ""),
+                notice_name=names.get(c.notice_id),
             )
         )
     return items
@@ -1555,17 +1746,24 @@ def correction_history(citations: Sequence[Citation]) -> list[CorrectionHistoryI
     ]
 
 
-def checklist_to_confirm(conditions: QueryConditions, citations: Sequence[Citation]) -> list[str]:
-    """추가로 확인할 정보. 판정이 아니라 '원문에서 확인할 것'과 '알려 주면 좋은 것'만 적는다."""
+def checklist_to_confirm(
+    conditions: QueryConditions, citations: Sequence[Citation], *, named_notice: bool = False
+) -> list[str]:
+    """추가로 확인할 정보. 판정이 아니라 '원문에서 확인할 것'과 '알려 주면 좋은 것'만 적는다.
+
+    named_notice: 질문이 단지·공고를 가리켰다(이름 해석 결과가 있음). 그때는 지역·공급 유형으로
+    좁히라는 안내를 하지 않는다(이미 공고를 골랐거나, 그 공고가 데이터에 없다는 안내가 먼저다).
+    """
     items: list[str] = []
+    named_notice = named_notice or bool(conditions.notice_ids)
     for situation in conditions.household_situations:
         items.append(
             f"{situation}: 소득 산정 기간과 제출할 증빙 서류를 "
             "공고 원문의 소득·증빙 항목에서 확인하세요."
         )
-    if not conditions.region:
+    if not conditions.region and not named_notice:
         items.append("관심 지역을 알려 주시면 해당 지역 공고 근거로 좁혀 드립니다.")
-    if not conditions.supply_types:
+    if not conditions.supply_types and not named_notice:
         items.append(
             "관심 공급 유형(예: 신혼부부 특별공급)을 알려 주시면 해당 조항을 찾아 드립니다."
         )
@@ -1590,9 +1788,11 @@ def build_checklist_card(
     outcome: BranchOutcome, conditions: QueryConditions
 ) -> NoticeChecklistCard:
     payload = outcome.payload or {"general": [], "income_proof": []}
-    general = _evidence_items(payload["general"], GENERAL_TOPIC)
-    income = _evidence_items(payload["income_proof"], INCOME_PROOF_TOPIC)
+    names = payload.get("names") or {}
+    general = _evidence_items(payload["general"], GENERAL_TOPIC, names)
+    income = _evidence_items(payload["income_proof"], INCOME_PROOF_TOPIC, names)
     all_citations = [*payload["general"], *payload["income_proof"]]
+    named_notice = outcome.error_type in (NOTICE_NOT_INDEXED, NOTICE_AMBIGUOUS)
     versions = sorted({(c.notice_id, c.notice_version) for c in all_citations})
     return NoticeChecklistCard(
         status=outcome.status,
@@ -1601,7 +1801,7 @@ def build_checklist_card(
         applied_versions=[AppliedNoticeVersion(notice_id=n, notice_version=v) for n, v in versions],
         evidence=general,
         income_proof_evidence=income,
-        to_confirm=checklist_to_confirm(conditions, all_citations),
+        to_confirm=checklist_to_confirm(conditions, all_citations, named_notice=named_notice),
         correction_history=correction_history(all_citations),
     )
 

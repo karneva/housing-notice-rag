@@ -1,0 +1,216 @@
+"""질문한 공고 안 검색과 공고 이름 해석 통합 테스트 (실제 PostgreSQL + pgvector).
+
+docker compose up -d postgres
+.venv\\Scripts\\python.exe -m pytest tests/store/test_notice_scope_integration.py -m integration -q
+
+자료
+- N1 '가나 센터파크': 게시. 발코니 조항(a), 계약 조항(b), 정정 안내 박스 변경전 표(x)
+- N2 '다라 리버뷰': 게시. 같은 낱말의 발코니 조항(c)
+- N3 '마바 힐스': 문서는 적재했지만 배치를 게시하지 않음
+- N4 '사아 타워': 공고 목록에만 있음
+- 2026000901 '세종 자차 파크(L6블록)': 게시 (공고번호·블록 표기로 찾기)
+- 2020000001 '세종 차카 빌': 공고 목록에만 있음 (공고번호)
+"""
+
+from __future__ import annotations
+
+from contextlib import nullcontext
+from datetime import date, datetime
+
+import pytest
+
+from housing_rag.domain import (
+    MATCHED_BY_BLOCK,
+    MATCHED_BY_ID,
+    META_REGION,
+    BlockKind,
+    Chunk,
+    ChunkVersion,
+    DocumentKind,
+    NoticeReferenceStatus,
+    QueryConditions,
+    SourceDocument,
+)
+from housing_rag.ingest.correction_notice import META_SECTION
+from housing_rag.store import repository as repo
+from housing_rag.store.embedding import HashingEmbedder
+from housing_rag.store.notice_catalog import CatalogRow, PostgresNoticeResolver
+from housing_rag.store.retrieval import HybridNoticeSearch
+
+pytestmark = pytest.mark.integration
+
+DIM = 16
+EMBEDDER = HashingEmbedder(DIM)
+
+L6_ID = "2026000901"
+CATALOG = (
+    CatalogRow("N1", "세종 가나 센터파크", "세종", date(2026, 11, 1)),
+    CatalogRow("N2", "세종 다라 리버뷰", "세종", date(2026, 11, 2)),
+    CatalogRow("N3", "세종 마바 힐스", "세종", date(2026, 11, 3)),
+    CatalogRow("N4", "세종 사아 타워", "세종", date(2020, 1, 1)),
+    CatalogRow(L6_ID, "세종 자차 파크(L6블록)", "세종", date(2026, 11, 4)),
+    CatalogRow("2020000001", "세종 차카 빌", "세종", date(2020, 1, 2)),
+)
+
+
+def _doc(notice_id: str) -> SourceDocument:
+    return SourceDocument(
+        notice_id=notice_id,
+        document_id=f"D-{notice_id}",
+        kind=DocumentKind.ORIGINAL,
+        source_url=f"https://example.invalid/{notice_id}.pdf",
+        source_name="청약홈",
+        base_date=date(2026, 11, 1),
+        collected_at=datetime(2026, 11, 2, 9, 0),
+        checksum=f"sha-{notice_id}",
+        path=f"/snapshots/{notice_id}.pdf",
+    )
+
+
+def _version(
+    notice_id: str,
+    item_no: str,
+    text: str,
+    *,
+    valid_from: int = 1,
+    valid_to: int | None = None,
+    **metadata: str,
+) -> ChunkVersion:
+    chunk = Chunk(
+        chunk_key=f"D-{notice_id}:{item_no}:0",
+        notice_id=notice_id,
+        document_id=f"D-{notice_id}",
+        page=3,
+        item_no=item_no,
+        kind=BlockKind.TEXT,
+        heading=f"{item_no}항",
+        text=text,
+        content_hash=f"hash-{notice_id}-{item_no}-{valid_from}",
+        metadata={META_REGION: "세종특별자치시", **metadata},
+    )
+    closed_by = None if valid_to is None else f"D-{notice_id}-correction"
+    return ChunkVersion(chunk, valid_from, valid_to, closed_by)
+
+
+BALCONY = "상기 공급금액은 발코니 확장비용 및 추가선택품목이 포함되지 않은 가격이며 " * 3
+# 전체 검색 인용 상한(400자)보다 긴 청크: 공고 안 검색은 1000자까지 싣는다
+LONG_OPTION = "추가선택품목 시스템에어컨 설치 위치와 금액은 견본주택 안내를 따릅니다. " * 12
+
+
+def _load(conn, batch_id: str, versions: list[ChunkVersion], *, publish: bool) -> None:
+    repo.begin_batch(conn, batch_id)
+    repo.upsert_chunk_versions(
+        conn, batch_id, versions, EMBEDDER.embed([v.chunk.text for v in versions])
+    )
+    repo.mark_batch_validated(conn, batch_id)
+    if publish:
+        assert repo.publish_batch(conn, batch_id).published
+
+
+@pytest.fixture
+def loaded(pg_conn):
+    repo.apply_migrations(pg_conn, DIM)
+    repo.upsert_documents(pg_conn, [_doc("N1"), _doc("N2"), _doc("N3"), _doc(L6_ID)])
+    _load(
+        pg_conn,
+        "b1",
+        [
+            _version("N1", "a", BALCONY),
+            _version("N1", "b", "계약체결 일정 및 장소는 견본주택에서 안내합니다"),
+            _version(
+                "N1",
+                "x",
+                "발코니 확장비용 변경전 표 (정정 전 금액)",
+                **{META_SECTION: "correction_before"},
+            ),
+            _version("N1", "o", LONG_OPTION),
+            # 정정으로 대체된 옛 버전(1→2)과 지금 버전
+            _version("N1", "v", "중도금 대출 이자 후불제 구버전 문구", valid_to=2),
+            _version("N1", "v", "중도금 대출 이자 후불제 현재 문구", valid_from=2),
+            _version("N2", "c", BALCONY),
+            _version(L6_ID, "e", "계약체결 장소는 세종시 견본주택입니다"),
+        ],
+        publish=True,
+    )
+    _load(pg_conn, "b2", [_version("N3", "d", BALCONY)], publish=False)
+    return pg_conn
+
+
+def _resolver(conn) -> PostgresNoticeResolver:
+    return PostgresNoticeResolver(lambda: nullcontext(conn), rows=CATALOG)
+
+
+def test_resolver_marks_only_published_notices_as_indexed(loaded):
+    resolver = _resolver(loaded)
+    ref = resolver.resolve("가나 센터파크 분양가에 발코니 확장비 들어가요?")
+    assert ref.status is NoticeReferenceStatus.RESOLVED and ref.notice_ids == ("N1",)
+    assert "센터파크" not in ref.search_text and "발코니" in ref.search_text
+
+    for question, notice_id in (("마바 힐스 계약 언제", "N3"), ("사아 타워 계약 언제", "N4")):
+        ref = resolver.resolve(question)
+        assert ref.status is NoticeReferenceStatus.NOT_INDEXED, question
+        assert [c.notice_id for c in ref.candidates] == [notice_id]
+
+
+@pytest.mark.parametrize("mode", ["hybrid", "vector", "keyword"])
+def test_scoped_search_returns_only_that_notices_current_citable_chunks(loaded, mode):
+    search = HybridNoticeSearch(lambda: nullcontext(loaded), EMBEDDER, mode=mode)
+    conditions = QueryConditions(
+        region="부산",  # 틀린 지역도 공고를 정했으면 쓰지 않는다
+        supply_types=("별칭표에 없는 유형",),  # 되묻지 않는다
+        notice_ids=("N1",),
+    )
+    results = search.search("발코니 확장비 포함", conditions, k=10)
+
+    assert results and {c.notice_id for c in results} == {"N1"}
+    # 정정 안내 박스의 변경전 문구는 공고 안 검색에서도 나오지 않는다
+    assert "x" not in {c.item_no for c in results}
+    if mode != "vector":
+        assert results[0].item_no == "a"
+    quote = next(c.quote for c in results if c.item_no == "a")
+    assert quote.startswith("상기 공급금액은")
+
+
+@pytest.mark.parametrize("mode", ["hybrid", "keyword"])
+def test_scoped_search_quotes_up_to_1000_chars_and_skips_superseded_versions(loaded, mode):
+    assert len(LONG_OPTION) > 400
+    search = HybridNoticeSearch(lambda: nullcontext(loaded), EMBEDDER, mode=mode)
+    scoped = QueryConditions(notice_ids=("N1",))
+
+    option = search.search("추가선택품목 시스템에어컨", scoped, k=10)
+    quote = next(c.quote for c in option if c.item_no == "o")
+    assert 400 < len(quote) <= 1000  # 전체 검색 기본 400자보다 길게 싣는다
+
+    loan = search.search("중도금 대출 이자 후불제 문구", scoped, k=10)
+    quotes = [c.quote for c in loan if c.item_no == "v"]
+    assert quotes == ["중도금 대출 이자 후불제 현재 문구"]  # 대체된 옛 버전은 나오지 않는다
+
+
+def test_scoped_keyword_finds_chunks_the_selective_plan_drops(loaded):
+    # 키워드 갈래만: 공고 안에서는 흔한 토큰도 idf 합으로 순위를 매긴다
+    search = HybridNoticeSearch(lambda: nullcontext(loaded), EMBEDDER, mode="keyword")
+    results = search.search("계약 장소", QueryConditions(notice_ids=("N1",)), k=5)
+    assert [c.item_no for c in results][0] == "b"
+
+
+def test_resolver_reads_notice_ids_and_block_codes_against_published_notices(loaded):
+    resolver = _resolver(loaded)
+
+    by_id = resolver.resolve(f"공고번호 {L6_ID} 계약 장소 어디예요?")
+    assert by_id.notice_ids == (L6_ID,) and by_id.matched_by == MATCHED_BY_ID
+    assert L6_ID not in by_id.search_text
+
+    old = resolver.resolve("2020000001 공고 분양가")
+    assert old.status is NoticeReferenceStatus.NOT_INDEXED
+    assert [c.notice_id for c in old.candidates] == ["2020000001"]
+
+    by_block = resolver.resolve("세종 L6 계약 장소")
+    assert by_block.notice_ids == (L6_ID,) and by_block.matched_by == MATCHED_BY_BLOCK
+    # 블록 표기만 있고 질문 지역(부산·경기)에 그 블록 공고가 없으면 정하지 않는다
+    for question in ("부산 L6 분양가 얼마예요?", "경기 L6블록 계약 장소"):
+        assert resolver.resolve(question).status is NoticeReferenceStatus.NONE, question
+
+
+def test_unpublished_notice_has_no_scoped_results(loaded):
+    search = HybridNoticeSearch(lambda: nullcontext(loaded), EMBEDDER)
+    assert search.search("발코니", QueryConditions(notice_ids=("N3",)), k=5) == []

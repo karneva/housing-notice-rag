@@ -1439,7 +1439,9 @@ def build_components(
     data_version: DataVersionTool
     closers: list[Callable[[], None]] = []
     warmup = None
+    resolver = None
     if config.mode == "postgres":
+        from housing_rag.store.notice_catalog import PostgresNoticeResolver
         from housing_rag.store.repository import PublishedDataVersion
 
         assert config.database_url is not None
@@ -1458,11 +1460,16 @@ def build_components(
         evidence = lazy
         competition = PostgresCompetitionTool(pool.connection, settings=config.competition)
         data_version = PublishedDataVersion(pool.connection)
+        # 질문의 단지·공고 이름 → 게시 공고 ID (공고 목록 파일 + 게시 여부 질의 한 번).
+        resolver = PostgresNoticeResolver(pool.connection)
         commute, close_commute = _commute_tool(config)
         if close_commute is not None:
             closers.append(close_commute)
         if warm:
             warmup = _start_warmup(lazy)
+            threading.Thread(
+                target=resolver.prewarm, name="notice-resolver-warmup", daemon=True
+            ).start()
     else:
         from housing_rag.mcp.toolset import demo_toolset
 
@@ -1481,6 +1488,7 @@ def build_components(
         data_version=data_version,
         composer=composer,
         guard=guard,
+        resolver=resolver,
     )
     closers.append(graph.close)
     return ServingComponents(graph=graph, mode=config.mode, closers=closers, warmup=warmup)

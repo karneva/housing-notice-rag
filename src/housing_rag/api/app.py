@@ -510,6 +510,7 @@ _CHECKLIST_EXAMPLE = {
             "applied_version_label": "정정공고 v2 문구, 현재 게시 버전 v2 기준",
             "section": None,
             "section_label": None,
+            "notice_name": None,
         }
     ],
     "income_proof_evidence": [
@@ -528,6 +529,7 @@ _CHECKLIST_EXAMPLE = {
             "applied_version_label": "원공고 문구, 현재 게시 버전 v2 기준",
             "section": None,
             "section_label": None,
+            "notice_name": None,
         }
     ],
     "to_confirm": [

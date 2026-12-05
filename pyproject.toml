@@ -45,10 +45,11 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 where = ["src"]
 
-# 비편집 설치(wheel, Docker 이미지)에도 단가표(llm/usage.py DEFAULT_PRICES_PATH)와 화면
-# 정적 파일(api/app.py _static_response: GET /, /static/*)이 들어가게 한다.
+# 비편집 설치(wheel, Docker 이미지)에도 단가표(llm/usage.py DEFAULT_PRICES_PATH), 화면
+# 정적 파일(api/app.py _static_response: GET /, /static/*), 공고 목록(store/notice_catalog.py
+# CATALOG_PATH)이 들어가게 한다.
 [tool.setuptools.package-data]
-housing_rag = ["llm/*.toml", "api/static/*"]
+housing_rag = ["llm/*.toml", "api/static/*", "store/*.jsonl"]
 
 # Vercel Python 함수 진입점 (vercel.json의 functions 키와 같은 파일). 배포 번들은 위의 기본
 # 의존성만 설치한다: torch·sentence-transformers·pyspark·pdfplumber·pyarrow는 extras에만 있다.

@@ -20,11 +20,12 @@ import re
 import threading
 import time
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from concurrent.futures import Future, ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
 from dataclasses import dataclass, replace
 from datetime import date
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from pydantic import BaseModel, Field, ValidationError
@@ -316,6 +317,151 @@ def wants_correction_text(text: str) -> bool:
     """질문이 정정공고·변경 내용을 묻는가. 답변 LLM에 정정 이력 근거를 보낼지 정한다
     (answer.trim_prompt_sources). 카드의 정정 이력과 정정 반영본 표시는 이 값과 상관없다."""
     return bool(_CORRECTION_WORDS.search(text))
+
+
+# 공고 사실 질문이 무엇을 물었는가 (정해 둔 주제 이름만). 답변 LLM은 질문 원문을 받지 않으므로
+# 질문한 공고의 근거 중 무엇으로 첫 문장을 답할지 이 이름으로 알려 준다(answer.AnswerInput.asked).
+# 가구 상황·금액·나이 같은 질문 속 값은 싣지 않는다.
+ASKED_TOPIC_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
+    (name, re.compile(pattern))
+    for name, pattern in (
+        ("공급 세대수", r"몇\s*세대|세대\s*수|물량|공급\s*규모|몇\s*가구|몇\s*채|총\s*세대"),
+        ("당첨자 발표일", r"발표"),
+        ("청약 접수 일정", r"접수|청약\s*일|신청\s*(?:일|기간|일정)"),
+        ("계약 일정·장소", r"계약(?!금)"),
+        ("분양가(공급금액)", r"분양\s*가|분양\s*금액|공급\s*금액"),
+        ("계약금·중도금·잔금", r"계약금|중도금|잔금"),
+        ("발코니 확장", r"발코니"),
+        ("추가 선택 품목(옵션)", r"옵션|선택\s*품목|유상"),
+        ("전매제한", r"전매"),
+        ("재당첨 제한·부적격", r"재당첨|부적격"),
+        # '우선공급'만으로는 넣지 않는다: 소득 기준의 '우선공급(50%)'과 겹친다.
+        ("거주 요건·우선공급", r"거주|해당\s*지역|지역\s*우선|살고|살아"),
+        ("무주택·주택 소유 기준", r"무주택|주택\s*소유|집\s*있|분양권|세대\s*구성원"),
+        ("소득 기준", r"소득(?!세)"),
+        ("소득세 납부", r"소득세"),
+        ("자산 기준", r"자산|부동산|자동차"),
+        ("청약통장 요건", r"통장|예치금|납입"),
+        ("배점", r"배점|점수|가점"),
+        ("입주 시기", r"입주\s*(?:시기|예정|일|언제)|입주는|입주가"),
+        ("위치", r"위치|주소"),
+        ("정정 내용", _CORRECTION_WORDS.pattern),
+        ("세금", r"취득세|세금|부가세|부가가치세"),
+        ("중복 청약", r"중복|둘\s*다"),
+        ("자녀 요건", r"자녀|임신|태아|출산"),
+        ("혼인 기간", r"결혼|혼인"),
+        ("부양 요건", r"부양|모시"),
+        ("기관 추천", r"추천"),
+        ("대출", r"대출|금리"),
+        ("관리비", r"관리비"),
+        ("거주의무기간", r"거주\s*의무"),
+        ("납부 계좌", r"계좌|은행"),
+    )
+)
+# 주택형 표기 (예: '84A', '84DT2', '59C'). 질문 원문의 일부지만 공고 표의 열 이름이다.
+_HOUSING_TYPE = re.compile(r"(?<![0-9A-Za-z])(\d{2,3}(?:\.\d+)?[A-Za-z]{1,3}\d?)(?![0-9A-Za-z])")
+
+
+# 주제마다 공고 원문이 그 사실을 적을 때 쓰는 낱말. 질문 말투('몇 년 모시고', '언제부터 살고')와
+# 원문 표기('직계존속을 3년 이상 계속하여 부양', '계속 거주자')가 달라 공고 안 검색이 놓치는 것을
+# 메운다. 값(숫자·날짜)은 넣지 않는다: 답을 미리 정해 검색하지 않는다.
+TOPIC_SEARCH_TERMS: Mapping[str, str] = MappingProxyType(
+    {
+        "공급 세대수": "공급세대수 일반공급 특별공급 세대수 합계",
+        "당첨자 발표일": "당첨자 발표 일정",
+        "청약 접수 일정": "청약접수 일정 특별공급 1순위 2순위 접수일",
+        "계약 일정·장소": "계약체결 일정 장소",
+        "분양가(공급금액)": "공급금액 주택형 층구분 대지비 건축비 계",
+        "계약금·중도금·잔금": "공급대금 납부일정 계약금 중도금 잔금",
+        "발코니 확장": "발코니 확장 공사비 공급금액 포함",
+        "추가 선택 품목(옵션)": "추가선택품목 유상옵션",
+        "전매제한": "전매제한 기간",
+        "재당첨 제한·부적격": "재당첨제한 부적격 당첨자",
+        "거주 요건·우선공급": "해당지역 계속 거주자 우선공급 기타지역",
+        "무주택·주택 소유 기준": "무주택세대구성원 주택소유 분양권",
+        "소득 기준": "월평균소득 도시근로자 가구원수별 소득기준",
+        "소득세 납부": "소득세 납부 근로자 자영업자",
+        "자산 기준": "자산기준 부동산가액 자동차가액 건물 토지",
+        "청약통장 요건": "입주자저축 청약통장 가입기간 예치기준금액",
+        "배점": "가점 배점 기준표",
+        "입주 시기": "입주예정 시기",
+        "위치": "공급위치 대지위치",
+        "정정 내용": "정정 변경후 변경사항",
+        "세금": "취득세 부가가치세",
+        "중복 청약": "중복청약 중복신청 당첨자 발표일 동일 무효",
+        "자녀 요건": "자녀 태아 입양 미성년",
+        "혼인 기간": "혼인기간 혼인신고일",
+        "부양 요건": "직계존속 계속하여 부양 주민등록표등본",
+        "기관 추천": "기관추천 특별공급 추천기관",
+        "대출": "중도금 대출 금융기관",
+        "관리비": "관리비 관리주체",
+        "거주의무기간": "거주의무기간",
+        "납부 계좌": "분양대금 납부계좌 은행",
+    }
+)
+
+
+def asked_topics(text: str) -> tuple[str, ...]:
+    """질문이 묻는 공고 사실 주제 (ASKED_TOPIC_PATTERNS 순서)."""
+    return tuple(name for name, pattern in ASKED_TOPIC_PATTERNS if pattern.search(text))
+
+
+# 질문 꼴: 값을 묻는 의문사가 있으면 'value', 없이 묻기만 하면 'yes_no' (예: '포함돼요?',
+# '둘 다 넣어도 되나요?'). 답변 첫 문장을 값으로 시작할지 결론으로 시작할지 정하는 표시다.
+_VALUE_QUESTION = re.compile(
+    r"얼마|언제|며칠|몇|어디|어느|누구|무엇|뭐|무슨|어떻게|어떤|어때|방법|기준|조건|요건|일정|"
+    r"기간|금액|비율|%|퍼센트|알려|나와"
+)
+_QUESTION_END = re.compile(
+    r"(?:\?|까요|나요|가요|래요|예요|에요|어요|아요|해요|돼요|되나요|죠|는지|지요)\s*\W*$"
+)
+
+
+# 자격·당첨을 묻는 말투. 값을 묻지 않고(yes_no) 이런 말투면 질문 꼴을 정하지 않는다(None): 답변
+# 첫 문장을 '네/아니요' 결론으로 시작하라는 표시가 자격 판정처럼 읽히지 않게 한다 (판정 금지는
+# guard·validate_draft가 따로 막는다). 값을 묻는 질문('부적격 당첨되면 얼마 동안 …')은 그대로
+# value다. '당첨자 발표', '자격 조건'처럼 공고 사실을 묻는 말은 걸리지 않는다.
+_JUDGMENT_ASK = re.compile(
+    r"자격\s*(?:이|은|도)?\s*(?:돼|되|될|있|충족|맞)|당첨\s*(?:이|은|도)?\s*(?:될|되|돼|확률|가능)"
+    r"|붙(?:을|나|어|겠|는)|가능(?:할까|한가|해요|할지|성|하나|할까요)|될까요"
+)
+
+
+# 자격·당첨 말투여도 값을 묻는 질문으로 보는 의문사 ('부적격 당첨되면 얼마 동안 …')
+_AMOUNT_QUESTION = re.compile(r"얼마|언제|며칠|몇|어디|어느|누구|기간|금액|비율|%|퍼센트")
+
+
+def asks_for_judgment(text: str) -> bool:
+    """질문이 자격·당첨 여부를 묻는 말투인가 (_JUDGMENT_ASK)."""
+    return _JUDGMENT_ASK.search(text) is not None
+
+
+def asked_form(text: str) -> str | None:
+    """'value' | 'yes_no' | None (질문 꼴을 모르거나, 값이 아니라 자격·당첨 여부를 물으면)."""
+    stripped = text.strip()
+    if not stripped:
+        return None
+    if asks_for_judgment(stripped) and not _AMOUNT_QUESTION.search(stripped):
+        return None  # '이 조건이면 붙을까요?'의 '조건'은 값을 묻는 말이 아니다
+    if _VALUE_QUESTION.search(stripped):
+        return "value"
+    if _QUESTION_END.search(stripped):
+        return "yes_no"
+    return None
+
+
+def topic_search_terms(topics: tuple[str, ...] | list[str]) -> str:
+    """주제들의 원문 낱말(TOPIC_SEARCH_TERMS)을 겹치지 않게 이은 글. 모르는 주제는 건너뛴다."""
+    words: dict[str, None] = {}
+    for topic in topics:
+        for word in TOPIC_SEARCH_TERMS.get(topic, "").split():
+            words.setdefault(word)
+    return " ".join(words)
+
+
+def asked_housing_types(text: str) -> tuple[str, ...]:
+    """질문에 나온 주택형 표기 (나온 순서, 대문자)."""
+    return tuple(dict.fromkeys(m.group(1).upper() for m in _HOUSING_TYPE.finditer(text)))
 
 
 def canonical_region(value: str | None) -> str | None:

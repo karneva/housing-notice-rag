@@ -176,9 +176,21 @@ class MetadataFilters:
     # 요청한 공급 유형명(별칭 가능). 질의를 만들 때 별칭표로 표준명의 모든 별칭까지 넓힌다.
     # 공급 유형 표시가 없는 공통 조항은 항상 포함.
     supply_types: tuple[str, ...] = ()
+    # 이 공고들 안에서만 찾는다 (질문이 가리킨 공고, domain.QueryConditions.notice_ids).
+    # 공고를 정했으면 지역·공급 유형 조건은 쓰지 않는다: 공고가 둘보다 좁고, 추출한 지역이
+    # 틀리거나 공급 유형 이름을 별칭표에서 못 찾아도(되묻기) 그 공고의 근거가 빠지지 않게 한다.
+    # 공급 유형 낱말은 질의 글에 남아 있어 순위에는 그대로 반영된다.
+    notice_ids: tuple[str, ...] = ()
+
+    @property
+    def scoped(self) -> bool:
+        return bool(self.notice_ids)
 
     @classmethod
     def from_conditions(cls, conditions: QueryConditions) -> MetadataFilters:
+        notice_ids = tuple(dict.fromkeys(conditions.notice_ids))
+        if notice_ids:
+            return cls(notice_ids=notice_ids)
         return cls(region=conditions.region, supply_types=tuple(conditions.supply_types))
 
 
@@ -252,6 +264,9 @@ def _filter_clauses(
     params: dict[str, Any] = {}
     if current_only:
         clauses.append("c.valid_to_version IS NULL")
+    if filters.notice_ids:
+        clauses.append("c.notice_id = ANY(%(notice_ids)s::text[])")
+        params["notice_ids"] = list(filters.notice_ids)
     if filters.region:
         clauses.append(f"c.metadata->>'{META_REGION}' LIKE %(region_prefix)s")
         params["region_prefix"] = _escape_like(filters.region) + "%"
@@ -296,7 +311,22 @@ def build_vector_query(
     params.update(qvec=vector_literal(query_embedding), limit=k)
     where = "\n      AND ".join(clauses)
 
-    if filter_mode == "pre":
+    if filters is not None and filters.scoped:
+        # 공고 안 검색: 공고 하나의 청크는 수백 개라 정확한 거리 계산이 싸다. HNSW 인덱스는
+        # ef_search개 후보 안에서만 거르므로 좁은 필터에서는 k개를 못 채운다. MATERIALIZED로
+        # 인덱스 순서 스캔을 막고(공고 ID로 거른 뒤) 거리 순으로 정렬한다. filter_mode와 무관하다.
+        sql = f"""
+WITH scoped AS MATERIALIZED (
+    SELECT {_RESULT_COLUMNS},
+        c.embedding <=> {qvec} AS distance
+    FROM chunks c{_SCOPE_JOINS}
+    WHERE {where}
+)
+SELECT *, 1 - distance AS score
+FROM scoped
+ORDER BY distance, id
+LIMIT %(limit)s"""
+    elif filter_mode == "pre":
         sql = f"""
 SELECT {_RESULT_COLUMNS},
     1 - (c.embedding <=> {qvec}) AS score
@@ -326,7 +356,8 @@ LIMIT %(limit)s"""
 # 키워드 질의 고르기 (모듈 설명 '키워드 질의')
 # ---------------------------------------------------------------------------
 
-KeywordStrategy = Literal["selective", "all"]
+# 'scoped' = 공고 안 검색(MetadataFilters.scoped): 흔한 토큰도 버리지 않고 idf 합으로 순위
+KeywordStrategy = Literal["selective", "all", "scoped"]
 KEYWORD_STRATEGIES: tuple[KeywordStrategy, ...] = ("selective", "all")
 RankWith = Literal["all", "selected"]
 
@@ -458,6 +489,46 @@ class KeywordReport:
 
 def _idf(df: int, n_docs: int) -> float:
     return math.log(1.0 + n_docs / df)
+
+
+# 공고 안 키워드 순위에 쓰는 토큰 수 상한 (df가 작은 순). 질문 글 + 주제 낱말이면 보통 40개 안팎.
+SCOPED_KEYWORD_MAX_TOKENS = 48
+
+
+def plan_scoped_keyword_query(query_text: str, df: Mapping[str, int], n_docs: int) -> KeywordPlan:
+    """공고 안 검색의 키워드 계획 (순수 함수): 색인에 있는 질문 토큰 전부를 idf 가중치로.
+
+    전체 색인 검색('selective')은 흔한 토큰을 버리고 2개 이상 겹친 청크만 후보로 삼는다.
+    공고 하나(청크 수백 개)에서는 그 거르기가 '발코니'·'분양가'처럼 질문의 핵심인 흔한 낱말을
+    버려 후보가 몇 개 남지 않는다. 여기서는 토큰을 하나라도 담은 그 공고의 청크 전부에 든 토큰의
+    idf 합(_proxy_sql)으로 순위를 매긴다.
+    """
+    tokens = tuple(query_tokens(query_text))
+    if not tokens:
+        return KeywordPlan("scoped", tokens, skip_reason=SKIP_NO_TOKENS)
+    if n_docs <= 0:
+        return KeywordPlan("scoped", tokens, n_docs=n_docs, skip_reason=SKIP_EMPTY_INDEX)
+    present = sorted(
+        (int(df[t]), i, t) for i, t in enumerate(dict.fromkeys(tokens)) if df.get(t, 0) > 0
+    )
+    kept = present[:SCOPED_KEYWORD_MAX_TOKENS]
+    common = dict(
+        n_docs=n_docs,
+        dropped_absent=len(tokens) - len(present),
+        dropped_over_limit=len(present) - len(kept),
+    )
+    if not kept:
+        return KeywordPlan("scoped", tokens, skip_reason=SKIP_NO_RARE_TOKENS, **common)
+    match = tuple(t for _, _, t in kept)
+    return KeywordPlan(
+        "scoped",
+        tokens,
+        match_tokens=match,
+        rank_tokens=match,
+        weights=tuple(round(_idf(d, n_docs), 6) for d, _, _ in kept),
+        min_match=1,
+        **common,
+    )
 
 
 def plan_keyword_query(
@@ -606,8 +677,22 @@ def build_keyword_query(
     _check_common(k, filter_mode, overfetch)
     if keyword_source not in KEYWORD_SOURCES:
         raise ValueError(f"keyword_source: {keyword_source!r}")
+    if filters is not None and filters.scoped:
+        # 공고 안 검색은 필터를 후보 고르기에 함께 건다: 'post'처럼 전체에서 후보를 먼저 자르면
+        # 그 공고의 청크가 후보에 거의 남지 않는다.
+        filter_mode = "pre"
     if plan is not None and plan.skipped:
         raise ValueError(f"키워드 갈래를 건너뛴 계획이다: {plan.skip_reason}")
+    if plan is not None and plan.strategy == "scoped":
+        if filters is None or not filters.scoped:
+            raise ValueError("scoped 계획은 공고 필터(notice_ids)가 있을 때만 쓴다")
+        return _scoped_keyword_query(
+            plan,
+            k=k,
+            filters=filters,
+            current_only=current_only,
+            supply_type_mapper=supply_type_mapper,
+        )
     if plan is None or plan.strategy == "all":
         tsquery = to_tsquery_text(query_text) if plan is None else " | ".join(plan.match_tokens)
         if not tsquery:
@@ -681,6 +766,42 @@ FROM (
 JOIN chunks c ON c.id = cand.id{_SCOPE_JOINS}
 WHERE {where}
 ORDER BY cand.rank DESC, c.id
+LIMIT %(limit)s"""
+    return sql, params
+
+
+def _scoped_keyword_query(
+    plan: KeywordPlan,
+    *,
+    k: int,
+    filters: MetadataFilters,
+    current_only: bool,
+    supply_type_mapper: SupplyTypeMapper | None,
+) -> tuple[str, dict[str, Any]]:
+    """공고 안 키워드 질의: 그 공고의 현재 청크마다 든 토큰의 idf 합(부분 문자열 일치)으로 순위.
+
+    tsvector·GIN을 쓰지 않는다. 공고 ID 필터가 청크를 수백 개로 줄이므로 strpos 몇십 번이면
+    된다(공고 ID 인덱스). 점수 0(토큰이 하나도 없는 청크)은 뺀다.
+    """
+    if not plan.match_tokens:
+        raise ValueError("scoped 계획에 토큰이 없다")
+    clauses, params = _filter_clauses(
+        filters, current_only=current_only, supply_type_mapper=supply_type_mapper
+    )
+    params["limit"] = k
+    for i, (token, weight) in enumerate(zip(plan.match_tokens, plan.weights, strict=True)):
+        params[f"kw_tok_{i}"] = token
+        params[f"kw_w_{i}"] = float(weight)
+    where = "\n      AND ".join(clauses)
+    sql = f"""
+SELECT * FROM (
+    SELECT {_RESULT_COLUMNS},
+        {_proxy_sql("c", len(plan.match_tokens))} AS score
+    FROM chunks c{_SCOPE_JOINS}
+    WHERE {where}
+) scored
+WHERE score > 0
+ORDER BY score DESC, id
 LIMIT %(limit)s"""
     return sql, params
 
@@ -834,6 +955,11 @@ class HybridNoticeSearch:
         않는다.
     keyword_options: 키워드 질의 고르기 손잡이(KeywordOptions, 기본 'selective'). 문서 빈도 표가
         없는 DB(마이그레이션 전)에서는 옛 질의로 돌고, 표가 보이면 그 뒤로는 기억한다.
+    공고 안 검색(conditions.notice_ids): 키워드 갈래는 plan_scoped_keyword_query(흔한 토큰도
+        쓰는 idf 합), 합치기는 scoped_rrf_k(작은 값 = 각 갈래의 상위를 앞에), 인용 문구는
+        scoped_quote_chars까지. 공고 하나의 청크 수백 개에서는 벡터 거리 차이가 작아(표·숫자
+        청크) 키워드 상위가 RRF k=60에서 밀리는 것을 막는다 (eval: DEV 19문항 공고 안 recall@5
+        8 -> 15).
     on_keyword: 키워드 갈래마다 KeywordReport를 받는 함수(평가·관측용). None이면 건너뜀·시간
         초과만 로그에 개수로 남긴다(질문 문구·토큰은 남기지 않는다).
     """
@@ -849,7 +975,9 @@ class HybridNoticeSearch:
         overfetch: int = 4,
         ef_search: int = 100,
         rrf_k: int = 60,
+        scoped_rrf_k: int = 5,
         max_quote_chars: int = 400,
+        scoped_quote_chars: int = 1000,
         current_only: bool = True,
         iterative_scan: IterativeScan = "off",
         supply_type_mapper: SupplyTypeMapper | None = None,
@@ -874,7 +1002,9 @@ class HybridNoticeSearch:
         self.overfetch = overfetch
         self.ef_search = ef_search
         self.rrf_k = rrf_k
+        self.scoped_rrf_k = scoped_rrf_k
         self.max_quote_chars = max_quote_chars
+        self.scoped_quote_chars = scoped_quote_chars
         self.current_only = current_only
         self.iterative_scan = iterative_scan
         self._supply_type_mapper = supply_type_mapper or SupplyTypeMapper()
@@ -888,7 +1018,10 @@ class HybridNoticeSearch:
         """인용 목록. 각 인용은 CorrectionAwareCitation(구역·정정 안내 박스·정정 이력 포함)."""
         history: dict[str, tuple[DocumentCorrectionNote, ...]] = {}
         rows = self._search_rows(query, conditions, k, history=history)
-        return [self._to_citation(row, history) for row, _ in rows]
+        # 공고 안 검색은 답할 문구가 표 뒷부분에 있는 경우가 많아(표 직렬화는 열 제목이 앞에 온다)
+        # 청크 전체에 가깝게 싣는다. 청크는 최대 약 800자다.
+        limit = self.scoped_quote_chars if conditions.notice_ids else self.max_quote_chars
+        return [self._to_citation(row, history, limit) for row, _ in rows]
 
     def search_scored(
         self, query: str, conditions: QueryConditions, k: int = 5
@@ -969,7 +1102,7 @@ class HybridNoticeSearch:
                 vector_query = build_vector_query(embedding, storage=storage, **common)
             keyword_query, plan = None, None
             if use_keyword:
-                plan = self.plan_keyword(cur, query)
+                plan = self.plan_keyword(cur, query, scoped=filters.scoped)
                 if plan.skipped:
                     self.report_keyword(KeywordReport(plan, "skipped"))
                 else:
@@ -995,7 +1128,8 @@ class HybridNoticeSearch:
             if len(rankings) == 1:
                 ordered = [(row_id, raw_scores[row_id]) for row_id in rankings[0]]
             else:
-                ordered = rrf_fuse(rankings, k=self.rrf_k)
+                rrf_k = self.scoped_rrf_k if filters.scoped else self.rrf_k
+                ordered = rrf_fuse(rankings, k=rrf_k)
             results = [(rows_by_id[row_id], score) for row_id, score in ordered[:k]]
             if history is not None and results:
                 notice_ids = sorted({str(row["notice_id"]) for row, _ in results})
@@ -1007,11 +1141,11 @@ class HybridNoticeSearch:
                 history.update({nid: tuple(notes) for nid, notes in grouped.items()})
         return results
 
-    def plan_keyword(self, cur: Any, query: str) -> KeywordPlan:
+    def plan_keyword(self, cur: Any, query: str, *, scoped: bool = False) -> KeywordPlan:
         """키워드 질의 계획 (같은 트랜잭션의 커서로 문서 빈도를 읽는다).
 
         문서 빈도 표가 없거나(마이그레이션 전 DB) 통계 행이 없으면 옛 질의('all')로 돈다.
-        표가 보이면 기억한다.
+        표가 보이면 기억한다. scoped(공고 안 검색)면 plan_scoped_keyword_query.
         """
         options = self.keyword_options
         tokens = query_tokens(query)
@@ -1029,6 +1163,8 @@ class HybridNoticeSearch:
         if looked_up is None:
             return plan_keyword_query(query, None, None, options)
         df, n_docs = looked_up
+        if scoped:
+            return plan_scoped_keyword_query(query, df, n_docs)
         return plan_keyword_query(query, df, n_docs, options)
 
     def run_keyword(
@@ -1113,10 +1249,12 @@ class HybridNoticeSearch:
         self,
         row: dict[str, Any],
         history: dict[str, tuple[DocumentCorrectionNote, ...]] | None = None,
+        quote_chars: int | None = None,
     ) -> CorrectionAwareCitation:
         text = row["text"]
-        if len(text) > self.max_quote_chars:
-            text = text[: self.max_quote_chars].rstrip() + "…"
+        limit = self.max_quote_chars if quote_chars is None else quote_chars
+        if len(text) > limit:
+            text = text[:limit].rstrip() + "…"
         notes = (history or {}).get(str(row["notice_id"]), ())
         document_note = next((n.note for n in notes if n.document_id == row["document_id"]), None)
         section = (row.get("metadata") or {}).get(META_SECTION)

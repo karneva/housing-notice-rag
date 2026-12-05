@@ -60,6 +60,8 @@ class EvidenceItem(BaseModel):
     # 박스 밖 문구는 None. 변경전 문구는 검색·검증에서 빠지므로 여기에 오지 않는다.
     section: str | None = None
     section_label: str | None = None  # 예: "정정 안내 박스의 변경후 문구"
+    # 질문이 단지·공고를 가리켰을 때 그 공고의 주택명 (공고 목록 원문). 모르면 None.
+    notice_name: str | None = None
 
 
 class CorrectionHistoryItem(BaseModel):

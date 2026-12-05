@@ -232,6 +232,7 @@ def build_eval_graph(env: Mapping[str, str], tools: LocalTools, *, as_of: date) 
         build_extractor,
         build_usage_meter,
     )
+    from housing_rag.store.notice_catalog import PostgresNoticeResolver
     from housing_rag.store.retrieval import HybridNoticeSearch
 
     config = tools.config
@@ -274,6 +275,7 @@ def build_eval_graph(env: Mapping[str, str], tools: LocalTools, *, as_of: date) 
         data_version=tools.data_version,
         composer=composer,
         guard=guard,
+        resolver=PostgresNoticeResolver(tools.conn_factory),
     )
     closers.append(graph.close)
     # 그래프가 LLM 실패 때 쓰는 규칙 기반 추출기도 같은 기준일로 고정한다(비공개 속성).

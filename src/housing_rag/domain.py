@@ -177,6 +177,62 @@ class QueryConditions:
     wants_competition: bool = False
     wants_commute: bool = False
     wants_similar_regions: bool = False
+    # 질문이 가리킨 공고(단지)의 ID. 공고 이름 해석(NoticeResolver)이 게시본에서 찾은 것만 넣는다.
+    # 값이 있으면 공고 근거 검색은 이 공고들 안에서만 찾는다.
+    notice_ids: tuple[str, ...] = ()
+
+
+# ---------------------------------------------------------------------------
+# 공고 이름 해석: 질문의 단지·공고 이름 → 공고 ID
+# ---------------------------------------------------------------------------
+
+
+MATCHED_BY_NAME = "name"
+MATCHED_BY_BLOCK = "block"
+MATCHED_BY_ID = "notice_id"
+
+
+class NoticeReferenceStatus(StrEnum):
+    NONE = "none"  # 질문에 알아볼 수 있는 단지·공고 이름이 없다
+    RESOLVED = "resolved"  # 게시본(서비스 데이터)에 있는 공고로 정했다
+    NOT_INDEXED = "not_indexed"  # 이름은 알지만 그 공고가 서비스 데이터에 없다
+    AMBIGUOUS = "ambiguous"  # 맞는 공고가 여럿이라 하나로 정하지 못했다
+
+
+@dataclass(frozen=True)
+class NoticeCandidate:
+    """공고 목록(청약홈 모집공고 목록)의 공고 하나."""
+
+    notice_id: str
+    name: str  # 주택명 원문. 예: "세종스마트시티 엘 수자인(… L6블록, 꽃나루마을 16단지)"
+    region: str | None = None  # 시도 키. 예: "세종"
+    notice_date: date | None = None  # 모집공고일
+    indexed: bool = False  # 서비스 게시본에 원문이 있는 공고인가
+
+
+@dataclass(frozen=True)
+class NoticeReference:
+    """질문의 단지·공고 이름을 공고 목록에서 찾은 결과.
+
+    candidates: RESOLVED면 검색할 게시 공고들, NOT_INDEXED면 이름이 맞은(게시본에 없는) 공고들,
+        AMBIGUOUS면 게시본에 있는 후보들. NONE이면 비어 있다.
+    search_text: 질문에서 단지 이름·블록 표기를 지운 글 (공고 안 근거 검색 질의). 질문 원문의
+        일부이므로 로그·LLM 입력에 싣지 않는다.
+    matched_by: 무엇으로 찾았나. MATCHED_BY_NAME(단지 이름), MATCHED_BY_BLOCK(이름 없이 'L11'
+        같은 블록 표기만), MATCHED_BY_ID(공고번호). 블록 표기만으로 찾은 것은 약한 근거라서,
+        에이전트는 조건 추출의 지역이 그 공고의 시도와 어긋나면 범위를 걸지 않는다.
+    """
+
+    status: NoticeReferenceStatus = NoticeReferenceStatus.NONE
+    candidates: tuple[NoticeCandidate, ...] = ()
+    search_text: str = ""
+    matched_by: str = ""
+
+    @property
+    def notice_ids(self) -> tuple[str, ...]:
+        if self.status is not NoticeReferenceStatus.RESOLVED:
+            return ()
+        return tuple(c.notice_id for c in self.candidates)
 
 
 # ---------------------------------------------------------------------------
@@ -305,6 +361,16 @@ class NoticeEvidenceTool(Protocol):
     """유효 버전 범위의 공고 근거를 찾는다."""
 
     def search(self, query: str, conditions: QueryConditions, k: int = 5) -> list[Citation]: ...
+
+
+class NoticeResolver(Protocol):
+    """질문의 단지·공고 이름을 공고 목록에서 결정적으로 찾는다 (LLM 없음).
+
+    질문 원문은 로그에 남기지 않는다. 목록을 읽지 못하면 예외를 올린다(에이전트는 이름 해석
+    없이 계속한다).
+    """
+
+    def resolve(self, question: str) -> NoticeReference: ...
 
 
 class CompetitionTool(Protocol):

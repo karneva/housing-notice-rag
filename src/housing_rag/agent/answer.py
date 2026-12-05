@@ -94,7 +94,10 @@ DISCLAIMER = (
 
 Section = Literal["요약", "확인 항목", "소득·증빙", "정정", "경쟁률", "통근", "기타"]
 MISSING_HEADING = "추가로 필요한 정보"
-QUOTE_LIMIT = 700  # LLM에 넘기는 원문 인용 길이 상한(자). 화면 칩은 카드의 전체 인용을 쓴다
+# LLM에 넘기는 원문 인용 길이 상한(자). 화면 칩은 카드의 전체 인용을 쓴다. 질문한 공고 안 검색은
+# 청크(최대 약 800자)를 거의 통째로 싣는다(store.retrieval scoped_quote_chars): 표의 값은 열 제목
+# 뒤에 오기 때문이다. 일반 검색 인용은 400자라 이 상한에 닿지 않는다.
+QUOTE_LIMIT = 1000
 MAX_COMMUTE_SOURCES = 8
 MAX_EXCLUSIONS_IN_SOURCE = 10
 # 답변 출력 토큰 상한 기본값. 짧은 지시문(규칙 9)에서 관측 최대 약 490토큰의 2배쯤이다(gpt-6.2-sol
@@ -113,6 +116,31 @@ FALLBACK_MESSAGES: dict[str, str] = {
     "budget_unavailable": "사용량을 확인하지 못해 카드의 근거만 정리했습니다.",
 }
 DEFAULT_FALLBACK_MESSAGE = "답변을 생성하지 못해 카드의 근거만 정리했습니다."
+# 공고 근거 카드의 error_type: 질문한 단지 공고가 서비스 데이터에 없다(agent.graph). 대체 답변은
+# 일반 안내 대신 이 카드의 안내를 첫 줄로 쓴다.
+NOTICE_NOT_INDEXED = "notice_not_indexed"
+# 그 카드의 안내 = 사실 문장(not_indexed_fact) + 이 문장. 사실 문장은 '공고 목록 대조' 근거
+# (kind=data)로 실려 답 문장이 인용한다: 이름 해석기가 청약홈 공고 목록과 게시본을 대조한 결과다.
+NOT_INDEXED_POLICY = "그래서 원문 근거를 드릴 수 없고, 다른 공고의 문구로 대신 답하지 않습니다."
+CATALOG_CHECK_TITLE = "공고 목록 대조"
+NOT_INDEXED_NEXT_STEP = (
+    "이 공고의 내용은 청약홈(applyhome.co.kr)의 모집공고 원문에서 직접 확인하세요. 다른 단지를 "
+    "물으신 거라면 단지 이름(블록·단지 번호 포함)을 다시 알려 주세요."
+)
+
+
+def not_indexed_fact(labels: str) -> str:
+    """질문한 단지 공고가 게시본에 없다는 사실 문장 (labels: 공고 이름·ID·공고일 목록)."""
+    named = f"({labels})" if labels else ""
+    return (
+        f"질문하신 단지의 공고{named}는 청약홈 모집공고 목록에는 있지만 이 서비스에 게시된 공고 "
+        "원문 데이터에는 없습니다."
+    )
+
+
+def not_indexed_message(labels: str) -> str:
+    """공고 근거 카드의 안내 (사실 문장 + 대신 답하지 않는다는 문장)."""
+    return f"{not_indexed_fact(labels)} {NOT_INDEXED_POLICY}"
 
 
 # ---------------------------------------------------------------------------
@@ -156,6 +184,7 @@ class CardStatusNote:
     status: CardStatus
     message: str | None
     to_confirm: tuple[str, ...] = ()
+    error_type: str | None = None
 
 
 @dataclass(frozen=True)
@@ -203,6 +232,14 @@ class AnswerInput:
     correction_on_cards: bool = False
     # for_prompt 사본에서 뺀 정정 이력 수 → prompt_payload에 '카드에 표시됨' 안내 한 줄을 싣는다.
     hidden_correction_history: int = 0
+    # 질문이 특정 공고(단지)를 가리켰고 그 공고 안에서 근거를 찾았다(with_asked). 그때 질문이 묻는
+    # 주제(정해 둔 이름, conditions.asked_topics)와 주택형 표기를 LLM에 싣는다. 질문 원문은 아니다.
+    asked_notice: bool = False
+    asked_topics: tuple[str, ...] = ()
+    asked_housing_types: tuple[str, ...] = ()
+    # 질문 꼴('value' | 'yes_no' | None, conditions.asked_form)과 추출한 공급 유형 표준명
+    asked_form: str | None = None
+    asked_supply_types: tuple[str, ...] = ()
 
     def for_prompt(self) -> AnswerInput:
         """LLM이 보는 입력: 제외한 근거를 뺀 사본. 근거 번호는 바꾸지 않는다.
@@ -269,6 +306,14 @@ class AnswerInput:
         if self._excluded_history():
             # 숫자를 싣지 않는다: missing_info의 숫자는 근거·카드 글에 있어야 통과한다.
             payload["note"] = HIDDEN_HISTORY_NOTE
+        if self.asked_notice:
+            payload["asked"] = {
+                "notice": True,
+                "topics": list(self.asked_topics),
+                "housing_types": list(self.asked_housing_types),
+                "supply_types": list(self.asked_supply_types),
+                "form": self.asked_form,
+            }
         return json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
 
 
@@ -285,6 +330,7 @@ def _evidence_source(sid: int, item: EvidenceItem) -> AnswerCitation:
     head = [
         item.topic,
         f"공고 {item.notice_id}",
+        *([f"주택명 {item.notice_name}"] if item.notice_name else []),
         item.applied_version_label,
         item.page_label,
         f"항목 {item.item_no}",
@@ -799,6 +845,11 @@ def build_answer_input(cards: Sequence[Card], data_as_of: date | None) -> Answer
         to_confirm: tuple[str, ...] = ()
         if isinstance(card, NoticeChecklistCard):
             to_confirm = tuple(card.to_confirm)
+            if card.error_type == NOTICE_NOT_INDEXED and card.message:
+                fact = card.message.removesuffix(NOT_INDEXED_POLICY).strip()
+                sources.append(
+                    AnswerCitation(id=next_id(), kind="data", title=CATALOG_CHECK_TITLE, text=fact)
+                )
             for item in [*card.evidence, *card.income_proof_evidence]:
                 sources.append(_evidence_source(next_id(), item))
             for h in card.correction_history:
@@ -822,7 +873,11 @@ def build_answer_input(cards: Sequence[Card], data_as_of: date | None) -> Answer
                 lead_requirements = block.requirements
         elif isinstance(card, CommuteCard):
             sources.extend(_commute_sources(card, next_id))
-        notes.append(CardStatusNote(card.kind, card.title, card.status, card.message, to_confirm))
+        notes.append(
+            CardStatusNote(
+                card.kind, card.title, card.status, card.message, to_confirm, card.error_type
+            )
+        )
 
     as_of_id = None
     if data_as_of is not None:
@@ -872,6 +927,27 @@ class AnswerFocus:
     wants_competition: bool = False
     wants_correction: bool = False
     has_household: bool = False
+    # 질문이 가리킨 공고 안에서 근거를 찾았다 (conditions.notice_ids).
+    # 아래 둘은 그때만 LLM에 싣는다.
+    notice_scoped: bool = False
+    asked_topics: tuple[str, ...] = ()  # conditions.asked_topics: 정해 둔 주제 이름
+    asked_housing_types: tuple[str, ...] = ()  # 질문의 주택형 표기 (예: '84DT2')
+    asked_form: str | None = None  # conditions.asked_form: 'value' | 'yes_no'
+    asked_supply_types: tuple[str, ...] = ()  # QueryConditions.supply_types (표준명)
+
+
+def with_asked(answer_input: AnswerInput, focus: AnswerFocus) -> AnswerInput:
+    """질문한 공고 안 근거로 답할 때 무엇을 물었는지(주제 이름·주택형)를 LLM 입력에 싣는다."""
+    if not focus.notice_scoped:
+        return answer_input
+    return replace(
+        answer_input,
+        asked_notice=True,
+        asked_topics=focus.asked_topics,
+        asked_housing_types=focus.asked_housing_types,
+        asked_form=focus.asked_form,
+        asked_supply_types=focus.asked_supply_types,
+    )
 
 
 DEFAULT_COMPETITION_NOTICE_LIMIT = 2
@@ -965,6 +1041,9 @@ ANSWER_INSTRUCTIONS = (  # 고정 지시문: 요청마다 같아야 프롬프트
     "(message), 추가 확인 항목(to_confirm).\n"
     "- data_as_of_source: 데이터 기준일 근거 번호(없"
     "으면 null).\n"
+    "- asked(있을 때만): 질문이 특정 공고(단지)를 가리켰다는 표시와 물은 주제 이름(topics)·"
+    "주택형(housing_types)·공급 유형(supply_types)·질문 꼴(form: value=값을 물음, yes_no=그런지 "
+    "아닌지를 물음, null=모름).\n"
     "질문 원문은 주어지지 않는다. 이 자료만으로 한국어 답변을 JSO"
     "N 스키마에 맞춰 쓴다.\n"
     "\n"
@@ -1039,6 +1118,20 @@ ANSWER_INSTRUCTIONS = (  # 고정 지시문: 요청마다 같아야 프롬프트
     "경우 한 문장으로 줄인다. 같은 수치·같은 내용을 두 번 쓰지 않는다(요약에서 말한 경쟁률을 "
     "경쟁률 section에서 되풀이하지 않는다). 공고별 경쟁률을 하나씩 나열하지 않는다. "
     "missing_info는 빠진 정보가 있을 때만 한두 줄로 쓴다.\n"
+    "10. 질문한 공고. asked가 있으면 사용자는 그 공고(단지)의 사실을 물었고, notice source는 그 "
+    "공고 원문에서 찾은 것이다(source text에 주택명이 있다). 답변 첫 문장(section '요약')에서 "
+    "asked.topics·asked.housing_types에 맞는 값(세대수·날짜·금액·비율·기간·장소·기준 등)을 "
+    "notice source 원문에 적힌 그대로 옮겨 바로 답하고 그 source를 인용한다(예: '<주택명>의 "
+    "신혼부부 특별공급은 123세대입니다.'). '…항목을 확인하세요'로 미루지 않는다. 표 문구"
+    "('열: …')는 열 이름과 값을 맞춰 읽는다. 공고가 여럿이면 공고마다 값을 밝힌다. 원문에 물은 "
+    "값이 없으면 제공된 그 공고 원문에서 찾지 못했다고 쓰고 지어내지 않는다. 첫 문장은 물은 것의 "
+    "답으로 시작한다: form이 value면 그 값으로, yes_no면 원문이 말하는 결론(예: '분양가에는 발코니 "
+    "확장비가 포함되지 않습니다', '두 단지에 중복 신청하면 모두 무효 처리될 수 있습니다')으로. "
+    "supply_types가 있으면 그 공급 유형의 행·값을 고른다. 배경 설명이나 묻지 않은 유형·항목의 "
+    "값은 첫 문장에 쓰지 않는다. 다만 사용자 본인의 자격·당첨 여부(신청 가능, 당첨 가능)를 묻는 "
+    "꼴이면 결론을 내지 않고(규칙 1) 원문 기준을 옮긴다. 값을 옮긴 notice source가 '정정 안내 "
+    "박스의 변경후 문구'이면 그 문장에서 정정공고로 바뀐 값이라고 밝힌다. 규칙 3(숫자)도 "
+    "그대로다.\n"
     "\n"
     "[형식]\n"
     "- section은 '요약', '확인 항목', '소득·증빙', '"
@@ -1047,7 +1140,8 @@ ANSWER_INSTRUCTIONS = (  # 고정 지시문: 요청마다 같아야 프롬프트
     "득·증빙 → 정정 → 경쟁률 → 통근 → 기타로 한다. 해당 자료"
     "가 없는 section은 쓰지 않는다.\n"
     "- 요약은 1~3문장이다. 경쟁률 비교 요약 source가 있으면 경쟁률을 직접 말하고(규칙 8), "
-    "없으면 어떤 공고의 어떤 항목을 확인하면 되는지 말한다. 요약 문장도 근거 번호를 단다.\n"
+    "asked가 있으면 질문한 공고 원문의 값으로 직접 답하고(규칙 10), 둘 다 없으면 어떤 공고의 "
+    "어떤 항목을 확인하면 되는지 말한다. 요약 문장도 근거 번호를 단다.\n"
     "- 문장은 존댓말 평서문이고 한 문장에 한 가지 사실만 담는다. "
     "전체 3~7문장.\n"
     "- 공고 문구는 짧게 요약하고 공고번호와 쪽, 항목을 함께 쓴다."
@@ -1695,6 +1789,9 @@ def fallback_answer(
             sentences.append({"section": "경쟁률", "text": s.text, "citations": [s.id]})
         elif s.kind == "commute":
             sentences.append({"section": "통근", "text": s.text, "citations": [s.id]})
+        elif s.kind == "data" and s.title == CATALOG_CHECK_TITLE:
+            # 질문한 단지 공고가 데이터에 없다는 대조 결과가 이 답의 요지다 → 요약 첫 줄로.
+            sentences.append({"section": "요약", "text": s.text, "citations": [s.id]})
         elif s.kind == "data":
             sentences.append({"section": "기타", "text": s.text, "citations": [s.id]})
     order = ["요약", "확인 항목", "소득·증빙", "정정", "경쟁률", "통근", "기타"]
@@ -1716,11 +1813,18 @@ def fallback_answer(
         ]
         sentences = lead_lines + sentences
     missing: list[str] = []
+    not_indexed = False
     for c in answer_input.cards:
-        if c.status is not CardStatus.OK and c.message:
+        if c.error_type == NOTICE_NOT_INDEXED and c.message:
+            # 대조 결과는 위에서 요약 문장(공고 목록 대조 근거)으로 실었다 → 다음 할 일만 안내.
+            not_indexed = True
+        elif c.status is not CardStatus.OK and c.message:
             missing.append(f"{c.title}: {c.message}")
         missing.extend(c.to_confirm)
-    if first_notice is None:
+    if not_indexed:
+        # 일반 안내('근거가 없어 카드 내용만…') 대신: 다른 공고로 대신 답하지 않는다 + 다음 할 일.
+        missing = [NOT_INDEXED_POLICY, NOT_INDEXED_NEXT_STEP, *missing]
+    elif first_notice is None:
         missing.insert(0, intro)
     draft = {"sentences": sentences, "missing_info": list(dict.fromkeys(missing))}
     return ComposedAnswer(

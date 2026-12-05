@@ -1,0 +1,1698 @@
+{"notice_id":"2021000727","name":"용인 경남아너스빌 디센트 H2BL(1단지)","region":"경기","notice_date":"2022-03-25"}
+{"notice_id":"2021000728","name":"용인 경남아너스빌 디센트 H3BL(2단지)","region":"경기","notice_date":"2022-03-25"}
+{"notice_id":"2021000729","name":"용인 경남아너스빌 디센트 H4BL(3단지)","region":"경기","notice_date":"2022-03-25"}
+{"notice_id":"2021000820","name":"화성파크드림 공주월송","region":"충남","notice_date":"2022-01-14"}
+{"notice_id":"2021000832","name":"김해 내덕지구 중흥S-클래스 더퍼스트","region":"경남","notice_date":"2022-01-19"}
+{"notice_id":"2021000844","name":"김해 장유역 한라비발디 센트로","region":"경남","notice_date":"2022-01-20"}
+{"notice_id":"2021000876","name":"순천 오네뜨센트럴","region":"전남","notice_date":"2022-01-14"}
+{"notice_id":"2021000906","name":"더퍼스트시티 송도","region":"인천","notice_date":"2022-06-17"}
+{"notice_id":"2021000930","name":"북서울자이 폴라리스","region":"서울","notice_date":"2022-01-11"}
+{"notice_id":"2021000939","name":"부천 원종 아이원시티","region":"경기","notice_date":"2022-03-07"}
+{"notice_id":"2021000962","name":"오산 세교2지구 A1블록 호반써밋 그랜빌 Ⅱ","region":"경기","notice_date":"2022-01-07"}
+{"notice_id":"2021000963","name":"안양 어반포레 자연앤 e편한세상(국민)","region":"경기","notice_date":"2022-01-14"}
+{"notice_id":"2021000964","name":"안양 어반포레 자연앤 e편한세상(민영)","region":"경기","notice_date":"2022-01-14"}
+{"notice_id":"2021000968","name":"나주 한국아델리움 더하이츠","region":"전남","notice_date":"2022-03-31"}
+{"notice_id":"2021000979","name":"호반써밋 포레센트 천안 삼룡1지구","region":"충남","notice_date":"2022-01-13"}
+{"notice_id":"2021000996","name":"인천 신흥동 3가 숭의역 엘크루","region":"인천","notice_date":"2022-03-30"}
+{"notice_id":"2021000997","name":"한화 포레나 천안노태 1단지","region":"충남","notice_date":"2022-01-13"}
+{"notice_id":"2021000998","name":"한화 포레나 천안노태 2단지","region":"충남","notice_date":"2022-01-13"}
+{"notice_id":"2021001004","name":"광주 방림 골드클래스","region":"광주","notice_date":"2022-01-07"}
+{"notice_id":"2021001011","name":"더샵 청주그리니티","region":"충북","notice_date":"2022-01-26"}
+{"notice_id":"2021001012","name":"첨단 프라임시티 서희스타힐스","region":"광주","notice_date":"2022-02-25"}
+{"notice_id":"2021001015","name":"신경주역 더 메트로 줌파크","region":"경북","notice_date":"2022-02-04"}
+{"notice_id":"2021001019","name":"한화 포레나 포항 2차","region":"경북","notice_date":"2022-01-21"}
+{"notice_id":"2022000001","name":"해링턴 플레이스 휴리움","region":"대전","notice_date":"2022-02-11"}
+{"notice_id":"2022000002","name":"나나바루아아파트 102동","region":"대구","notice_date":"2022-01-07"}
+{"notice_id":"2022000003","name":"두산위브 광주센트럴파크","region":"경기","notice_date":"2022-02-03"}
+{"notice_id":"2022000005","name":"힐스테이트 몬테로이 1BL","region":"경기","notice_date":"2022-01-20"}
+{"notice_id":"2022000006","name":"힐스테이트 몬테로이 2BL","region":"경기","notice_date":"2022-01-20"}
+{"notice_id":"2022000007","name":"힐스테이트 몬테로이 3BL","region":"경기","notice_date":"2022-01-20"}
+{"notice_id":"2022000008","name":"이천 센트레빌 레이크뷰","region":"경기","notice_date":"2022-01-10"}
+{"notice_id":"2022000010","name":"달서 푸르지오 시그니처","region":"대구","notice_date":"2022-02-03"}
+{"notice_id":"2022000016","name":"의정부역 월드메르디앙 스마트시티","region":"경기","notice_date":"2022-02-18"}
+{"notice_id":"2022000022","name":"송도 Luxe Ocean SK VIEW","region":"인천","notice_date":"2022-01-20"}
+{"notice_id":"2022000024","name":"광주 백운광장역 천년가 헤리시티","region":"광주","notice_date":"2022-01-28"}
+{"notice_id":"2022000026","name":"화성비봉 공공주택지구 B2블록 호반 써밋","region":"경기","notice_date":"2022-01-28"}
+{"notice_id":"2022000029","name":"오산세교 한양수자인","region":"경기","notice_date":"2022-02-11"}
+{"notice_id":"2022000030","name":"포항자이 디오션","region":"경북","notice_date":"2022-02-10"}
+{"notice_id":"2022000031","name":"센트레빌 아스테리움 영등포","region":"서울","notice_date":"2022-02-11"}
+{"notice_id":"2022000032","name":"지제역 푸르지오 엘리아츠","region":"경기","notice_date":"2022-02-10"}
+{"notice_id":"2022000033","name":"시지 라온프라이빗","region":"대구","notice_date":"2022-03-18"}
+{"notice_id":"2022000036","name":"충주 세경아파트","region":"충북","notice_date":"2022-02-04"}
+{"notice_id":"2022000038","name":"한화 포레나 청주매봉","region":"충북","notice_date":"2022-02-03"}
+{"notice_id":"2022000041","name":"내포신도시 모아미래도 메가시티 2차","region":"충남","notice_date":"2022-02-10"}
+{"notice_id":"2022000043","name":"충주 예성세경아파트","region":"충북","notice_date":"2022-02-18"}
+{"notice_id":"2022000045","name":"힐스테이트 통영","region":"경남","notice_date":"2022-02-18"}
+{"notice_id":"2022000047","name":"평택화양 휴먼빌 퍼스트시티","region":"경기","notice_date":"2022-02-11"}
+{"notice_id":"2022000050","name":"e편한세상 안성 그랑루체","region":"경기","notice_date":"2022-02-18"}
+{"notice_id":"2022000051","name":"신영지웰 에스테이트 개봉역","region":"서울","notice_date":"2022-02-17"}
+{"notice_id":"2022000052","name":"도램마을13단지 중흥S-클래스 그린카운티","region":"세종","notice_date":"2022-02-04"}
+{"notice_id":"2022000054","name":"엘리프세종6-3","region":"세종","notice_date":"2022-02-22"}
+{"notice_id":"2022000062","name":"이천 마장택지지구 B1블럭 휴먼빌까사포레","region":"경기","notice_date":"2022-02-24"}
+{"notice_id":"2022000063","name":"서광교 파크뷰","region":"경기","notice_date":"2022-03-11"}
+{"notice_id":"2022000065","name":"장흥 줌파크 더 센트로","region":"전남","notice_date":"2022-02-18"}
+{"notice_id":"2022000067","name":"제주 더 힐 테라스","region":"제주","notice_date":"2022-02-18"}
+{"notice_id":"2022000069","name":"힐스테이트 레이크 송도 4차","region":"인천","notice_date":"2022-02-11"}
+{"notice_id":"2022000070","name":"신양주 모아엘가 니케","region":"경기","notice_date":"2022-02-18"}
+{"notice_id":"2022000071","name":"파주운정3지구 A42블록 신영지웰 운정신도시","region":"경기","notice_date":"2022-02-25"}
+{"notice_id":"2022000073","name":"대전 도마·변동 11구역 호반써밋 그랜드 센트럴","region":"대전","notice_date":"2022-02-11"}
+{"notice_id":"2022000074","name":"힐스테이트 구리역","region":"경기","notice_date":"2022-02-17"}
+{"notice_id":"2022000075","name":"제주시 신일 해피트리 더 힐","region":"제주","notice_date":"2022-03-03"}
+{"notice_id":"2022000080","name":"연동 해모로 루민 101동","region":"제주","notice_date":"2022-02-25"}
+{"notice_id":"2022000081","name":"연동 해모로 루민 201동","region":"제주","notice_date":"2022-02-25"}
+{"notice_id":"2022000083","name":"더샵 연동포레","region":"제주","notice_date":"2022-02-18"}
+{"notice_id":"2022000084","name":"더샵 노형포레","region":"제주","notice_date":"2022-02-18"}
+{"notice_id":"2022000085","name":"광주 화정 골드클래스 2차","region":"광주","notice_date":"2022-02-25"}
+{"notice_id":"2022000088","name":"당진 수청2지구 RH-3블록 호반써밋 시그니처 3차","region":"충남","notice_date":"2022-03-04"}
+{"notice_id":"2022000090","name":"KTX송도역 서해그랑블 더 파크","region":"인천","notice_date":"2022-02-23"}
+{"notice_id":"2022000091","name":"수성 센트레빌 어반포레","region":"대구","notice_date":"2022-02-18"}
+{"notice_id":"2022000092","name":"칸타빌 수유팰리스","region":"서울","notice_date":"2022-02-18"}
+{"notice_id":"2022000093","name":"서대전 한국아델리움","region":"대전","notice_date":"2022-03-04"}
+{"notice_id":"2022000094","name":"창원 롯데캐슬 프리미어","region":"경남","notice_date":"2022-02-25"}
+{"notice_id":"2022000095","name":"구서 태성에버리치","region":"부산","notice_date":"2022-03-25"}
+{"notice_id":"2022000096","name":"라데사 포레 매곡","region":"광주","notice_date":"2022-02-24"}
+{"notice_id":"2022000101","name":"울산 베스티안","region":"울산","notice_date":"2022-03-11"}
+{"notice_id":"2022000102","name":"엘크루 가우디움 만촌","region":"대구","notice_date":"2022-06-28"}
+{"notice_id":"2022000103","name":"한화 포레나 미아","region":"서울","notice_date":"2022-03-24"}
+{"notice_id":"2022000104","name":"봉담 파라곤","region":"경기","notice_date":"2022-05-20"}
+{"notice_id":"2022000111","name":"작전역 베네하임 더윈","region":"인천","notice_date":"2022-03-25"}
+{"notice_id":"2022000112","name":"휴안 더갤러리 오라","region":"제주","notice_date":"2022-03-14"}
+{"notice_id":"2022000116","name":"안양역 푸르지오 더샵","region":"경기","notice_date":"2022-03-17"}
+{"notice_id":"2022000119","name":"서울대입구역 더하이브 센트럴","region":"서울","notice_date":"2022-03-24"}
+{"notice_id":"2022000120","name":"가락마을6단지 중흥S-클래스 프라디움","region":"세종","notice_date":"2022-03-11"}
+{"notice_id":"2022000121","name":"가락마을7단지 중흥S-클래스 프라디움","region":"세종","notice_date":"2022-03-11"}
+{"notice_id":"2022000123","name":"마크원 순천","region":"전남","notice_date":"2022-05-06"}
+{"notice_id":"2022000124","name":"가야 봄여름가을겨울","region":"부산","notice_date":"2022-03-11"}
+{"notice_id":"2022000127","name":"더 트루엘 포항","region":"경북","notice_date":"2022-03-15"}
+{"notice_id":"2022000128","name":"힐스테이트 세운 센트럴 1단지","region":"서울","notice_date":"2022-04-08"}
+{"notice_id":"2022000129","name":"힐스테이트 세운 센트럴 2단지","region":"서울","notice_date":"2022-04-08"}
+{"notice_id":"2022000130","name":"전주 효자 엘르디움 에듀파크 아파트","region":"전북","notice_date":"2022-06-27"}
+{"notice_id":"2022000131","name":"부암2차 비스타동원 아트포레","region":"부산","notice_date":"2022-03-28"}
+{"notice_id":"2022000135","name":"화순3차 한국아델리움","region":"전남","notice_date":"2022-03-24"}
+{"notice_id":"2022000136","name":"검단역 금강펜테리움 더 시글로 2차","region":"인천","notice_date":"2022-03-31"}
+{"notice_id":"2022000137","name":"힐스테이트 검단 웰카운티(민영주택)","region":"인천","notice_date":"2022-03-25"}
+{"notice_id":"2022000138","name":"힐스테이트 검단 웰카운티(공공분양주택)","region":"인천","notice_date":"2022-03-25"}
+{"notice_id":"2022000139","name":"이천 백사지구 1BL 신안실크밸리","region":"경기","notice_date":"2022-03-25"}
+{"notice_id":"2022000140","name":"제일풍경채 검단Ⅱ","region":"인천","notice_date":"2022-03-29"}
+{"notice_id":"2022000141","name":"삼호 비스타동원","region":"울산","notice_date":"2022-03-18"}
+{"notice_id":"2022000142","name":"대구역자이 더 스타","region":"대구","notice_date":"2022-03-24"}
+{"notice_id":"2022000143","name":"아산 벨코어 스위첸","region":"충남","notice_date":"2022-04-08"}
+{"notice_id":"2022000147","name":"화성 비봉 B-4BL 우미린","region":"경기","notice_date":"2022-03-31"}
+{"notice_id":"2022000149","name":"주문진 삼부르네상스 오션포레","region":"강원","notice_date":"2022-03-25"}
+{"notice_id":"2022000150","name":"양산 한신더휴","region":"경남","notice_date":"2022-03-25"}
+{"notice_id":"2022000153","name":"호반 써밋 제주","region":"제주","notice_date":"2022-03-25"}
+{"notice_id":"2022000154","name":"파주운정신도시 디에트르 에듀타운(A38BL)","region":"경기","notice_date":"2022-03-31"}
+{"notice_id":"2022000155","name":"양산 사송지구 C-2BL 우미린","region":"경남","notice_date":"2022-03-25"}
+{"notice_id":"2022000156","name":"힐스테이트 칠성 더오페라","region":"대구","notice_date":"2022-08-19"}
+{"notice_id":"2022000161","name":"디엘본가평설악","region":"경기","notice_date":"2022-03-25"}
+{"notice_id":"2022000163","name":"창원현동 A-2BL 10년 분양전환 공공임대주택","region":"경남","notice_date":"2022-03-29"}
+{"notice_id":"2022000164","name":"화성 비봉지구 B3블록 예미지 센트럴에듀","region":"경기","notice_date":"2022-03-31"}
+{"notice_id":"2022000165","name":"군산 신역세권 한라비발디 센트로","region":"전북","notice_date":"2022-03-31"}
+{"notice_id":"2022000168","name":"광안 스윗팰리스","region":"부산","notice_date":"2022-04-19"}
+{"notice_id":"2022000169","name":"금남로 한신더휴 펜트하우스","region":"광주","notice_date":"2022-05-12"}
+{"notice_id":"2022000177","name":"다대리슈빌","region":"부산","notice_date":"2022-03-23"}
+{"notice_id":"2022000178","name":"제주 더 프리모84","region":"제주","notice_date":"2022-04-13"}
+{"notice_id":"2022000183","name":"문수로 푸르지오 어반피스","region":"울산","notice_date":"2022-03-30"}
+{"notice_id":"2022000189","name":"완주이서 신일 해피트리","region":"전북","notice_date":"2022-04-22"}
+{"notice_id":"2022000197","name":"리더스시티 5블록","region":"대전","notice_date":"2022-04-07"}
+{"notice_id":"2022000198","name":"인천시청역 한신더휴","region":"인천","notice_date":"2022-04-22"}
+{"notice_id":"2022000199","name":"남양주 진접 부영 사랑으로 우선 분양전환 후 잔여세대","region":"경기","notice_date":"2022-04-11"}
+{"notice_id":"2022000200","name":"더샵 리듬시티","region":"경기","notice_date":"2022-04-15"}
+{"notice_id":"2022000205","name":"힐스테이트 창원 더퍼스트","region":"경남","notice_date":"2022-04-08"}
+{"notice_id":"2022000207","name":"안성 공도 센트럴카운티 에듀파크","region":"경기","notice_date":"2022-04-08"}
+{"notice_id":"2022000209","name":"엘리프 송촌 더 파크","region":"대전","notice_date":"2022-04-08"}
+{"notice_id":"2022000211","name":"무안 승원팰리체 더클래스","region":"전남","notice_date":"2022-04-21"}
+{"notice_id":"2022000212","name":"브라운스톤 인터포레","region":"경기","notice_date":"2022-04-07"}
+{"notice_id":"2022000222","name":"주안 센트럴 파라곤","region":"인천","notice_date":"2022-05-13"}
+{"notice_id":"2022000224","name":"남악 오룡지구 36BL 남악오룡 시티프라디움","region":"전남","notice_date":"2022-04-22"}
+{"notice_id":"2022000226","name":"정관풀리페","region":"부산","notice_date":"2022-04-27"}
+{"notice_id":"2022000230","name":"센텀 아스트룸 SK VIEW","region":"부산","notice_date":"2022-04-21"}
+{"notice_id":"2022000234","name":"한일 베라체 인비디아","region":"제주","notice_date":"2022-04-20"}
+{"notice_id":"2022000235","name":"e편한세상 시흥장현 퍼스트베뉴","region":"경기","notice_date":"2022-04-22"}
+{"notice_id":"2022000236","name":"라포르테 공도","region":"경기","notice_date":"2022-08-12"}
+{"notice_id":"2022000237","name":"힐스테이트 환호공원 1블록","region":"경북","notice_date":"2022-05-19"}
+{"notice_id":"2022000238","name":"힐스테이트 환호공원 2블록","region":"경북","notice_date":"2022-05-19"}
+{"notice_id":"2022000239","name":"e편한세상 지축 센텀가든","region":"경기","notice_date":"2022-06-13"}
+{"notice_id":"2022000240","name":"서충주 푸르지오 더 퍼스트","region":"충북","notice_date":"2022-04-22"}
+{"notice_id":"2022000242","name":"평택청북 세종 헤르메스","region":"경기","notice_date":"2022-05-13"}
+{"notice_id":"2022000243","name":"영통 푸르지오 트레센츠(A1BL)","region":"경기","notice_date":"2022-05-04"}
+{"notice_id":"2022000244","name":"영통 푸르지오 파인베르(A2BL)","region":"경기","notice_date":"2022-05-04"}
+{"notice_id":"2022000245","name":"태왕아너스 더힐","region":"대구","notice_date":"2022-05-04"}
+{"notice_id":"2022000246","name":"1호선 전곡역 제일풍경채 리버파크","region":"경기","notice_date":"2022-04-29"}
+{"notice_id":"2022000247","name":"제주 푸르지오 더 퍼스트","region":"제주","notice_date":"2022-04-29"}
+{"notice_id":"2022000248","name":"창동 다우아트리체 주상복합 아파트","region":"서울","notice_date":"2022-05-12"}
+{"notice_id":"2022000250","name":"금곡역한신더휴","region":"경기","notice_date":"2022-04-29"}
+{"notice_id":"2022000251","name":"e편한세상 옥정 리더스가든","region":"경기","notice_date":"2022-05-19"}
+{"notice_id":"2022000252","name":"휴온 아델리브 더 테라스","region":"제주","notice_date":"2022-04-26"}
+{"notice_id":"2022000253","name":"구서 남평 N-CITY","region":"부산","notice_date":"2022-05-13"}
+{"notice_id":"2022000254","name":"장락동 세영리첼 에듀퍼스트","region":"충북","notice_date":"2022-05-06"}
+{"notice_id":"2022000257","name":"더샵 지제역 센트럴파크 1BL","region":"경기","notice_date":"2022-05-16"}
+{"notice_id":"2022000260","name":"김해 구산 푸르지오 파크테르","region":"경남","notice_date":"2022-04-29"}
+{"notice_id":"2022000261","name":"창원 롯데캐슬 하버팰리스","region":"경남","notice_date":"2022-09-29"}
+{"notice_id":"2022000262","name":"제천자이 더 스카이","region":"충북","notice_date":"2022-05-06"}
+{"notice_id":"2022000272","name":"울진역 센트럴 두산위브","region":"경북","notice_date":"2022-06-03"}
+{"notice_id":"2022000273","name":"만촌자이르네","region":"대구","notice_date":"2022-04-29"}
+{"notice_id":"2022000274","name":"초혁신도시 반도유보라 마크브릿지","region":"강원","notice_date":"2022-04-29"}
+{"notice_id":"2022000275","name":"조례 한양수자인 디에디션","region":"전남","notice_date":"2022-05-10"}
+{"notice_id":"2022000285","name":"초읍 월드메르디앙 에듀포레","region":"부산","notice_date":"2022-05-11"}
+{"notice_id":"2022000286","name":"이안 모란 센트럴파크","region":"경기","notice_date":"2022-05-13"}
+{"notice_id":"2022000287","name":"수성포레스트스위첸","region":"대구","notice_date":"2022-05-13"}
+{"notice_id":"2022000291","name":"전주 반월동3차 세움펠리피아","region":"전북","notice_date":"2022-08-26"}
+{"notice_id":"2022000295","name":"트리마제 순천 1단지","region":"전남","notice_date":"2022-05-19"}
+{"notice_id":"2022000296","name":"트리마제 순천 2단지","region":"전남","notice_date":"2022-05-19"}
+{"notice_id":"2022000297","name":"힐스테이트 영광","region":"전남","notice_date":"2022-05-20"}
+{"notice_id":"2022000299","name":"평촌 어바인퍼스트 더샵","region":"경기","notice_date":"2022-05-18"}
+{"notice_id":"2022000301","name":"춘천 삼부르네상스 더테라스","region":"강원","notice_date":"2022-06-30"}
+{"notice_id":"2022000304","name":"현대 프라힐스 소사역 더프라임","region":"경기","notice_date":"2022-06-02"}
+{"notice_id":"2022000305","name":"중앙하이츠 더힐","region":"부산","notice_date":"2022-05-27"}
+{"notice_id":"2022000309","name":"사직 하늘채 리센티아","region":"부산","notice_date":"2022-06-10"}
+{"notice_id":"2022000310","name":"e편한세상 제천 더프라임","region":"충북","notice_date":"2022-05-20"}
+{"notice_id":"2022000312","name":"마전 양우 내안애 퍼스트힐","region":"인천","notice_date":"2022-05-31"}
+{"notice_id":"2022000315","name":"구미 원호자이 더 포레","region":"경북","notice_date":"2022-06-17"}
+{"notice_id":"2022000317","name":"여수 더로제아델리움 해양공원","region":"전남","notice_date":"2022-07-08"}
+{"notice_id":"2022000319","name":"울산 온양발리 신일해피트리 더루츠","region":"울산","notice_date":"2022-05-20"}
+{"notice_id":"2022000320","name":"강서자이 에코델타(20블록) 공공분양주택","region":"부산","notice_date":"2022-05-27"}
+{"notice_id":"2022000321","name":"장흥역 경남아너스빌 북한산뷰 B-1(5)블럭(2단지)","region":"경기","notice_date":"2022-05-27"}
+{"notice_id":"2022000324","name":"소사역 한라비발디 프레스티지","region":"경기","notice_date":"2022-05-27"}
+{"notice_id":"2022000325","name":"의정부역 파밀리에Ⅰ","region":"경기","notice_date":"2022-06-16"}
+{"notice_id":"2022000341","name":"힐스테이트 황성","region":"경북","notice_date":"2022-05-27"}
+{"notice_id":"2022000343","name":"고흥 승원팰리체 하이엔드","region":"전남","notice_date":"2022-06-03"}
+{"notice_id":"2022000344","name":"주영 더 팰리스 지븐","region":"경남","notice_date":"2022-06-03"}
+{"notice_id":"2022000345","name":"아산배방 라온프라이빗","region":"충남","notice_date":"2022-06-17"}
+{"notice_id":"2022000349","name":"천안 부성지구 한라비발디","region":"충남","notice_date":"2022-07-08"}
+{"notice_id":"2022000358","name":"범어자이","region":"대구","notice_date":"2022-06-23"}
+{"notice_id":"2022000359","name":"하동 본아르떼","region":"전북","notice_date":"2022-06-17"}
+{"notice_id":"2022000360","name":"광주 금호지구 대광로제비앙","region":"광주","notice_date":"2022-06-23"}
+{"notice_id":"2022000361","name":"음성 푸르지오 센터피크","region":"충북","notice_date":"2022-06-09"}
+{"notice_id":"2022000362","name":"힐스테이트 탑석","region":"경기","notice_date":"2022-06-17"}
+{"notice_id":"2022000363","name":"힐스테이트 불로 포레스트","region":"인천","notice_date":"2022-06-10"}
+{"notice_id":"2022000364","name":"신독산 솔리힐 뉴포레","region":"서울","notice_date":"2022-06-16"}
+{"notice_id":"2022000366","name":"청주 SK VIEW 자이","region":"충북","notice_date":"2022-06-10"}
+{"notice_id":"2022000368","name":"신화하니엘 에비뉴힐","region":"부산","notice_date":"2022-07-08"}
+{"notice_id":"2022000369","name":"빌리브센트하이","region":"경기","notice_date":"2022-07-08"}
+{"notice_id":"2022000371","name":"시지 삼정그린코아포레스트","region":"대구","notice_date":"2022-06-24"}
+{"notice_id":"2022000374","name":"수성 자이르네","region":"대구","notice_date":"2022-07-29"}
+{"notice_id":"2022000375","name":"양평 공흥3 휴먼빌 아틀리에","region":"경기","notice_date":"2022-06-17"}
+{"notice_id":"2022000378","name":"시흥 센트럴 헤센","region":"경기","notice_date":"2022-06-22"}
+{"notice_id":"2022000379","name":"화성 봉담자이 라젠느","region":"경기","notice_date":"2022-08-05"}
+{"notice_id":"2022000380","name":"인천 영종하늘도시 A56블록 호반써밋 스카이센트럴Ⅱ","region":"인천","notice_date":"2022-10-07"}
+{"notice_id":"2022000381","name":"삼구트리니엔 시그니처","region":"경북","notice_date":"2022-06-16"}
+{"notice_id":"2022000382","name":"장흥역 경남아너스빌 북한산뷰 B-1(4)블럭(1단지)","region":"경기","notice_date":"2022-06-17"}
+{"notice_id":"2022000384","name":"대전스카이자이르네","region":"대전","notice_date":"2022-06-23"}
+{"notice_id":"2022000388","name":"외도일동 제이시티팰리스","region":"제주","notice_date":"2022-06-14"}
+{"notice_id":"2022000389","name":"춘천시 효자동 하우스디 시그니처 98","region":"강원","notice_date":"2022-06-29"}
+{"notice_id":"2022000392","name":"익산 남중동 광신프로그레스 더센트로","region":"전북","notice_date":"2022-07-29"}
+{"notice_id":"2022000398","name":"e편한세상 에코델타 센터포인트","region":"부산","notice_date":"2022-06-24"}
+{"notice_id":"2022000400","name":"더샵 거창포르시엘 2차","region":"경남","notice_date":"2022-06-23"}
+{"notice_id":"2022000405","name":"태왕아너스 프리미어","region":"대구","notice_date":"2022-07-08"}
+{"notice_id":"2022000415","name":"연산 하늘채 엘센트로","region":"부산","notice_date":"2022-06-30"}
+{"notice_id":"2022000416","name":"원당역 롯데캐슬 스카이엘","region":"경기","notice_date":"2022-06-30"}
+{"notice_id":"2022000424","name":"e편한세상 서울산 파크그란데","region":"울산","notice_date":"2022-07-01"}
+{"notice_id":"2022000425","name":"울산덕하역 신일 해피트리 더루츠","region":"울산","notice_date":"2022-07-08"}
+{"notice_id":"2022000426","name":"대명 헤리티지","region":"대구","notice_date":"2022-07-27"}
+{"notice_id":"2022000427","name":"중촌 SK VIEW","region":"대전","notice_date":"2022-07-08"}
+{"notice_id":"2022000428","name":"힐스테이트 대명 센트럴 2차","region":"대구","notice_date":"2022-07-07"}
+{"notice_id":"2022000430","name":"제주시 엘크루 더 퍼스트","region":"제주","notice_date":"2022-07-01"}
+{"notice_id":"2022000431","name":"구미 인동 하늘채 디어반 2차","region":"경북","notice_date":"2022-06-30"}
+{"notice_id":"2022000433","name":"무안 오룡지구 우미린 1차(43BL)","region":"전남","notice_date":"2022-07-22"}
+{"notice_id":"2022000434","name":"무안 오룡지구 우미린 2차(44BL)","region":"전남","notice_date":"2022-07-22"}
+{"notice_id":"2022000435","name":"서희스타힐스 더 도화","region":"인천","notice_date":"2022-07-15"}
+{"notice_id":"2022000436","name":"해남 미림아파트","region":"전남","notice_date":"2022-07-08"}
+{"notice_id":"2022000442","name":"인천 두산위브 더센트럴","region":"인천","notice_date":"2022-07-14"}
+{"notice_id":"2022000450","name":"쌍용 더 플래티넘 삼계","region":"경남","notice_date":"2022-07-08"}
+{"notice_id":"2022000451","name":"선운 더브이 레브리티","region":"광주","notice_date":"2022-07-29"}
+{"notice_id":"2022000452","name":"구미 해모로 리버시티","region":"경북","notice_date":"2022-07-20"}
+{"notice_id":"2022000455","name":"남중동 오투그란데 뉴퍼스트","region":"전북","notice_date":"2022-07-29"}
+{"notice_id":"2022000456","name":"한화 포레나 인천구월","region":"인천","notice_date":"2022-07-08"}
+{"notice_id":"2022000461","name":"칠곡 왜관 월드메르디앙 웰리지","region":"경북","notice_date":"2022-07-22"}
+{"notice_id":"2022000463","name":"가능역 하우스토리 리버블리스","region":"경기","notice_date":"2022-07-29"}
+{"notice_id":"2022000464","name":"제일풍경채 원주 무실","region":"강원","notice_date":"2022-07-08"}
+{"notice_id":"2022000468","name":"더샵 달서센트엘로","region":"대구","notice_date":"2022-07-14"}
+{"notice_id":"2022000469","name":"e편한세상 평택 라씨엘로(2-1BL)","region":"경기","notice_date":"2022-07-29"}
+{"notice_id":"2022000473","name":"사하코오롱하늘채","region":"부산","notice_date":"2022-07-15"}
+{"notice_id":"2022000474","name":"양산5차 비스타동원 솔라스타","region":"경남","notice_date":"2022-07-22"}
+{"notice_id":"2022000476","name":"서면 가화만사성 더 테라스","region":"부산","notice_date":"2022-07-22"}
+{"notice_id":"2022000477","name":"나운 금호어울림 센트럴","region":"전북","notice_date":"2022-07-14"}
+{"notice_id":"2022000480","name":"청주 흥덕 칸타빌 더뉴","region":"충북","notice_date":"2022-07-15"}
+{"notice_id":"2022000483","name":"부평 하우스토리 어반그린","region":"인천","notice_date":"2022-07-22"}
+{"notice_id":"2022000484","name":"e편한세상 평택 하이센트(4BL)","region":"경기","notice_date":"2022-07-29"}
+{"notice_id":"2022000487","name":"여수 한국아델리움 프라하","region":"전남","notice_date":"2022-07-29"}
+{"notice_id":"2022000488","name":"송도 하늘채 아이비원(M2-3-1,2BL)","region":"인천","notice_date":"2022-07-14"}
+{"notice_id":"2022000489","name":"천왕역 모아엘가 트레뷰","region":"서울","notice_date":"2022-08-19"}
+{"notice_id":"2022000490","name":"구서다움파크","region":"부산","notice_date":"2022-09-02"}
+{"notice_id":"2022000491","name":"유보라 천안 두정역","region":"충남","notice_date":"2022-07-29"}
+{"notice_id":"2022000498","name":"화성파크드림 구수산공원","region":"대구","notice_date":"2022-07-26"}
+{"notice_id":"2022000500","name":"속초 헤리엇 THE 228","region":"강원","notice_date":"2022-07-22"}
+{"notice_id":"2022000501","name":"서면4차 봄여름가을겨울","region":"부산","notice_date":"2022-07-29"}
+{"notice_id":"2022000505","name":"창원자이 시그니처","region":"경남","notice_date":"2022-07-29"}
+{"notice_id":"2022000506","name":"힐스테이트 서대구역 센트럴","region":"대구","notice_date":"2022-07-21"}
+{"notice_id":"2022000509","name":"제주 다이아빌라스 1차","region":"제주","notice_date":"2022-08-01"}
+{"notice_id":"2022000510","name":"e편한세상 부평역 센트럴파크","region":"인천","notice_date":"2022-07-28"}
+{"notice_id":"2022000511","name":"한화 포레나 대전월평공원 1단지","region":"대전","notice_date":"2022-07-29"}
+{"notice_id":"2022000512","name":"한화 포레나 대전월평공원 2단지","region":"대전","notice_date":"2022-07-29"}
+{"notice_id":"2022000513","name":"울산대공원 한신더휴","region":"울산","notice_date":"2022-08-18"}
+{"notice_id":"2022000514","name":"힐스테이트 마크로엔","region":"경남","notice_date":"2022-07-29"}
+{"notice_id":"2022000515","name":"주안 극동스타클래스 더 로얄","region":"인천","notice_date":"2022-08-05"}
+{"notice_id":"2022000519","name":"빌리브루센트","region":"대구","notice_date":"2022-07-29"}
+{"notice_id":"2022000522","name":"양산 금호 리첸시아 시그니처","region":"경남","notice_date":"2022-08-25"}
+{"notice_id":"2022000523","name":"e편한세상 삼천포 오션프라임","region":"경남","notice_date":"2022-07-28"}
+{"notice_id":"2022000524","name":"두산위브더제니스 센트럴 원주","region":"강원","notice_date":"2022-08-11"}
+{"notice_id":"2022000531","name":"오산 세교2지구 A10블록 칸타빌 더퍼스트","region":"경기","notice_date":"2022-08-19"}
+{"notice_id":"2022000532","name":"의정부역 브라운스톤 리버뷰","region":"경기","notice_date":"2022-08-05"}
+{"notice_id":"2022000533","name":"두류 스타힐스","region":"대구","notice_date":"2022-09-23"}
+{"notice_id":"2022000536","name":"군산 경남아너스빌 디오션","region":"전북","notice_date":"2022-08-11"}
+{"notice_id":"2022000537","name":"화순센텀 모아엘가 트레뷰","region":"전남","notice_date":"2022-08-11"}
+{"notice_id":"2022000542","name":"거제 유림노르웨이숲 디오션","region":"경남","notice_date":"2022-08-19"}
+{"notice_id":"2022000544","name":"명덕역 루지움 푸르나임","region":"대구","notice_date":"2022-08-19"}
+{"notice_id":"2022000545","name":"e편한세상 서면 더센트럴","region":"부산","notice_date":"2022-08-12"}
+{"notice_id":"2022000554","name":"남전주IC 서희스타힐스","region":"전북","notice_date":"2022-08-26"}
+{"notice_id":"2022000557","name":"평촌 두산위브 더 프라임","region":"경기","notice_date":"2022-08-29"}
+{"notice_id":"2022000558","name":"신창 유탑 유블레스 리버시티","region":"광주","notice_date":"2022-10-13"}
+{"notice_id":"2022000559","name":"연수 월드메르디앙 어반포레","region":"인천","notice_date":"2022-10-18"}
+{"notice_id":"2022000561","name":"남구로역 동일 센타시아","region":"서울","notice_date":"2022-08-18"}
+{"notice_id":"2022000562","name":"오송역 서한이다음 노블리스","region":"충북","notice_date":"2022-08-19"}
+{"notice_id":"2022000563","name":"거제 한신더휴","region":"경남","notice_date":"2022-08-22"}
+{"notice_id":"2022000564","name":"수원 아이파크 시티 10단지","region":"경기","notice_date":"2022-08-19"}
+{"notice_id":"2022000565","name":"힐스테이트 월산","region":"광주","notice_date":"2022-08-19"}
+{"notice_id":"2022000568","name":"한화 포레나 제주에듀시티","region":"제주","notice_date":"2022-08-19"}
+{"notice_id":"2022000575","name":"양양 스위트엠 디오션","region":"강원","notice_date":"2022-09-02"}
+{"notice_id":"2022000576","name":"인천 검단신도시 AB17BL 우미린 클래스원","region":"인천","notice_date":"2022-08-25"}
+{"notice_id":"2022000579","name":"아산 한신더휴","region":"충남","notice_date":"2022-08-26"}
+{"notice_id":"2022000580","name":"고성 스위트엠 엘크루","region":"경남","notice_date":"2022-08-26"}
+{"notice_id":"2022000581","name":"마석역 극동스타클래스 더퍼스트","region":"경기","notice_date":"2022-08-26"}
+{"notice_id":"2022000582","name":"인덕원 자이 SK VIEW","region":"경기","notice_date":"2022-09-08"}
+{"notice_id":"2022000584","name":"힐스테이트 원주 레스티지","region":"강원","notice_date":"2022-08-26"}
+{"notice_id":"2022000585","name":"천안 롯데캐슬 더 청당","region":"충남","notice_date":"2022-08-26"}
+{"notice_id":"2022000586","name":"화성 조암 스위트엠","region":"경기","notice_date":"2022-09-29"}
+{"notice_id":"2022000589","name":"우방아이유쉘 유라밸","region":"경북","notice_date":"2022-08-26"}
+{"notice_id":"2022000592","name":"음성 푸르지오 마크베르","region":"충북","notice_date":"2022-08-25"}
+{"notice_id":"2022000596","name":"동백호수공원 두산위브더제니스","region":"경기","notice_date":"2022-10-07"}
+{"notice_id":"2022000597","name":"경산 2차 아이파크","region":"경북","notice_date":"2022-10-06"}
+{"notice_id":"2022000598","name":"송도자이르네 디오션","region":"부산","notice_date":"2022-08-26"}
+{"notice_id":"2022000599","name":"강릉 더리브 퍼스티지 아파트","region":"강원","notice_date":"2022-09-16"}
+{"notice_id":"2022000601","name":"광혜원 포레가","region":"충북","notice_date":"2022-09-02"}
+{"notice_id":"2022000602","name":"e편한세상 주촌 더프리미어","region":"경남","notice_date":"2022-09-02"}
+{"notice_id":"2022000612","name":"옥천역 금호어울림 더퍼스트","region":"충북","notice_date":"2022-09-01"}
+{"notice_id":"2022000615","name":"포항 푸르지오 마린시티","region":"경북","notice_date":"2022-09-29"}
+{"notice_id":"2022000623","name":"광양 푸르지오 센터파크","region":"전남","notice_date":"2022-09-30"}
+{"notice_id":"2022000628","name":"더샵 광양라크포엠","region":"전남","notice_date":"2022-09-22"}
+{"notice_id":"2022000629","name":"여수 원더라움 더힐","region":"전남","notice_date":"2022-09-23"}
+{"notice_id":"2022000630","name":"장성 바울루체","region":"전남","notice_date":"2022-09-16"}
+{"notice_id":"2022000637","name":"동천역 트리너스","region":"경기","notice_date":"2022-10-04"}
+{"notice_id":"2022000640","name":"천안 부성지구 우남퍼스트빌","region":"충남","notice_date":"2022-09-16"}
+{"notice_id":"2022000641","name":"반월자이 더 파크","region":"경기","notice_date":"2022-09-23"}
+{"notice_id":"2022000642","name":"해링턴 플레이스 진사(1BL)","region":"경기","notice_date":"2023-04-20"}
+{"notice_id":"2022000643","name":"해링턴 플레이스 진사(2BL)","region":"경기","notice_date":"2023-04-20"}
+{"notice_id":"2022000644","name":"군산 한성필하우스","region":"전북","notice_date":"2022-09-23"}
+{"notice_id":"2022000648","name":"영종국제도시 A26BL 제일풍경채 디오션","region":"인천","notice_date":"2022-10-07"}
+{"notice_id":"2022000649","name":"음성자이 센트럴시티","region":"충북","notice_date":"2022-09-27"}
+{"notice_id":"2022000650","name":"인천 작전 한라비발디","region":"인천","notice_date":"2022-09-30"}
+{"notice_id":"2022000651","name":"더샵 군산프리미엘","region":"전북","notice_date":"2022-09-30"}
+{"notice_id":"2022000652","name":"두류역자이","region":"대구","notice_date":"2022-09-23"}
+{"notice_id":"2022000653","name":"양정자이더샵SKVIEW","region":"부산","notice_date":"2022-09-27"}
+{"notice_id":"2022000654","name":"e편한세상 사천 스카이마리나","region":"경남","notice_date":"2022-09-23"}
+{"notice_id":"2022000655","name":"거창 ES아뜨리움","region":"경남","notice_date":"2022-09-23"}
+{"notice_id":"2022000656","name":"대구역 센트레빌 더 오페라","region":"대구","notice_date":"2022-09-22"}
+{"notice_id":"2022000658","name":"e편한세상 헤이리","region":"경기","notice_date":"2022-10-14"}
+{"notice_id":"2022000660","name":"강릉KTX역 경남아너스빌","region":"강원","notice_date":"2022-09-30"}
+{"notice_id":"2022000662","name":"울산KTX 우방 아이유쉘 퍼스트","region":"울산","notice_date":"2022-10-12"}
+{"notice_id":"2022000664","name":"힐스테이트 푸르지오 수원","region":"경기","notice_date":"2022-09-23"}
+{"notice_id":"2022000670","name":"천안 롯데캐슬 더 두정","region":"충남","notice_date":"2022-10-26"}
+{"notice_id":"2022000672","name":"익산 중흥S-클래스 퍼스트파크","region":"전북","notice_date":"2022-10-07"}
+{"notice_id":"2022000673","name":"e편한세상 구미상모 트리베뉴","region":"경북","notice_date":"2022-09-29"}
+{"notice_id":"2022000674","name":"파주운정 경남아너스빌 리버(A48블록)","region":"경기","notice_date":"2022-10-14"}
+{"notice_id":"2022000675","name":"파주운정 경남아너스빌 디원(A18블록)","region":"경기","notice_date":"2022-10-14"}
+{"notice_id":"2022000677","name":"평택석정공원 화성파크드림","region":"경기","notice_date":"2022-10-07"}
+{"notice_id":"2022000678","name":"서면경남아너스빌엔테로까사","region":"부산","notice_date":"2022-10-21"}
+{"notice_id":"2022000686","name":"평택 고덕국제신도시 디에트르 리비에르","region":"경기","notice_date":"2022-11-03"}
+{"notice_id":"2022000696","name":"한신더휴 조치원","region":"세종","notice_date":"2022-12-09"}
+{"notice_id":"2022000698","name":"월배역 우인그레이스","region":"대구","notice_date":"2022-10-14"}
+{"notice_id":"2022000700","name":"e편한세상 옥천 퍼스트원","region":"충북","notice_date":"2022-09-30"}
+{"notice_id":"2022000706","name":"e편한세상 탕정 퍼스트드림(2-A10블록) 공공분양주택","region":"충남","notice_date":"2022-10-14"}
+{"notice_id":"2022000709","name":"도안 우미린 트리쉐이드","region":"대전","notice_date":"2022-10-14"}
+{"notice_id":"2022000710","name":"문수로 금호어울림 더 퍼스트","region":"울산","notice_date":"2022-10-13"}
+{"notice_id":"2022000714","name":"e편한세상 홍성 더센트럴","region":"충남","notice_date":"2022-10-21"}
+{"notice_id":"2022000715","name":"양주 덕정역 한라비발디 퍼스티어","region":"경기","notice_date":"2022-11-10"}
+{"notice_id":"2022000716","name":"오산 세교2지구 A-21블록 모아미래도","region":"경기","notice_date":"2022-10-28"}
+{"notice_id":"2022000717","name":"엘리프 아산탕정 공공분양주택","region":"충남","notice_date":"2022-10-14"}
+{"notice_id":"2022000718","name":"충남내포신도시 디에트르 에듀시티","region":"충남","notice_date":"2022-10-28"}
+{"notice_id":"2022000719","name":"통영더유엘윈썸","region":"경남","notice_date":"2022-10-07"}
+{"notice_id":"2022000720","name":"광주 더파크 비스타 데시앙","region":"경기","notice_date":"2022-10-21"}
+{"notice_id":"2022000721","name":"에코델타시티 푸르지오 센터파크","region":"부산","notice_date":"2022-10-21"}
+{"notice_id":"2022000722","name":"더샵 신부센트라","region":"충남","notice_date":"2022-10-14"}
+{"notice_id":"2022000723","name":"음성 우미린 풀하우스","region":"충북","notice_date":"2022-10-21"}
+{"notice_id":"2022000724","name":"논산 아이파크","region":"충남","notice_date":"2022-10-28"}
+{"notice_id":"2022000726","name":"천안 일봉공원 호반써밋 센트럴파크(1BL)","region":"충남","notice_date":"2022-10-26"}
+{"notice_id":"2022000727","name":"천안 일봉공원 호반써밋 센트럴파크(2BL)","region":"충남","notice_date":"2022-10-26"}
+{"notice_id":"2022000730","name":"포레나 대전학하 1단지","region":"대전","notice_date":"2022-10-27"}
+{"notice_id":"2022000732","name":"연동 한일베라체 파크뷰","region":"제주","notice_date":"2022-10-21"}
+{"notice_id":"2022000733","name":"덕소 강변 신일해피트리","region":"경기","notice_date":"2022-10-21"}
+{"notice_id":"2022000739","name":"북익산 오투그란데 더원","region":"전북","notice_date":"2022-10-27"}
+{"notice_id":"2022000741","name":"포레나 평택화양","region":"경기","notice_date":"2022-10-27"}
+{"notice_id":"2022000743","name":"아야진 라메르 데시앙","region":"강원","notice_date":"2022-10-28"}
+{"notice_id":"2022000746","name":"대명자이 그랜드시티","region":"대구","notice_date":"2022-10-28"}
+{"notice_id":"2022000747","name":"둔산 더샵 엘리프","region":"대전","notice_date":"2022-11-03"}
+{"notice_id":"2022000748","name":"e편한세상 군산 디오션루체","region":"전북","notice_date":"2022-10-21"}
+{"notice_id":"2022000750","name":"파주 운정신도시 A39BL 호반써밋","region":"경기","notice_date":"2022-10-28"}
+{"notice_id":"2022000751","name":"파주 운정신도시 A2BL 호반써밋","region":"경기","notice_date":"2022-11-22"}
+{"notice_id":"2022000752","name":"오산 SK VIEW 1차","region":"경기","notice_date":"2022-10-21"}
+{"notice_id":"2022000753","name":"오산 SK VIEW 2차","region":"경기","notice_date":"2022-10-21"}
+{"notice_id":"2022000755","name":"인천 강화 서희스타힐스 1단지","region":"인천","notice_date":"2022-10-28"}
+{"notice_id":"2022000756","name":"트루엘 시그니처 천안역","region":"충남","notice_date":"2022-11-04"}
+{"notice_id":"2022000757","name":"평택 고덕 국제신도시 A-55 대광로제비앙 모아엘가","region":"경기","notice_date":"2022-11-03"}
+{"notice_id":"2022000758","name":"빌리브 헤리티지","region":"대구","notice_date":"2022-10-27"}
+{"notice_id":"2022000762","name":"동탄 파크릭스A51-1BL","region":"경기","notice_date":"2022-11-04"}
+{"notice_id":"2022000763","name":"동탄 파크릭스A51-2BL","region":"경기","notice_date":"2022-11-04"}
+{"notice_id":"2022000764","name":"동탄 파크릭스A52BL","region":"경기","notice_date":"2022-11-04"}
+{"notice_id":"2022000767","name":"더샵 파크솔레이유","region":"서울","notice_date":"2022-11-04"}
+{"notice_id":"2022000771","name":"광주 탄벌 서희스타힐스 1단지","region":"경기","notice_date":"2022-11-02"}
+{"notice_id":"2022000772","name":"광주 탄벌 서희스타힐스 2단지","region":"경기","notice_date":"2022-11-02"}
+{"notice_id":"2022000773","name":"쌍용 더 플래티넘 여수 35","region":"전남","notice_date":"2022-10-28"}
+{"notice_id":"2022000774","name":"대전 에테르 스위첸","region":"대전","notice_date":"2022-11-03"}
+{"notice_id":"2022000775","name":"파주연풍 양우내안애 에코하임","region":"경기","notice_date":"2022-10-27"}
+{"notice_id":"2022000778","name":"리버센 SK VIEW 롯데캐슬","region":"서울","notice_date":"2022-11-04"}
+{"notice_id":"2022000780","name":"학산 한신더휴 엘리트파크","region":"경북","notice_date":"2022-12-09"}
+{"notice_id":"2022000782","name":"영주 아이파크","region":"경북","notice_date":"2022-11-10"}
+{"notice_id":"2022000785","name":"힐스테이트 선화 더와이즈","region":"대전","notice_date":"2022-12-09"}
+{"notice_id":"2022000786","name":"갑천2 트리풀시티 엘리프(민영주택)","region":"대전","notice_date":"2022-11-07"}
+{"notice_id":"2022000787","name":"파주 운정신도시 A49블록 시티프라디움 (본청약)","region":"경기","notice_date":"2022-10-28"}
+{"notice_id":"2022000788","name":"갑천2 트리풀시티 엘리프(국민주택)","region":"대전","notice_date":"2022-11-07"}
+{"notice_id":"2022000794","name":"스위트 클래스 더 스카이 45","region":"강원","notice_date":"2022-12-02"}
+{"notice_id":"2022000795","name":"엘리프 애월","region":"제주","notice_date":"2022-11-25"}
+{"notice_id":"2022000798","name":"아산자이 그랜드파크 1단지","region":"충남","notice_date":"2022-11-03"}
+{"notice_id":"2022000799","name":"아산자이 그랜드파크 2단지","region":"충남","notice_date":"2022-11-03"}
+{"notice_id":"2022000804","name":"원주혁신도시 복합2블록 유승한내들 더스카이","region":"강원","notice_date":"2022-11-10"}
+{"notice_id":"2022000805","name":"동탄 A106 어울림 파밀리에","region":"경기","notice_date":"2022-11-25"}
+{"notice_id":"2022000807","name":"동탄 A107 숨마데시앙","region":"경기","notice_date":"2022-11-25"}
+{"notice_id":"2022000808","name":"영종 오션파크 모아엘가 그랑데","region":"인천","notice_date":"2022-12-09"}
+{"notice_id":"2022000810","name":"e편한세상 대전역 센텀비스타","region":"대전","notice_date":"2022-11-18"}
+{"notice_id":"2022000812","name":"상무 더로제 아델리움 57 센트리에","region":"광주","notice_date":"2022-11-11"}
+{"notice_id":"2022000820","name":"함양 금호어울림 리더스파크","region":"경남","notice_date":"2022-12-02"}
+{"notice_id":"2022000821","name":"e편한세상 죽전 프리미어포레","region":"경기","notice_date":"2022-11-18"}
+{"notice_id":"2022000822","name":"힐스테이트 문수로 센트럴 1단지","region":"울산","notice_date":"2022-11-18"}
+{"notice_id":"2022000823","name":"힐스테이트 문수로 센트럴 2단지","region":"울산","notice_date":"2022-11-18"}
+{"notice_id":"2022000826","name":"브라운스톤 여월","region":"경기","notice_date":"2022-12-02"}
+{"notice_id":"2022000827","name":"두류역 서한포레스트","region":"대구","notice_date":"2022-11-18"}
+{"notice_id":"2022000832","name":"번영로 서한이다음 프레스티지","region":"울산","notice_date":"2022-11-30"}
+{"notice_id":"2022000833","name":"충남내포신도시 대광로제비앙","region":"충남","notice_date":"2022-11-18"}
+{"notice_id":"2022000834","name":"군산 신역세권 예다음","region":"전북","notice_date":"2022-11-25"}
+{"notice_id":"2022000835","name":"장위자이 레디언트","region":"서울","notice_date":"2022-11-25"}
+{"notice_id":"2022000836","name":"창원 센트럴파크 에일린의 뜰","region":"경남","notice_date":"2022-11-18"}
+{"notice_id":"2022000837","name":"화곡 더리브 스카이 주상복합아파트","region":"서울","notice_date":"2022-11-18"}
+{"notice_id":"2022000838","name":"산이고운 신용PARK","region":"광주","notice_date":"2022-11-25"}
+{"notice_id":"2022000839","name":"힐스테이트 인천시청역","region":"인천","notice_date":"2022-12-09"}
+{"notice_id":"2022000840","name":"원주 롯데캐슬 시그니처","region":"강원","notice_date":"2022-11-25"}
+{"notice_id":"2022000842","name":"힐스테이트 천안역 스카이움","region":"충남","notice_date":"2022-12-01"}
+{"notice_id":"2022000844","name":"백년문화공원 극동스타클래스","region":"경남","notice_date":"2022-11-25"}
+{"notice_id":"2022000845","name":"인천석정 한신더휴","region":"인천","notice_date":"2022-12-23"}
+{"notice_id":"2022000846","name":"올림픽파크 포레온","region":"서울","notice_date":"2022-11-25"}
+{"notice_id":"2022000847","name":"함평 엘리체 시그니처","region":"전남","notice_date":"2022-11-25"}
+{"notice_id":"2022000852","name":"청주 개신동 원더라움 아파트","region":"충북","notice_date":"2022-12-20"}
+{"notice_id":"2022000853","name":"도심역 한양수자인 리버파인","region":"경기","notice_date":"2022-12-01"}
+{"notice_id":"2022000855","name":"광주 송정 중흥S-클래스 파크뷰","region":"경기","notice_date":"2022-12-02"}
+{"notice_id":"2022000862","name":"빌리브 리버런트","region":"울산","notice_date":"2022-12-16"}
+{"notice_id":"2022000864","name":"빌라드아르떼 제주","region":"제주","notice_date":"2022-12-02"}
+{"notice_id":"2022000870","name":"음성 아이파크","region":"충북","notice_date":"2022-12-08"}
+{"notice_id":"2022000873","name":"철산자이 더 헤리티지","region":"경기","notice_date":"2022-12-15"}
+{"notice_id":"2022000874","name":"옥동 경남아너스빌 ubc","region":"울산","notice_date":"2022-12-08"}
+{"notice_id":"2022000879","name":"힐스테이트 평택 화양","region":"경기","notice_date":"2023-02-24"}
+{"notice_id":"2022000880","name":"더샵 지제역 센트럴파크 2BL","region":"경기","notice_date":"2022-12-08"}
+{"notice_id":"2022000883","name":"강동 헤리티지 자이","region":"서울","notice_date":"2022-12-09"}
+{"notice_id":"2022000887","name":"마포 더 클래시","region":"서울","notice_date":"2022-12-09"}
+{"notice_id":"2022000889","name":"전주만성에코르2단지 10년공공임대주택 잔여세대 및 예비입주자 모집공고","region":"전북","notice_date":"2022-12-05"}
+{"notice_id":"2022000890","name":"힐스테이트 동대구 센트럴","region":"대구","notice_date":"2022-12-30"}
+{"notice_id":"2022000892","name":"강릉교동 금호어울림 올림픽파크 아파트","region":"강원","notice_date":"2022-12-16"}
+{"notice_id":"2022000893","name":"복대자이 더 스카이","region":"충북","notice_date":"2023-02-03"}
+{"notice_id":"2022000894","name":"경산서희스타힐스","region":"경북","notice_date":"2023-02-24"}
+{"notice_id":"2022000895","name":"더원 루미에르","region":"경기","notice_date":"2022-12-16"}
+{"notice_id":"2022000896","name":"광명 제10R구역 호반써밋 그랜드 에비뉴","region":"경기","notice_date":"2022-12-16"}
+{"notice_id":"2022000898","name":"부안 줄포 블레스아파트","region":"전북","notice_date":"2022-12-09"}
+{"notice_id":"2022000900","name":"남천자이","region":"부산","notice_date":"2022-12-16"}
+{"notice_id":"2022000906","name":"서산 해미 이아에듀타운","region":"충남","notice_date":"2023-01-12"}
+{"notice_id":"2022000908","name":"평촌 센텀퍼스트","region":"경기","notice_date":"2022-12-29"}
+{"notice_id":"2022000911","name":"송도역 경남아너스빌","region":"인천","notice_date":"2023-01-06"}
+{"notice_id":"2022000913","name":"창원 롯데캐슬 포레스트 1BL","region":"경남","notice_date":"2022-12-23"}
+{"notice_id":"2022000914","name":"창원 롯데캐슬 포레스트 2BL","region":"경남","notice_date":"2022-12-23"}
+{"notice_id":"2022000930","name":"하귀푸르미르아파트","region":"제주","notice_date":"2022-12-30"}
+{"notice_id":"2022000931","name":"양주 회천지구 A-20BL 대광로제비앙 센트럴(본청약)","region":"경기","notice_date":"2023-01-06"}
+{"notice_id":"2022000932","name":"영동 코아루 리더스원","region":"충북","notice_date":"2023-03-03"}
+{"notice_id":"2022000939","name":"익산 부송 데시앙 민간참여형 공공분양주택","region":"전북","notice_date":"2023-01-06"}
+{"notice_id":"2023000006","name":"등촌 지와인","region":"서울","notice_date":"2023-02-22"}
+{"notice_id":"2023000007","name":"이안 시그니처 역곡","region":"경기","notice_date":"2023-04-06"}
+{"notice_id":"2023000008","name":"담양센트럴파크 남양휴튼","region":"전남","notice_date":"2023-02-24"}
+{"notice_id":"2023000009","name":"수원성 중흥S-클래스","region":"경기","notice_date":"2023-02-03"}
+{"notice_id":"2023000014","name":"그린나래","region":"경기","notice_date":"2023-02-13"}
+{"notice_id":"2023000015","name":"더샵 아르테","region":"인천","notice_date":"2023-02-03"}
+{"notice_id":"2023000018","name":"광주 상무역 골드클래스","region":"광주","notice_date":"2023-02-10"}
+{"notice_id":"2023000022","name":"동탄 파크릭스 A55BL","region":"경기","notice_date":"2023-03-31"}
+{"notice_id":"2023000025","name":"화북세원멤버스","region":"제주","notice_date":"2023-09-25"}
+{"notice_id":"2023000027","name":"에코델타시티 푸르지오 린","region":"부산","notice_date":"2023-02-10"}
+{"notice_id":"2023000028","name":"구리역 롯데캐슬 시그니처","region":"경기","notice_date":"2023-02-09"}
+{"notice_id":"2023000031","name":"일도 더 팰리스 아파트","region":"제주","notice_date":"2023-03-02"}
+{"notice_id":"2023000038","name":"진천 덕산우방아이유쉘","region":"충북","notice_date":"2023-02-14"}
+{"notice_id":"2023000039","name":"천안 백석 센트레빌 파크디션","region":"충남","notice_date":"2023-05-19"}
+{"notice_id":"2023000040","name":"동인천역 파크푸르지오 10년 분양전환 공공임대주택","region":"인천","notice_date":"2023-02-23"}
+{"notice_id":"2023000041","name":"더샵 부평 센트럴시티 10년 분양전환공공임대주택","region":"인천","notice_date":"2023-02-23"}
+{"notice_id":"2023000048","name":"영등포자이 디그니티","region":"서울","notice_date":"2023-02-23"}
+{"notice_id":"2023000051","name":"청주 동일하이빌 파크레인","region":"충북","notice_date":"2023-04-06"}
+{"notice_id":"2023000052","name":"센트레빌 아스테리움 시그니처","region":"서울","notice_date":"2023-02-27"}
+{"notice_id":"2023000053","name":"검단신도시 금강펜테리움 3차 센트럴파크","region":"인천","notice_date":"2023-03-02"}
+{"notice_id":"2023000057","name":"평택화양 서희스타힐스 센트럴파크","region":"경기","notice_date":"2023-03-17"}
+{"notice_id":"2023000058","name":"군산 한성필하우스","region":"전북","notice_date":"2023-03-03"}
+{"notice_id":"2023000059","name":"e편한세상 동탄 파크아너스 A56블럭(1회차)","region":"경기","notice_date":"2023-03-02"}
+{"notice_id":"2023000060","name":"위파크 마륵공원","region":"광주","notice_date":"2023-03-03"}
+{"notice_id":"2023000065","name":"파주 운정신도시 B2블록 운정호수공원 누메르","region":"경기","notice_date":"2023-03-24"}
+{"notice_id":"2023000067","name":"휘경자이 디센시아","region":"서울","notice_date":"2023-03-24"}
+{"notice_id":"2023000069","name":"두산위브더제니스 오션시티","region":"부산","notice_date":"2023-03-17"}
+{"notice_id":"2023000070","name":"고덕자이 센트로(A-5BL)","region":"경기","notice_date":"2023-03-16"}
+{"notice_id":"2023000072","name":"정읍 푸르지오 더 퍼스트","region":"전북","notice_date":"2023-03-10"}
+{"notice_id":"2023000078","name":"효성해링턴 플레이스 제주","region":"제주","notice_date":"2023-06-22"}
+{"notice_id":"2023000079","name":"왕길역 금호어울림 에듀그린","region":"인천","notice_date":"2023-03-16"}
+{"notice_id":"2023000084","name":"거제 한내 시온 숲속의아침뷰","region":"경남","notice_date":"2023-03-17"}
+{"notice_id":"2023000085","name":"해운대역 푸르지오 더원","region":"부산","notice_date":"2023-03-17"}
+{"notice_id":"2023000088","name":"파주 운정신도시 디에트르 센트럴","region":"경기","notice_date":"2023-03-30"}
+{"notice_id":"2023000097","name":"북천안자이 포레스트","region":"충남","notice_date":"2023-03-31"}
+{"notice_id":"2023000099","name":"벨루미체 첨단","region":"광주","notice_date":"2023-04-07"}
+{"notice_id":"2023000100","name":"운정자이 시그니처","region":"경기","notice_date":"2023-05-26"}
+{"notice_id":"2023000104","name":"e편한세상 봉선 셀레스티지","region":"광주","notice_date":"2023-03-31"}
+{"notice_id":"2023000107","name":"동탄신도시 금강펜테리움 6차 센트럴파크(A59블럭)","region":"경기","notice_date":"2023-04-07"}
+{"notice_id":"2023000114","name":"중앙하이츠 금광프리미엄 아파트","region":"경기","notice_date":"2023-05-02"}
+{"notice_id":"2023000115","name":"울산 온양발리 신일해피트리 더루츠","region":"울산","notice_date":"2023-03-31"}
+{"notice_id":"2023000116","name":"봉담 중흥S-클래스 센트럴에듀","region":"경기","notice_date":"2023-04-14"}
+{"notice_id":"2023000117","name":"에코델타시티 대성베르힐 17BL","region":"부산","notice_date":"2023-04-07"}
+{"notice_id":"2023000128","name":"청주 테크노폴리스 A9BL 힐데스하임","region":"충북","notice_date":"2023-04-07"}
+{"notice_id":"2023000129","name":"시화MTV 푸르지오 디오션","region":"경기","notice_date":"2023-04-28"}
+{"notice_id":"2023000130","name":"칸타빌 더 스위트","region":"인천","notice_date":"2023-04-07"}
+{"notice_id":"2023000139","name":"e편한세상 용인역 플랫폼시티","region":"경기","notice_date":"2023-04-20"}
+{"notice_id":"2023000141","name":"해링턴 플레이스 테크노폴리스","region":"충북","notice_date":"2023-04-21"}
+{"notice_id":"2023000143","name":"서산 메이시티 아파트","region":"충남","notice_date":"2023-04-21"}
+{"notice_id":"2023000144","name":"엘리프 미아역 1단지","region":"서울","notice_date":"2023-04-13"}
+{"notice_id":"2023000145","name":"엘리프 미아역 2단지","region":"서울","notice_date":"2023-04-13"}
+{"notice_id":"2023000149","name":"해링턴 플레이스 다산파크","region":"경기","notice_date":"2023-04-21"}
+{"notice_id":"2023000158","name":"광명자이더샵포레나","region":"경기","notice_date":"2023-04-24"}
+{"notice_id":"2023000159","name":"롯데캐슬 인피니엘","region":"부산","notice_date":"2023-04-28"}
+{"notice_id":"2023000160","name":"군산 한라비발디 더프라임","region":"전북","notice_date":"2023-04-28"}
+{"notice_id":"2023000161","name":"부산에코델타시티 디에트르 더 퍼스트(28BL)","region":"부산","notice_date":"2023-05-12"}
+{"notice_id":"2023000164","name":"인천 신흥동 3가 숭의역 엘크루(조합원취소분)","region":"인천","notice_date":"2023-04-24"}
+{"notice_id":"2023000165","name":"시흥 센트럴 헤센","region":"경기","notice_date":"2023-05-04"}
+{"notice_id":"2023000174","name":"새절역 두산위브 트레지움","region":"서울","notice_date":"2023-05-03"}
+{"notice_id":"2023000177","name":"미추홀 루브루 숭의","region":"인천","notice_date":"2023-05-04"}
+{"notice_id":"2023000178","name":"신영지웰 푸르지오 테크노폴리스 센트럴","region":"충북","notice_date":"2023-04-28"}
+{"notice_id":"2023000181","name":"문수로 롯데캐슬 그랑파르크","region":"울산","notice_date":"2023-05-12"}
+{"notice_id":"2023000188","name":"오산세교 하우스토리 더센트럴","region":"경기","notice_date":"2023-06-01"}
+{"notice_id":"2023000189","name":"DMC 가재울 아이파크","region":"서울","notice_date":"2023-05-26"}
+{"notice_id":"2023000194","name":"해피투모로우 쥬디원","region":"부산","notice_date":"2023-06-09"}
+{"notice_id":"2023000195","name":"상무센트럴자이","region":"광주","notice_date":"2023-05-26"}
+{"notice_id":"2023000199","name":"부천역 청담더마크","region":"경기","notice_date":"2023-05-31"}
+{"notice_id":"2023000200","name":"대실역 블루핀34","region":"대구","notice_date":"2023-05-18"}
+{"notice_id":"2023000201","name":"인덕원 퍼스비엘","region":"경기","notice_date":"2023-05-19"}
+{"notice_id":"2023000202","name":"힐스테이트 모종 블랑루체","region":"충남","notice_date":"2023-06-16"}
+{"notice_id":"2023000211","name":"인천 검단신도시 AB19블럭 호반써밋(본청약)","region":"인천","notice_date":"2023-06-15"}
+{"notice_id":"2023000212","name":"제주 플래티움 61","region":"제주","notice_date":"2023-05-25"}
+{"notice_id":"2023000214","name":"더퍼스트 데시앙","region":"광주","notice_date":"2023-06-09"}
+{"notice_id":"2023000215","name":"수에르떼 밀양","region":"경남","notice_date":"2023-05-25"}
+{"notice_id":"2023000217","name":"서귀포 휴안1차 아파트","region":"제주","notice_date":"2023-05-26"}
+{"notice_id":"2023000218","name":"양양 금호어울림 더퍼스트","region":"강원","notice_date":"2023-06-08"}
+{"notice_id":"2023000221","name":"원주 동문 디 이스트","region":"강원","notice_date":"2023-06-09"}
+{"notice_id":"2023000223","name":"청광플러스원","region":"경기","notice_date":"2023-05-30"}
+{"notice_id":"2023000224","name":"평택 브레인시티 2BL 대광로제비앙 모아엘가","region":"경기","notice_date":"2023-06-30"}
+{"notice_id":"2023000225","name":"양산동 명지써밋","region":"광주","notice_date":"2023-06-15"}
+{"notice_id":"2023000226","name":"힐스테이트 자이 아산센텀","region":"충남","notice_date":"2023-06-02"}
+{"notice_id":"2023000228","name":"교대역 모아엘가 그랑데","region":"광주","notice_date":"2023-06-02"}
+{"notice_id":"2023000230","name":"롯데캐슬 이스트폴","region":"서울","notice_date":"2023-07-21"}
+{"notice_id":"2023000232","name":"지제역 반도체밸리 제일풍경채 2블록","region":"경기","notice_date":"2023-06-05"}
+{"notice_id":"2023000238","name":"울산 진하 한양립스 그랑블루","region":"울산","notice_date":"2024-06-28"}
+{"notice_id":"2023000240","name":"서희스타힐스 스타디움센트럴씨티","region":"인천","notice_date":"2023-07-03"}
+{"notice_id":"2023000252","name":"e편한세상 동탄 파크아너스 A56블럭(2회차)","region":"경기","notice_date":"2023-06-15"}
+{"notice_id":"2023000255","name":"서울대벤처타운역 푸르지오","region":"서울","notice_date":"2023-06-22"}
+{"notice_id":"2023000256","name":"아센시아 더 플러스","region":"부산","notice_date":"2023-07-21"}
+{"notice_id":"2023000257","name":"해운대 경동리인뷰 2차","region":"부산","notice_date":"2023-06-22"}
+{"notice_id":"2023000258","name":"인천 연희공원 호반써밋 파크에디션","region":"인천","notice_date":"2023-07-06"}
+{"notice_id":"2023000259","name":"더샵 신문그리니티","region":"경남","notice_date":"2023-07-06"}
+{"notice_id":"2023000261","name":"이안 평택 안중역(조합분양 취소분)","region":"경기","notice_date":"2023-06-15"}
+{"notice_id":"2023000262","name":"보은 대신 센텀캐슬 아파트","region":"충북","notice_date":"2023-06-16"}
+{"notice_id":"2023000267","name":"월명공원 한라비발디 온더파크","region":"충북","notice_date":"2023-06-23"}
+{"notice_id":"2023000276","name":"광주 서구 광천동 PH543","region":"광주","notice_date":"2023-06-30"}
+{"notice_id":"2023000277","name":"고창 광신프로그레스","region":"전북","notice_date":"2023-10-13"}
+{"notice_id":"2023000280","name":"진위역 서희스타힐스 더 파크뷰","region":"경기","notice_date":"2023-08-04"}
+{"notice_id":"2023000281","name":"청량리 롯데캐슬 하이루체","region":"서울","notice_date":"2023-06-30"}
+{"notice_id":"2023000282","name":"둔촌 현대수린나","region":"서울","notice_date":"2023-06-30"}
+{"notice_id":"2023000284","name":"e편한세상 원주 프리모원(1회차)","region":"강원","notice_date":"2023-07-13"}
+{"notice_id":"2023000287","name":"대연 디아이엘","region":"부산","notice_date":"2023-06-30"}
+{"notice_id":"2023000288","name":"시흥 롯데캐슬 시그니처 1블록","region":"경기","notice_date":"2023-06-30"}
+{"notice_id":"2023000289","name":"시흥 롯데캐슬 시그니처 2블록","region":"경기","notice_date":"2023-06-30"}
+{"notice_id":"2023000291","name":"유보라 신천매곡","region":"울산","notice_date":"2023-06-30"}
+{"notice_id":"2023000303","name":"광명 센트럴 아이파크","region":"경기","notice_date":"2023-07-21"}
+{"notice_id":"2023000305","name":"남해 타운하우스","region":"경남","notice_date":"2023-07-07"}
+{"notice_id":"2023000307","name":"이천중리B2-BL 우미린 트리쉐이드","region":"경기","notice_date":"2023-07-20"}
+{"notice_id":"2023000309","name":"이안 센트럴포레 장유 1단지","region":"경남","notice_date":"2023-07-03"}
+{"notice_id":"2023000310","name":"이안 센트럴포레 장유 2단지","region":"경남","notice_date":"2023-07-03"}
+{"notice_id":"2023000311","name":"청계 SK VIEW","region":"서울","notice_date":"2023-08-09"}
+{"notice_id":"2023000312","name":"에코시티 한양수자인 디에스틴 주상복합","region":"전북","notice_date":"2023-07-14"}
+{"notice_id":"2023000318","name":"인천 용현 경남아너스빌(조합원취소분)","region":"인천","notice_date":"2023-07-12"}
+{"notice_id":"2023000319","name":"춘천 레이크시티 아이파크","region":"강원","notice_date":"2023-07-07"}
+{"notice_id":"2023000324","name":"용산 호반써밋 에이디션","region":"서울","notice_date":"2023-07-14"}
+{"notice_id":"2023000325","name":"북천안자이 포레스트(2차)","region":"충남","notice_date":"2023-07-21"}
+{"notice_id":"2023000330","name":"둔산 자이 아이파크","region":"대전","notice_date":"2023-08-18"}
+{"notice_id":"2023000334","name":"일도이동 유피테르 6차","region":"제주","notice_date":"2023-07-07"}
+{"notice_id":"2023000336","name":"가양동 다우갤러리 휴리움","region":"대전","notice_date":"2023-07-07"}
+{"notice_id":"2023000337","name":"힐스테이트 속초","region":"강원","notice_date":"2023-07-21"}
+{"notice_id":"2023000338","name":"평택 고덕국제신도시 A-49블록 호반써밋 3차(본청약)","region":"경기","notice_date":"2023-07-21"}
+{"notice_id":"2023000340","name":"포레나 인천학익","region":"인천","notice_date":"2023-07-28"}
+{"notice_id":"2023000343","name":"강동 중앙하이츠 시티","region":"서울","notice_date":"2023-07-14"}
+{"notice_id":"2023000347","name":"효성해링턴 플레이스 목감역","region":"경기","notice_date":"2023-07-27"}
+{"notice_id":"2023000348","name":"경산 중방스타힐스(조합원취소분)","region":"경북","notice_date":"2023-08-02"}
+{"notice_id":"2023000351","name":"위파크 더 센트럴","region":"광주","notice_date":"2023-08-04"}
+{"notice_id":"2023000355","name":"더샵 연동애비뉴","region":"제주","notice_date":"2023-08-08"}
+{"notice_id":"2023000358","name":"수유 시그니티","region":"서울","notice_date":"2023-07-28"}
+{"notice_id":"2023000359","name":"검단신도시 롯데캐슬 넥스티엘","region":"인천","notice_date":"2023-09-22"}
+{"notice_id":"2023000364","name":"신항 마린 애시앙","region":"경남","notice_date":"2023-08-02"}
+{"notice_id":"2023000365","name":"울진 하버펠리체","region":"경북","notice_date":"2023-07-28"}
+{"notice_id":"2023000367","name":"원주자이 센트로","region":"강원","notice_date":"2023-07-28"}
+{"notice_id":"2023000370","name":"힐스테이트 신용 더리버","region":"광주","notice_date":"2023-08-08"}
+{"notice_id":"2023000380","name":"광명 소하 신원아침도시1","region":"경기","notice_date":"2023-08-18"}
+{"notice_id":"2023000381","name":"광명 소하 신원아침도시2","region":"경기","notice_date":"2023-08-18"}
+{"notice_id":"2023000382","name":"래미안 라그란데","region":"서울","notice_date":"2023-08-04"}
+{"notice_id":"2023000384","name":"대동리 나리안길 107동","region":"경남","notice_date":"2023-07-28"}
+{"notice_id":"2023000385","name":"광산센트럴파크","region":"광주","notice_date":"2023-08-24"}
+{"notice_id":"2023000391","name":"힐스테이트 첨단센트럴","region":"전남","notice_date":"2023-08-11"}
+{"notice_id":"2023000404","name":"상도 푸르지오 클라베뉴","region":"서울","notice_date":"2023-08-16"}
+{"notice_id":"2023000405","name":"군산 지곡 한라비발디 2차 은파레이크뷰","region":"전북","notice_date":"2023-08-18"}
+{"notice_id":"2023000406","name":"제일풍경채 계양 위너스카이 A블록","region":"인천","notice_date":"2023-09-01"}
+{"notice_id":"2023000407","name":"제일풍경채 계양 위너스카이 B블록","region":"인천","notice_date":"2023-09-01"}
+{"notice_id":"2023000408","name":"용인 센트레빌 그리니에","region":"경기","notice_date":"2023-08-17"}
+{"notice_id":"2023000409","name":"이룸 더 시티","region":"부산","notice_date":"2023-09-08"}
+{"notice_id":"2023000412","name":"골든렉시움","region":"전북","notice_date":"2023-08-23"}
+{"notice_id":"2023000413","name":"포천 대광로제비앙","region":"경기","notice_date":"2023-08-28"}
+{"notice_id":"2023000414","name":"호반써밋 개봉","region":"서울","notice_date":"2023-08-25"}
+{"notice_id":"2023000415","name":"e편한세상 강동 프레스티지원","region":"서울","notice_date":"2023-10-13"}
+{"notice_id":"2023000420","name":"혜성미 주상복합아파트","region":"경남","notice_date":"2023-08-23"}
+{"notice_id":"2023000421","name":"월드메르디앙 소사역 아파트","region":"경기","notice_date":"2023-08-30"}
+{"notice_id":"2023000431","name":"안양자이 더 포레스트","region":"경기","notice_date":"2023-10-13"}
+{"notice_id":"2023000433","name":"운암산공원 우미린 리버포레","region":"광주","notice_date":"2023-09-01"}
+{"notice_id":"2023000434","name":"동탄레이크파크 자연앤 e편한세상(민영주택)","region":"경기","notice_date":"2023-10-13"}
+{"notice_id":"2023000435","name":"동탄레이크파크 자연앤 e편한세상(국민주택)","region":"경기","notice_date":"2023-10-13"}
+{"notice_id":"2023000436","name":"다운 한양립스 더 퍼스트 하임","region":"울산","notice_date":"2023-12-08"}
+{"notice_id":"2023000438","name":"e편한세상 답십리 아르테포레(국민주택)","region":"서울","notice_date":"2023-09-22"}
+{"notice_id":"2023000440","name":"첨단 제일풍경채 A5블록","region":"광주","notice_date":"2023-09-15"}
+{"notice_id":"2023000441","name":"첨단 제일풍경채 A2블록","region":"전남","notice_date":"2023-09-15"}
+{"notice_id":"2023000442","name":"오목천역 더리브","region":"경기","notice_date":"2023-09-01"}
+{"notice_id":"2023000443","name":"더샵 강동센트럴시티","region":"서울","notice_date":"2023-10-06"}
+{"notice_id":"2023000444","name":"강릉자이르네 디오션","region":"강원","notice_date":"2023-09-22"}
+{"notice_id":"2023000445","name":"다산 유보라 마크뷰","region":"경기","notice_date":"2023-09-07"}
+{"notice_id":"2023000448","name":"e편한세상 검단 웰카운티(국민주택)","region":"인천","notice_date":"2023-09-22"}
+{"notice_id":"2023000449","name":"e편한세상 검단 웰카운티(민영주택)","region":"인천","notice_date":"2023-09-22"}
+{"notice_id":"2023000450","name":"문수로 금호어울림 더 퍼스트","region":"울산","notice_date":"2023-09-08"}
+{"notice_id":"2023000451","name":"더 비치 푸르지오 써밋","region":"부산","notice_date":"2023-09-08"}
+{"notice_id":"2023000452","name":"동인 태왕아너스 라플란드","region":"대구","notice_date":"2024-05-17"}
+{"notice_id":"2023000453","name":"더샵 오창프레스티지","region":"충북","notice_date":"2023-09-11"}
+{"notice_id":"2023000457","name":"보문 센트럴 아이파크","region":"서울","notice_date":"2023-09-15"}
+{"notice_id":"2023000461","name":"광주 선운2지구 예다음(B-2블록)(본청약)","region":"광주","notice_date":"2023-09-15"}
+{"notice_id":"2023000462","name":"광양 세미존서희스타힐스","region":"전남","notice_date":"2023-09-13"}
+{"notice_id":"2023000463","name":"월드메르디앙 송도","region":"인천","notice_date":"2023-09-25"}
+{"notice_id":"2023000465","name":"힐스테이트 관악센트씨엘","region":"서울","notice_date":"2023-09-15"}
+{"notice_id":"2023000466","name":"가곡동 수에르떼","region":"경남","notice_date":"2023-09-12"}
+{"notice_id":"2023000472","name":"천호역 마에스트로","region":"서울","notice_date":"2023-10-12"}
+{"notice_id":"2023000473","name":"오산세교2지구 A-3블록 파라곤","region":"경기","notice_date":"2023-11-24"}
+{"notice_id":"2023000474","name":"일도이동 유피테르 6차","region":"제주","notice_date":"2023-09-18"}
+{"notice_id":"2023000477","name":"강릉 오션시티 아이파크","region":"강원","notice_date":"2023-10-06"}
+{"notice_id":"2023000478","name":"더샵 의정부역 링크시티","region":"경기","notice_date":"2023-10-27"}
+{"notice_id":"2023000479","name":"인천검단신도시 디에트르 더 에듀(AA20BL)","region":"인천","notice_date":"2023-10-06"}
+{"notice_id":"2023000480","name":"트리우스 광명","region":"경기","notice_date":"2023-10-06"}
+{"notice_id":"2023000481","name":"오산세교2지구 A-13블록 호반써밋 본청약","region":"경기","notice_date":"2023-09-22"}
+{"notice_id":"2023000482","name":"일루미스테이트(보류지)","region":"경기","notice_date":"2023-09-22"}
+{"notice_id":"2023000484","name":"보령 엘리체 헤리티지","region":"충남","notice_date":"2023-12-15"}
+{"notice_id":"2023000489","name":"성남판교 산운마을12단지 공가세대 일반공급","region":"경기","notice_date":"2023-09-25"}
+{"notice_id":"2023000490","name":"성남판교 산운마을11단지 판교포레라움 공가세대 일반공급","region":"경기","notice_date":"2023-09-25"}
+{"notice_id":"2023000491","name":"성남판교 봇들마을3단지 휴먼시아 공가세대 일반공급","region":"경기","notice_date":"2023-09-25"}
+{"notice_id":"2023000495","name":"성남판교 판교원마을 12단지 힐스테이트 공가세대 일반공급","region":"경기","notice_date":"2023-09-25"}
+{"notice_id":"2023000496","name":"성남판교 산운마을 13단지 데시앙 공가세대 일반공급","region":"경기","notice_date":"2023-09-25"}
+{"notice_id":"2023000499","name":"디오르나인 안양역","region":"경기","notice_date":"2023-10-06"}
+{"notice_id":"2023000502","name":"힐스테이트 수원파크포레","region":"경기","notice_date":"2023-10-05"}
+{"notice_id":"2023000506","name":"한동 화개리 에코리브","region":"경북","notice_date":"2023-10-06"}
+{"notice_id":"2023000519","name":"부천 JY 포에시아","region":"경기","notice_date":"2023-10-23"}
+{"notice_id":"2023000524","name":"더샵 소양스타리버","region":"강원","notice_date":"2023-10-06"}
+{"notice_id":"2023000525","name":"구미 그랑포레 데시앙","region":"경북","notice_date":"2023-10-06"}
+{"notice_id":"2023000526","name":"금정역 개성로니엘","region":"경기","notice_date":"2023-10-12"}
+{"notice_id":"2023000527","name":"힐스테이트 더웨이브시티","region":"경기","notice_date":"2023-10-13"}
+{"notice_id":"2023000528","name":"의정부 푸르지오 클라시엘","region":"경기","notice_date":"2023-10-27"}
+{"notice_id":"2023000530","name":"의왕 센트라인 데시앙","region":"경기","notice_date":"2023-10-30"}
+{"notice_id":"2023000532","name":"청계리버뷰자이","region":"서울","notice_date":"2023-12-01"}
+{"notice_id":"2023000534","name":"부산 에코델타시티 16블록 중흥S-클래스","region":"부산","notice_date":"2023-10-13"}
+{"notice_id":"2023000535","name":"이천자이 더 리체","region":"경기","notice_date":"2023-10-20"}
+{"notice_id":"2023000537","name":"동탄신도시 금강펜테리움 7차 센트럴파크","region":"경기","notice_date":"2023-10-20"}
+{"notice_id":"2023000540","name":"철산자이 브리에르","region":"경기","notice_date":"2023-10-20"}
+{"notice_id":"2023000543","name":"울산 다운2지구 우미린 더 시그니처 본청약","region":"울산","notice_date":"2023-10-20"}
+{"notice_id":"2023000544","name":"관저 푸르지오 센트럴파크 1단지","region":"대전","notice_date":"2023-10-20"}
+{"notice_id":"2023000545","name":"관저 푸르지오 센트럴파크 2단지","region":"대전","notice_date":"2023-10-20"}
+{"notice_id":"2023000546","name":"논산 푸르지오 더 퍼스트","region":"충남","notice_date":"2023-10-20"}
+{"notice_id":"2023000548","name":"이문 아이파크 자이","region":"서울","notice_date":"2023-10-20"}
+{"notice_id":"2023000549","name":"탕정 푸르지오 리버파크","region":"충남","notice_date":"2023-10-25"}
+{"notice_id":"2023000552","name":"군산 레이크시티 아이파크","region":"전북","notice_date":"2023-10-20"}
+{"notice_id":"2023000555","name":"도봉 금호어울림 리버파크","region":"서울","notice_date":"2023-10-27"}
+{"notice_id":"2023000557","name":"두산위브더제니스 센트럴 계양","region":"인천","notice_date":"2023-12-22"}
+{"notice_id":"2023000558","name":"제일풍경채 검단Ⅳ","region":"인천","notice_date":"2023-11-27"}
+{"notice_id":"2023000560","name":"화성동탄 센트럴포레스트 공가세대 일반공급","region":"경기","notice_date":"2023-10-25"}
+{"notice_id":"2023000561","name":"오산세교 세마역에듀파크 공가세대 일반공급","region":"경기","notice_date":"2023-10-25"}
+{"notice_id":"2023000562","name":"힐스테이트 e편한세상 문정","region":"서울","notice_date":"2023-11-03"}
+{"notice_id":"2023000563","name":"오산세교 센트럴파크 공가세대 일반공급","region":"경기","notice_date":"2023-10-25"}
+{"notice_id":"2023000565","name":"회천중앙역 대광로제비앙(본청약)","region":"경기","notice_date":"2023-10-27"}
+{"notice_id":"2023000566","name":"오션 월드메르디앙 더 리치먼드","region":"경남","notice_date":"2023-11-03"}
+{"notice_id":"2023000567","name":"위파크 일곡공원","region":"광주","notice_date":"2024-02-06"}
+{"notice_id":"2023000568","name":"춘천 금호어울림 더 퍼스트","region":"강원","notice_date":"2023-11-03"}
+{"notice_id":"2023000570","name":"용인 에버랜드역 칸타빌","region":"경기","notice_date":"2023-11-06"}
+{"notice_id":"2023000575","name":"아산 신창1차 광신프로그레스","region":"충남","notice_date":"2023-12-08"}
+{"notice_id":"2023000577","name":"임실 고운라피네 더 퍼스트","region":"전북","notice_date":"2023-11-17"}
+{"notice_id":"2023000579","name":"고촌센트럴자이","region":"경기","notice_date":"2023-10-26"}
+{"notice_id":"2023000583","name":"운정3 제일풍경채(A46BL) (본청약)","region":"경기","notice_date":"2023-11-10"}
+{"notice_id":"2023000585","name":"파주 운정신도시 우미 린 더 센텀","region":"경기","notice_date":"2023-11-03"}
+{"notice_id":"2023000589","name":"소사역 롯데캐슬 더 뉴엘","region":"경기","notice_date":"2023-11-27"}
+{"notice_id":"2023000593","name":"힐스테이트 금오 더퍼스트","region":"경기","notice_date":"2023-10-31"}
+{"notice_id":"2023000598","name":"효성해링턴 플레이스 군산","region":"전북","notice_date":"2024-07-25"}
+{"notice_id":"2023000601","name":"도마 포레나해모로","region":"대전","notice_date":"2023-11-17"}
+{"notice_id":"2023000603","name":"문현 푸르지오 트레시엘","region":"부산","notice_date":"2023-11-10"}
+{"notice_id":"2023000607","name":"시청역 해모로 센티아","region":"부산","notice_date":"2023-11-03"}
+{"notice_id":"2023000608","name":"마포 푸르지오 어반피스","region":"서울","notice_date":"2023-11-24"}
+{"notice_id":"2023000609","name":"위파크 안동 호반","region":"경북","notice_date":"2023-11-09"}
+{"notice_id":"2023000610","name":"더폴 디오션","region":"부산","notice_date":"2023-11-17"}
+{"notice_id":"2023000612","name":"후포 라온하이츠","region":"경북","notice_date":"2023-12-28"}
+{"notice_id":"2023000617","name":"판교TH212","region":"경기","notice_date":"2024-02-08"}
+{"notice_id":"2023000620","name":"문수로 아르티스","region":"울산","notice_date":"2023-12-29"}
+{"notice_id":"2023000621","name":"청주 가경 아이파크 6단지","region":"충북","notice_date":"2023-11-24"}
+{"notice_id":"2023000623","name":"고양 장항 제일풍경채","region":"경기","notice_date":"2023-12-08"}
+{"notice_id":"2023000624","name":"서산 센트럴 아이파크","region":"충남","notice_date":"2023-12-01"}
+{"notice_id":"2023000625","name":"해링턴 마레","region":"부산","notice_date":"2023-11-16"}
+{"notice_id":"2023000627","name":"운서역 대라수 어썸에듀","region":"인천","notice_date":"2023-11-17"}
+{"notice_id":"2023000628","name":"부산에코델타시티 디에트르 그랑루체(13BL)","region":"부산","notice_date":"2023-11-24"}
+{"notice_id":"2023000630","name":"강릉 모아미래도 오션리버","region":"강원","notice_date":"2023-11-24"}
+{"notice_id":"2023000633","name":"원봉공원 힐데스하임","region":"충북","notice_date":"2023-11-24"}
+{"notice_id":"2023000634","name":"덕계역 진산 블루시엘","region":"경기","notice_date":"2023-12-20"}
+{"notice_id":"2023000635","name":"영주자이 시그니처","region":"경북","notice_date":"2023-12-06"}
+{"notice_id":"2023000637","name":"이천중리B1-BL 우미린 어반퍼스트","region":"경기","notice_date":"2023-11-30"}
+{"notice_id":"2023000638","name":"아산 탕정지구 2-A12BL 대광로제비앙(본청약)","region":"충남","notice_date":"2023-12-04"}
+{"notice_id":"2023000640","name":"왕길역 로열파크씨티 푸르지오","region":"인천","notice_date":"2023-11-24"}
+{"notice_id":"2023000641","name":"매교역 팰루시드","region":"경기","notice_date":"2023-12-15"}
+{"notice_id":"2023000642","name":"e편한세상 제물포역 파크메종","region":"인천","notice_date":"2023-11-23"}
+{"notice_id":"2023000643","name":"연제첨단 광신프로그레스","region":"광주","notice_date":"2023-12-15"}
+{"notice_id":"2023000645","name":"아틀리에 933","region":"부산","notice_date":"2023-11-24"}
+{"notice_id":"2023000646","name":"외도일동 제이시티팰리스 3차","region":"제주","notice_date":"2023-12-15"}
+{"notice_id":"2023000647","name":"삼익 더 랩소디","region":"서울","notice_date":"2023-11-27"}
+{"notice_id":"2023000648","name":"스위트캐슬 더프라임","region":"경남","notice_date":"2023-12-01"}
+{"notice_id":"2023000652","name":"롯데캐슬 시그니처 중앙","region":"경기","notice_date":"2023-12-08"}
+{"notice_id":"2023000654","name":"파주 운정신도시 우미 린 파크힐스(본청약)","region":"경기","notice_date":"2023-12-08"}
+{"notice_id":"2023000656","name":"힐스테이트 더 운정","region":"경기","notice_date":"2023-12-08"}
+{"notice_id":"2023000657","name":"힐스테이트 가양 더와이즈","region":"대전","notice_date":"2023-12-08"}
+{"notice_id":"2023000658","name":"안성당왕 경남아너스빌 하이스트","region":"경기","notice_date":"2023-12-14"}
+{"notice_id":"2023000659","name":"영우 트리지움 2차 주상복합 아파트","region":"울산","notice_date":"2023-12-15"}
+{"notice_id":"2023000660","name":"평택 브레인시티 중흥S-클래스","region":"경기","notice_date":"2023-12-15"}
+{"notice_id":"2023000666","name":"청주 동일하이빌 파크레인 2단지","region":"충북","notice_date":"2023-12-08"}
+{"notice_id":"2023000668","name":"제주 중부공원 제일풍경채 센트럴파크","region":"제주","notice_date":"2024-02-16"}
+{"notice_id":"2023000669","name":"동래 롯데캐슬 시그니처","region":"부산","notice_date":"2023-12-15"}
+{"notice_id":"2023000670","name":"김해 삼계 푸르지오 센트럴파크","region":"경남","notice_date":"2023-12-15"}
+{"notice_id":"2023000671","name":"라 테라스 PH42","region":"대전","notice_date":"2024-05-24"}
+{"notice_id":"2023000672","name":"어반클라쎄목동","region":"서울","notice_date":"2023-12-19"}
+{"notice_id":"2023000673","name":"이천 롯데캐슬 센트럴 페라즈 스카이","region":"경기","notice_date":"2024-02-28"}
+{"notice_id":"2023000674","name":"지제역 반도체밸리 쌍용더플래티넘","region":"경기","notice_date":"2023-12-15"}
+{"notice_id":"2023000675","name":"익산배산 제일풍경채 에듀파크 공가세대 일반공급","region":"전북","notice_date":"2023-12-15"}
+{"notice_id":"2023000676","name":"에스아이팰리스 강동 센텀Ⅱ","region":"서울","notice_date":"2023-12-15"}
+{"notice_id":"2023000677","name":"익산 피렌채","region":"전북","notice_date":"2024-01-05"}
+{"notice_id":"2023000681","name":"안성 하우스토리 퍼스트시티","region":"경기","notice_date":"2023-12-29"}
+{"notice_id":"2023000682","name":"포제스 한강","region":"서울","notice_date":"2024-01-12"}
+{"notice_id":"2023000683","name":"e편한세상 원주 프리모원(2회차)","region":"강원","notice_date":"2024-01-19"}
+{"notice_id":"2023000684","name":"역곡역 아테움 스위첸","region":"경기","notice_date":"2023-12-22"}
+{"notice_id":"2023000685","name":"쌍용 더 플래티넘 스카이","region":"강원","notice_date":"2023-12-22"}
+{"notice_id":"2023000688","name":"광명자이힐스테이트SKVIEW","region":"경기","notice_date":"2023-12-22"}
+{"notice_id":"2023000689","name":"어등산 진아리채 리버필드","region":"광주","notice_date":"2024-01-09"}
+{"notice_id":"2023000691","name":"인천 검단신도시 AB20-2블록 중흥S-클래스 에듀파크(본청약)","region":"인천","notice_date":"2023-12-29"}
+{"notice_id":"2023000694","name":"강릉 유블레스 리센트","region":"강원","notice_date":"2024-01-05"}
+{"notice_id":"2023000698","name":"보해 썬시티 리버파크","region":"부산","notice_date":"2023-12-22"}
+{"notice_id":"2023000700","name":"e편한세상 신곡 시그니처뷰","region":"경기","notice_date":"2024-01-11"}
+{"notice_id":"2023000703","name":"더샵 광양레이크센텀 (1회차)","region":"전남","notice_date":"2024-01-19"}
+{"notice_id":"2023000704","name":"제천 신백 선광로즈웰아파트","region":"충북","notice_date":"2023-12-29"}
+{"notice_id":"2023000705","name":"e편한세상 번영로 리더스포레","region":"울산","notice_date":"2024-01-31"}
+{"notice_id":"2023000706","name":"더샵 탕정인피니티시티","region":"충남","notice_date":"2023-12-22"}
+{"notice_id":"2023000707","name":"제일풍경채 검단Ⅲ 본청약","region":"인천","notice_date":"2024-01-10"}
+{"notice_id":"2023000708","name":"더샵 금정위버시티","region":"부산","notice_date":"2024-02-23"}
+{"notice_id":"2023000710","name":"영통역자이 프라시엘","region":"경기","notice_date":"2023-12-29"}
+{"notice_id":"2023000716","name":"풍경아파트","region":"부산","notice_date":"2024-04-26"}
+{"notice_id":"2023000720","name":"서광교 한라비발디 레이크포레","region":"경기","notice_date":"2024-01-18"}
+{"notice_id":"2023000721","name":"평택 브레인시티 5BL 대광로제비앙 그랜드센텀","region":"경기","notice_date":"2024-01-26"}
+{"notice_id":"2024000001","name":"더샵 둔촌포레","region":"서울","notice_date":"2024-02-29"}
+{"notice_id":"2024000004","name":"e편한세상 검단 에코비스타","region":"인천","notice_date":"2024-02-22"}
+{"notice_id":"2024000007","name":"송내역 푸르지오 센트비엔","region":"경기","notice_date":"2024-01-26"}
+{"notice_id":"2024000008","name":"홍성2차 승원팰리체 시그니처","region":"충남","notice_date":"2024-01-19"}
+{"notice_id":"2024000009","name":"e편한세상 신정 스카이하임","region":"울산","notice_date":"2024-02-23"}
+{"notice_id":"2024000012","name":"영통자이 센트럴파크","region":"경기","notice_date":"2024-02-07"}
+{"notice_id":"2024000013","name":"동해발한석미모닝파크","region":"강원","notice_date":"2024-01-26"}
+{"notice_id":"2024000016","name":"힐스테이트 더샵 상생공원 2단지","region":"경북","notice_date":"2024-01-26"}
+{"notice_id":"2024000018","name":"테넌바움294 Ⅰ","region":"부산","notice_date":"2024-01-26"}
+{"notice_id":"2024000019","name":"테넌바움294 Ⅱ","region":"부산","notice_date":"2024-01-26"}
+{"notice_id":"2024000024","name":"공주월송지구 경남아너스빌","region":"충남","notice_date":"2024-01-26"}
+{"notice_id":"2024000025","name":"온양발리 한양립스 더퍼스트(조합원 취소분)","region":"울산","notice_date":"2024-06-19"}
+{"notice_id":"2024000026","name":"반고개역 푸르지오","region":"대구","notice_date":"2024-02-02"}
+{"notice_id":"2024000027","name":"장성 남양휴튼 리버파크","region":"전남","notice_date":"2024-01-26"}
+{"notice_id":"2024000028","name":"힐스테이트 중외공원 2블록","region":"광주","notice_date":"2024-01-26"}
+{"notice_id":"2024000029","name":"힐스테이트 중외공원 3블록","region":"광주","notice_date":"2024-01-26"}
+{"notice_id":"2024000031","name":"두산위브더제니스 센트럴 양정","region":"부산","notice_date":"2024-01-26"}
+{"notice_id":"2024000033","name":"메이플자이","region":"서울","notice_date":"2024-01-26"}
+{"notice_id":"2024000042","name":"광주 송암공원 중흥S-클래스 SK VIEW","region":"광주","notice_date":"2024-02-16"}
+{"notice_id":"2024000044","name":"서신 더샵 비발디","region":"전북","notice_date":"2024-02-16"}
+{"notice_id":"2024000045","name":"평택 푸르지오 센터파인","region":"경기","notice_date":"2024-02-26"}
+{"notice_id":"2024000048","name":"힐스테이트 가장더퍼스트","region":"대전","notice_date":"2024-05-03"}
+{"notice_id":"2024000049","name":"인제 라포레 아파트","region":"강원","notice_date":"2024-09-24"}
+{"notice_id":"2024000050","name":"이천 서희스타힐스 SKY","region":"경기","notice_date":"2024-02-28"}
+{"notice_id":"2024000051","name":"광주 탄벌 서희스타힐스 1단지","region":"경기","notice_date":"2024-02-20"}
+{"notice_id":"2024000052","name":"광주 탄벌 서희스타힐스 2단지","region":"경기","notice_date":"2024-02-20"}
+{"notice_id":"2024000058","name":"힐스테이트 어울림 청주사직","region":"충북","notice_date":"2024-02-28"}
+{"notice_id":"2024000059","name":"봉산공원 첨단 제일풍경채","region":"광주","notice_date":"2024-02-23"}
+{"notice_id":"2024000060","name":"휴먼빌 일산 클래스원","region":"경기","notice_date":"2024-02-16"}
+{"notice_id":"2024000061","name":"에스아이팰리스 올림픽공원","region":"서울","notice_date":"2024-02-23"}
+{"notice_id":"2024000062","name":"역북 서희스타힐스 프라임시티","region":"경기","notice_date":"2024-02-28"}
+{"notice_id":"2024000063","name":"삼문 시그니처 웰가","region":"경남","notice_date":"2024-02-23"}
+{"notice_id":"2024000064","name":"힐스테이트 두정역","region":"충남","notice_date":"2024-02-16"}
+{"notice_id":"2024000066","name":"분당 금호어울림 그린파크","region":"경기","notice_date":"2024-02-29"}
+{"notice_id":"2024000067","name":"울진후포 오션더캐슬","region":"경북","notice_date":"2024-02-16"}
+{"notice_id":"2024000073","name":"고성석미모닝파크","region":"강원","notice_date":"2024-02-28"}
+{"notice_id":"2024000074","name":"경희궁 유보라","region":"서울","notice_date":"2024-02-22"}
+{"notice_id":"2024000075","name":"냉정역 비스타동원","region":"부산","notice_date":"2024-02-23"}
+{"notice_id":"2024000078","name":"천안역 경남아너스빌 어반하이츠","region":"충남","notice_date":"2024-02-22"}
+{"notice_id":"2024000079","name":"상무 양우내안애 퍼스트힐","region":"광주","notice_date":"2024-02-15"}
+{"notice_id":"2024000080","name":"두산위브더제니스 센트럴 용인","region":"경기","notice_date":"2024-02-29"}
+{"notice_id":"2024000081","name":"e편한세상 평촌 어반밸리","region":"경기","notice_date":"2024-02-29"}
+{"notice_id":"2024000082","name":"힐스테이트 문수로 센트럴","region":"울산","notice_date":"2024-02-23"}
+{"notice_id":"2024000083","name":"한화포레나 안산고잔2차","region":"경기","notice_date":"2024-02-29"}
+{"notice_id":"2024000085","name":"더폴 울산신정","region":"울산","notice_date":"2024-02-29"}
+{"notice_id":"2024000086","name":"대전 성남 우미린 뉴시티","region":"대전","notice_date":"2024-02-29"}
+{"notice_id":"2024000087","name":"송도자이풍경채 그라노블 1단지","region":"인천","notice_date":"2024-02-29"}
+{"notice_id":"2024000088","name":"송도자이풍경채 그라노블 2단지","region":"인천","notice_date":"2024-02-29"}
+{"notice_id":"2024000089","name":"송도자이풍경채 그라노블 3단지","region":"인천","notice_date":"2024-02-29"}
+{"notice_id":"2024000090","name":"송도자이풍경채 그라노블 4단지","region":"인천","notice_date":"2024-02-29"}
+{"notice_id":"2024000091","name":"송도자이풍경채 그라노블 5단지","region":"인천","notice_date":"2024-02-29"}
+{"notice_id":"2024000094","name":"지제역 반도체밸리 해링턴 플레이스","region":"경기","notice_date":"2024-02-29"}
+{"notice_id":"2024000102","name":"아산 탕정 삼성트라팰리스","region":"충남","notice_date":"2024-03-29"}
+{"notice_id":"2024000106","name":"검단 스타힐스 가현숲","region":"인천","notice_date":"2024-04-26"}
+{"notice_id":"2024000107","name":"개봉 루브루","region":"서울","notice_date":"2024-04-19"}
+{"notice_id":"2024000110","name":"e편한세상 서대전역 센트로","region":"대전","notice_date":"2024-03-26"}
+{"notice_id":"2024000111","name":"대구 범어 아이파크","region":"대구","notice_date":"2024-03-29"}
+{"notice_id":"2024000112","name":"e편한세상 금정 메종카운티","region":"부산","notice_date":"2024-04-05"}
+{"notice_id":"2024000113","name":"김해 구산 롯데캐슬 시그니처","region":"경남","notice_date":"2024-05-24"}
+{"notice_id":"2024000120","name":"평택화양 서희스타힐스 센트럴파크 2차","region":"경기","notice_date":"2024-04-16"}
+{"notice_id":"2024000122","name":"부산장안지구 디에트르 디 오션(B3BL) 본청약","region":"부산","notice_date":"2024-04-05"}
+{"notice_id":"2024000124","name":"일광 노르웨이숲 오션포레","region":"부산","notice_date":"2024-04-12"}
+{"notice_id":"2024000127","name":"중앙공원 롯데캐슬 시그니처 1BL","region":"광주","notice_date":"2024-04-05"}
+{"notice_id":"2024000128","name":"중앙공원 롯데캐슬 시그니처 2-1BL","region":"광주","notice_date":"2024-04-05"}
+{"notice_id":"2024000129","name":"중앙공원 롯데캐슬 시그니처 2-2BL","region":"광주","notice_date":"2024-04-05"}
+{"notice_id":"2024000145","name":"봉동 한양립스 센텀포레","region":"전북","notice_date":"2024-05-03"}
+{"notice_id":"2024000146","name":"힐스테이트 죽림더프라우드 A2BL(민영주택)","region":"전남","notice_date":"2024-04-12"}
+{"notice_id":"2024000147","name":"힐스테이트 죽림더프라우드 A2BL(공공분양주택)","region":"전남","notice_date":"2024-04-12"}
+{"notice_id":"2024000148","name":"힐스테이트 죽림더프라우드 A4BL(공공분양주택)","region":"전남","notice_date":"2024-04-12"}
+{"notice_id":"2024000149","name":"운암자이포레나 퍼스티체 1단지","region":"광주","notice_date":"2024-04-05"}
+{"notice_id":"2024000150","name":"운암자이포레나 퍼스티체 2단지","region":"광주","notice_date":"2024-04-05"}
+{"notice_id":"2024000151","name":"운암자이포레나 퍼스티체 3단지","region":"광주","notice_date":"2024-04-05"}
+{"notice_id":"2024000152","name":"이천자이 더 레브","region":"경기","notice_date":"2024-05-10"}
+{"notice_id":"2024000153","name":"유성 하늘채 하이에르","region":"대전","notice_date":"2024-04-04"}
+{"notice_id":"2024000154","name":"성남 복정1지구 B3블록 엘리프 남위례역 에듀포레(본청약)","region":"경기","notice_date":"2024-04-05"}
+{"notice_id":"2024000156","name":"계양 롯데캐슬 파크시티 2단지(공 4블럭)","region":"인천","notice_date":"2024-04-19"}
+{"notice_id":"2024000158","name":"영종 진아레히","region":"인천","notice_date":"2024-04-12"}
+{"notice_id":"2024000159","name":"김제 검산 예다음","region":"전북","notice_date":"2024-04-25"}
+{"notice_id":"2024000164","name":"광명 롯데캐슬 시그니처","region":"경기","notice_date":"2024-04-25"}
+{"notice_id":"2024000165","name":"원주 푸르지오 더 센트럴","region":"강원","notice_date":"2024-04-19"}
+{"notice_id":"2024000166","name":"김포 북변 우미 린 파크리브","region":"경기","notice_date":"2024-05-09"}
+{"notice_id":"2024000167","name":"동래 에코팰리스 아시아드","region":"부산","notice_date":"2024-04-12"}
+{"notice_id":"2024000168","name":"금정역 푸르지오 그랑블","region":"경기","notice_date":"2024-06-07"}
+{"notice_id":"2024000170","name":"하이페리온 골드","region":"경남","notice_date":"2024-04-18"}
+{"notice_id":"2024000171","name":"문화자이SKVIEW","region":"대전","notice_date":"2024-04-18"}
+{"notice_id":"2024000172","name":"대덕읍 더포레스트 에코파크","region":"전남","notice_date":"2024-04-09"}
+{"notice_id":"2024000173","name":"e편한세상 부평 그랑힐스(보류지)","region":"인천","notice_date":"2024-04-19"}
+{"notice_id":"2024000174","name":"래미안 원베일리(조합원 취소분)","region":"서울","notice_date":"2024-05-10"}
+{"notice_id":"2024000175","name":"부천 원미 동문 디 이스트","region":"경기","notice_date":"2024-04-24"}
+{"notice_id":"2024000176","name":"오산역 금강펜테리움 센트럴파크(A8블록)","region":"경기","notice_date":"2024-04-26"}
+{"notice_id":"2024000177","name":"평택 화양 동문 디 이스트","region":"경기","notice_date":"2024-04-25"}
+{"notice_id":"2024000178","name":"울산 우정 한라비발디","region":"울산","notice_date":"2024-05-24"}
+{"notice_id":"2024000179","name":"익산 부송 아이파크","region":"전북","notice_date":"2024-04-18"}
+{"notice_id":"2024000181","name":"라엘에스","region":"울산","notice_date":"2024-04-30"}
+{"notice_id":"2024000182","name":"배방 필하우스 리버시티","region":"충남","notice_date":"2024-04-26"}
+{"notice_id":"2024000187","name":"힐스테이트 황금역 리저브 1단지","region":"대구","notice_date":"2024-04-30"}
+{"notice_id":"2024000188","name":"힐스테이트 황금역 리저브 2단지","region":"대구","notice_date":"2024-04-30"}
+{"notice_id":"2024000189","name":"여주역자이 헤리티지","region":"경기","notice_date":"2024-05-03"}
+{"notice_id":"2024000194","name":"더샵 탕정인피니티시티 2차","region":"충남","notice_date":"2024-04-26"}
+{"notice_id":"2024000195","name":"영동군 매천리 골든렉시움","region":"충북","notice_date":"2024-06-11"}
+{"notice_id":"2024000207","name":"양평 하늘채 센트로힐스","region":"경기","notice_date":"2024-05-10"}
+{"notice_id":"2024000208","name":"서대문 센트럴 아이파크","region":"서울","notice_date":"2024-05-17"}
+{"notice_id":"2024000209","name":"오산세교2 한신더휴(A16블록)","region":"경기","notice_date":"2024-05-10"}
+{"notice_id":"2024000210","name":"해링턴 스퀘어 신흥역","region":"경기","notice_date":"2024-09-13"}
+{"notice_id":"2024000211","name":"더샵 속초프라임뷰","region":"강원","notice_date":"2024-05-31"}
+{"notice_id":"2024000213","name":"e편한세상 시티 원당","region":"경기","notice_date":"2024-06-07"}
+{"notice_id":"2024000214","name":"파주 운정3 이지더원(A44BL)","region":"경기","notice_date":"2024-06-28"}
+{"notice_id":"2024000215","name":"무거 비스타동원","region":"울산","notice_date":"2024-10-11"}
+{"notice_id":"2024000216","name":"신영지웰 평택화양","region":"경기","notice_date":"2024-05-24"}
+{"notice_id":"2024000217","name":"고덕국제신도시 서한이다음 그레이튼","region":"경기","notice_date":"2024-05-31"}
+{"notice_id":"2024000218","name":"에코시티 더샵4차","region":"전북","notice_date":"2024-05-24"}
+{"notice_id":"2024000219","name":"두산위브더제니스 센트럴시티","region":"대구","notice_date":"2024-05-17"}
+{"notice_id":"2024000220","name":"계룡 펠리피아","region":"충남","notice_date":"2024-05-24"}
+{"notice_id":"2024000221","name":"탕정 푸르지오 센터파크","region":"충남","notice_date":"2024-12-20"}
+{"notice_id":"2024000222","name":"효성해링턴 플레이스 동수원","region":"경기","notice_date":"2024-05-16"}
+{"notice_id":"2024000226","name":"강변역 센트럴 아이파크","region":"서울","notice_date":"2024-05-31"}
+{"notice_id":"2024000229","name":"동래사적공원 대광로제비앙","region":"부산","notice_date":"2024-05-31"}
+{"notice_id":"2024000234","name":"양정 롯데캐슬 프론티엘","region":"부산","notice_date":"2024-05-31"}
+{"notice_id":"2024000236","name":"홍천 에듀포레 휴티스","region":"강원","notice_date":"2024-06-07"}
+{"notice_id":"2024000237","name":"아너스 웰가 진주","region":"경남","notice_date":"2024-05-31"}
+{"notice_id":"2024000238","name":"지음 시그너스 인 동래","region":"부산","notice_date":"2024-05-27"}
+{"notice_id":"2024000240","name":"e편한세상 범일 국제금융시티","region":"부산","notice_date":"2024-05-31"}
+{"notice_id":"2024000241","name":"그란츠 리버파크","region":"서울","notice_date":"2024-07-25"}
+{"notice_id":"2024000242","name":"힐스테이트 청주센트럴 2차","region":"충북","notice_date":"2024-06-14"}
+{"notice_id":"2024000243","name":"리아츠 더 인천","region":"인천","notice_date":"2024-06-07"}
+{"notice_id":"2024000244","name":"순천그랜드파크자이","region":"전남","notice_date":"2024-06-14"}
+{"notice_id":"2024000245","name":"동작 보라매역 프리센트","region":"서울","notice_date":"2024-06-14"}
+{"notice_id":"2024000246","name":"서산 테크노밸리 고운하이츠","region":"충남","notice_date":"2024-06-05"}
+{"notice_id":"2024000249","name":"과천 디에트르 퍼스티지(S2BL)","region":"경기","notice_date":"2024-06-20"}
+{"notice_id":"2024000254","name":"동탄2신도시 동탄역 대방 엘리움 더 시그니처(C18BL)","region":"경기","notice_date":"2024-06-28"}
+{"notice_id":"2024000257","name":"금강드림피아 5차","region":"경남","notice_date":"2024-07-12"}
+{"notice_id":"2024000260","name":"롯데캐슬 위너스포레","region":"경기","notice_date":"2024-06-14"}
+{"notice_id":"2024000261","name":"더샵 송도마리나베이 입주자모집공고 (조합원 자격상실세대 2회차)","region":"인천","notice_date":"2024-06-27"}
+{"notice_id":"2024000263","name":"힐스테이트 화순 2차","region":"전남","notice_date":"2024-06-07"}
+{"notice_id":"2024000264","name":"청주테크노폴리스 아테라(A8블록)","region":"충북","notice_date":"2024-06-21"}
+{"notice_id":"2024000265","name":"산성역 헤리스톤","region":"경기","notice_date":"2024-06-21"}
+{"notice_id":"2024000276","name":"대상 웰라움 홍천","region":"강원","notice_date":"2024-06-21"}
+{"notice_id":"2024000277","name":"고양 장항 카이브 유보라","region":"경기","notice_date":"2024-06-20"}
+{"notice_id":"2024000278","name":"제일풍경채 운정","region":"경기","notice_date":"2024-07-12"}
+{"notice_id":"2024000279","name":"마포자이힐스테이트 라첼스","region":"서울","notice_date":"2024-06-21"}
+{"notice_id":"2024000282","name":"성남 금토지구 A-3블록 판교테크노밸리 중흥S-클래스(본청약)","region":"경기","notice_date":"2024-06-28"}
+{"notice_id":"2024000284","name":"푸르지오 라디우스 파크","region":"서울","notice_date":"2024-07-05"}
+{"notice_id":"2024000285","name":"원주 세경5차아파트","region":"강원","notice_date":"2024-06-27"}
+{"notice_id":"2024000286","name":"더샵 리오몬트","region":"부산","notice_date":"2024-06-28"}
+{"notice_id":"2024000288","name":"쌍용 더 플래티넘 네이처","region":"대전","notice_date":"2024-06-27"}
+{"notice_id":"2024000290","name":"힐스테이트 이천역 1단지","region":"경기","notice_date":"2024-08-30"}
+{"notice_id":"2024000291","name":"힐스테이트 이천역 2단지","region":"경기","notice_date":"2024-08-30"}
+{"notice_id":"2024000293","name":"철원석미모닝파크","region":"강원","notice_date":"2024-06-14"}
+{"notice_id":"2024000294","name":"동해석미모닝파크","region":"강원","notice_date":"2024-06-21"}
+{"notice_id":"2024000301","name":"의정부역 파밀리에Ⅱ","region":"경기","notice_date":"2024-06-28"}
+{"notice_id":"2024000302","name":"블랑 써밋 74","region":"부산","notice_date":"2024-06-21"}
+{"notice_id":"2024000304","name":"힐스테이트 구미더퍼스트","region":"경북","notice_date":"2024-07-12"}
+{"notice_id":"2024000307","name":"의정부 롯데캐슬 나리벡시티","region":"경기","notice_date":"2024-09-20"}
+{"notice_id":"2024000311","name":"정선산수빌","region":"강원","notice_date":"2024-06-21"}
+{"notice_id":"2024000312","name":"순천 푸르지오 더 퍼스트","region":"전남","notice_date":"2024-12-19"}
+{"notice_id":"2024000313","name":"이천 부발역 에피트","region":"경기","notice_date":"2024-08-07"}
+{"notice_id":"2024000316","name":"킹덤시티주상복합","region":"경기","notice_date":"2024-07-05"}
+{"notice_id":"2024000318","name":"광주 상무 퍼스티넘 스위첸","region":"광주","notice_date":"2024-06-28"}
+{"notice_id":"2024000330","name":"진위역 서희스타힐스 더 파크뷰","region":"경기","notice_date":"2024-07-19"}
+{"notice_id":"2024000333","name":"하우스토리 센트럴포레","region":"서울","notice_date":"2024-09-27"}
+{"notice_id":"2024000346","name":"힐스테이트 도안리버파크 1단지","region":"대전","notice_date":"2024-07-12"}
+{"notice_id":"2024000347","name":"힐스테이트 도안리버파크 2단지","region":"대전","notice_date":"2024-07-12"}
+{"notice_id":"2024000349","name":"명남더블레스","region":"경기","notice_date":"2024-07-05"}
+{"notice_id":"2024000350","name":"원주 모아엘가 그랑데","region":"강원","notice_date":"2024-07-19"}
+{"notice_id":"2024000351","name":"고양 장항 아테라","region":"경기","notice_date":"2024-07-25"}
+{"notice_id":"2024000354","name":"검단아테라자이","region":"인천","notice_date":"2024-07-26"}
+{"notice_id":"2024000355","name":"래미안 원펜타스","region":"서울","notice_date":"2024-07-19"}
+{"notice_id":"2024000356","name":"춘천 아테라 에듀파크","region":"강원","notice_date":"2024-07-19"}
+{"notice_id":"2024000361","name":"힐스테이트 오산더클래스","region":"경기","notice_date":"2024-10-11"}
+{"notice_id":"2024000364","name":"계양 롯데캐슬 파크시티 1단지","region":"인천","notice_date":"2024-07-29"}
+{"notice_id":"2024000365","name":"힐스테이트 광주곤지암역","region":"경기","notice_date":"2024-08-02"}
+{"notice_id":"2024000366","name":"남문동일스위트 The Ocean 1단지","region":"경남","notice_date":"2024-08-02"}
+{"notice_id":"2024000367","name":"남문동일스위트 The Ocean 2단지","region":"경남","notice_date":"2024-08-02"}
+{"notice_id":"2024000371","name":"래미안 레벤투스","region":"서울","notice_date":"2024-07-26"}
+{"notice_id":"2024000372","name":"용인 푸르지오 원클러스터 1단지","region":"경기","notice_date":"2024-08-02"}
+{"notice_id":"2024000373","name":"힐스테이트 레이크 송도 5차","region":"인천","notice_date":"2024-08-09"}
+{"notice_id":"2024000375","name":"도안 푸르지오 디아델 29블록","region":"대전","notice_date":"2024-07-26"}
+{"notice_id":"2024000376","name":"도안 푸르지오 디아델 31블록","region":"대전","notice_date":"2024-07-26"}
+{"notice_id":"2024000380","name":"성주 성밖숲 대유 리엘 아파트","region":"경북","notice_date":"2024-07-24"}
+{"notice_id":"2024000382","name":"위파크 제주 1단지","region":"제주","notice_date":"2024-08-30"}
+{"notice_id":"2024000383","name":"위파크 제주 2단지","region":"제주","notice_date":"2024-08-30"}
+{"notice_id":"2024000387","name":"드파인 광안","region":"부산","notice_date":"2024-09-20"}
+{"notice_id":"2024000388","name":"사직 하늘채 리센티아(조합원 취소분)","region":"부산","notice_date":"2024-08-07"}
+{"notice_id":"2024000389","name":"용인 둔전역 에피트","region":"경기","notice_date":"2024-08-19"}
+{"notice_id":"2024000390","name":"더 트루엘 마곡 HQ","region":"서울","notice_date":"2024-08-01"}
+{"notice_id":"2024000396","name":"부천 중앙하이츠 심곡 102동","region":"경기","notice_date":"2025-01-17"}
+{"notice_id":"2024000405","name":"아산배방(2-A13BL) 금강펜테리움 센트럴파크","region":"충남","notice_date":"2024-08-09"}
+{"notice_id":"2024000407","name":"의왕고천지구 대방 디에트르 센트럴(B1BL)","region":"경기","notice_date":"2024-10-24"}
+{"notice_id":"2024000412","name":"디에이치 방배","region":"서울","notice_date":"2024-08-16"}
+{"notice_id":"2024000427","name":"번영로 하늘채 라크뷰","region":"울산","notice_date":"2024-08-23"}
+{"notice_id":"2024000442","name":"하남시청역 하우스원","region":"경기","notice_date":"2024-08-21"}
+{"notice_id":"2024000457","name":"한강 수자인 오브센트","region":"경기","notice_date":"2024-09-06"}
+{"notice_id":"2024000463","name":"운암산공원 진아리채 그랑뷰","region":"광주","notice_date":"2024-08-23"}
+{"notice_id":"2024000468","name":"광주태전 경남아너스빌 리미티드","region":"경기","notice_date":"2024-08-29"}
+{"notice_id":"2024000471","name":"연신내 양우내안애 퍼스티지","region":"서울","notice_date":"2024-08-30"}
+{"notice_id":"2024000472","name":"라체르보 푸르지오 써밋","region":"서울","notice_date":"2024-08-23"}
+{"notice_id":"2024000473","name":"e편한세상 명덕역 퍼스트마크","region":"대구","notice_date":"2024-09-26"}
+{"notice_id":"2024000478","name":"소촌동 대라수","region":"광주","notice_date":"2024-08-29"}
+{"notice_id":"2024000479","name":"김해 대청천 에피트","region":"경남","notice_date":"2024-08-30"}
+{"notice_id":"2024000484","name":"올림픽파크 서한포레스트","region":"서울","notice_date":"2024-08-30"}
+{"notice_id":"2024000489","name":"어썸웨이브 용산","region":"충북","notice_date":"2024-09-06"}
+{"notice_id":"2024000492","name":"한화포레나 충주호암","region":"충북","notice_date":"2024-09-12"}
+{"notice_id":"2024000502","name":"프레스티어자이","region":"경기","notice_date":"2024-09-27"}
+{"notice_id":"2024000507","name":"시티오씨엘 6단지","region":"인천","notice_date":"2024-09-27"}
+{"notice_id":"2024000513","name":"청담 르엘","region":"서울","notice_date":"2024-09-06"}
+{"notice_id":"2024000516","name":"북수원이목지구 대방 디에트르 더 리체Ⅰ","region":"경기","notice_date":"2024-09-06"}
+{"notice_id":"2024000517","name":"원주역 우미 린 더 스카이","region":"강원","notice_date":"2024-09-20"}
+{"notice_id":"2024000520","name":"동래 롯데캐슬 시그니처(조합원 취소분)","region":"부산","notice_date":"2024-09-13"}
+{"notice_id":"2024000526","name":"힐스테이트 평택역센트럴시티","region":"경기","notice_date":"2024-10-24"}
+{"notice_id":"2024000534","name":"마포 에피트 어바닉","region":"서울","notice_date":"2024-09-27"}
+{"notice_id":"2024000537","name":"양주 백석 모아엘가 그랑데","region":"경기","notice_date":"2024-09-13"}
+{"notice_id":"2024000540","name":"판교원마을 6단지 대광로제비앙 우선 분양 후 잔여세대","region":"경기","notice_date":"2024-09-25"}
+{"notice_id":"2024000546","name":"한신더휴 하이엔에듀포레","region":"서울","notice_date":"2024-11-22"}
+{"notice_id":"2024000547","name":"디에이치 대치 에델루이","region":"서울","notice_date":"2024-09-26"}
+{"notice_id":"2024000551","name":"광안센텀 비스타동원","region":"부산","notice_date":"2024-09-26"}
+{"notice_id":"2024000552","name":"사하 경남아너스빌 시그니처","region":"부산","notice_date":"2024-09-27"}
+{"notice_id":"2024000557","name":"청평 수자인 더퍼스트","region":"경기","notice_date":"2024-10-11"}
+{"notice_id":"2024000558","name":"대구 태전역 광신프로그레스(조합원 취소분)","region":"대구","notice_date":"2024-09-27"}
+{"notice_id":"2024000559","name":"공도 서희스타힐스(조합원 자격상실 세대)","region":"경기","notice_date":"2024-09-30"}
+{"notice_id":"2024000562","name":"하당 르파르크 시그니처","region":"전남","notice_date":"2024-10-04"}
+{"notice_id":"2024000563","name":"아크로 베스티뉴","region":"경기","notice_date":"2024-11-07"}
+{"notice_id":"2024000566","name":"부천아테라자이(부천괴안지구 B-2블록)","region":"경기","notice_date":"2024-09-27"}
+{"notice_id":"2024000571","name":"센텀파크 SK VIEW","region":"부산","notice_date":"2024-10-11"}
+{"notice_id":"2024000572","name":"대전 르에브 스위첸 1단지","region":"대전","notice_date":"2024-10-11"}
+{"notice_id":"2024000573","name":"대전 르에브 스위첸 2단지","region":"대전","notice_date":"2024-10-11"}
+{"notice_id":"2024000574","name":"이천 서희스타힐스 SKY (조합원 취소분)","region":"경기","notice_date":"2024-09-30"}
+{"notice_id":"2024000576","name":"남원 드림헤이븐","region":"전북","notice_date":"2024-10-18"}
+{"notice_id":"2024000577","name":"둔산 해링턴 플레이스 리버파크","region":"대전","notice_date":"2024-10-11"}
+{"notice_id":"2024000579","name":"청주 남주 대원칸타빌 더 시엘","region":"충북","notice_date":"2024-11-08"}
+{"notice_id":"2024000580","name":"자라섬 수자인 리버페스타","region":"경기","notice_date":"2024-10-04"}
+{"notice_id":"2024000585","name":"두산위브 더센트럴 부평","region":"인천","notice_date":"2024-10-11"}
+{"notice_id":"2024000589","name":"직산역 서희스타힐스(조합원 취소분)","region":"충남","notice_date":"2024-10-07"}
+{"notice_id":"2024000590","name":"잠실 래미안아이파크","region":"서울","notice_date":"2024-10-11"}
+{"notice_id":"2024000591","name":"오산세교 힐데스하임(A20블록)(본청약)","region":"경기","notice_date":"2024-10-18"}
+{"notice_id":"2024000592","name":"성남판교 산운마을9단지 대방노블랜드 아파트 우선 분양전환 후 잔여세대","region":"경기","notice_date":"2024-10-17"}
+{"notice_id":"2024000593","name":"양주역 푸르지오 센터파크","region":"경기","notice_date":"2024-10-18"}
+{"notice_id":"2024000594","name":"래미안 센트리폴(3BL)","region":"인천","notice_date":"2024-10-11"}
+{"notice_id":"2024000595","name":"평택 브레인시티 한신더휴","region":"경기","notice_date":"2024-11-01"}
+{"notice_id":"2024000597","name":"수원 비셀토64","region":"경기","notice_date":"2024-10-11"}
+{"notice_id":"2024000600","name":"VIORR(비오르)","region":"서울","notice_date":"2024-10-24"}
+{"notice_id":"2024000601","name":"군포대야미 대방 디에트르 시그니처(B3BL)","region":"경기","notice_date":"2024-11-08"}
+{"notice_id":"2024000602","name":"광명 유승한내들 라포레","region":"경기","notice_date":"2024-10-31"}
+{"notice_id":"2024000603","name":"e편한세상 일산 메이포레 1단지","region":"경기","notice_date":"2024-11-07"}
+{"notice_id":"2024000604","name":"e편한세상 일산 메이포레 3단지","region":"경기","notice_date":"2024-11-07"}
+{"notice_id":"2024000607","name":"유구CITY아파트","region":"충남","notice_date":"2024-11-07"}
+{"notice_id":"2024000608","name":"번영로 롯데캐슬 센트럴스카이","region":"울산","notice_date":"2024-11-01"}
+{"notice_id":"2024000609","name":"이천 중리지구 A-2블록 신안인스빌 퍼스티지","region":"경기","notice_date":"2024-10-31"}
+{"notice_id":"2024000619","name":"더 플래티넘 스카이헤론","region":"경기","notice_date":"2024-11-15"}
+{"notice_id":"2024000621","name":"덕계역 한신더휴 포레스트","region":"경기","notice_date":"2024-10-25"}
+{"notice_id":"2024000622","name":"오산세교 우미 린 센트럴시티(A-14블록)(본청약)","region":"경기","notice_date":"2024-10-18"}
+{"notice_id":"2024000624","name":"더샵 시에르네","region":"울산","notice_date":"2024-11-01"}
+{"notice_id":"2024000625","name":"원주무실 사랑으로 부영 분양전환 후 잔여세대","region":"강원","notice_date":"2024-10-28"}
+{"notice_id":"2024000628","name":"천안 아이파크 시티","region":"충남","notice_date":"2024-11-01"}
+{"notice_id":"2024000630","name":"강릉 아테라","region":"강원","notice_date":"2024-10-25"}
+{"notice_id":"2024000631","name":"검단신도시 푸르지오 더 파크","region":"인천","notice_date":"2024-10-31"}
+{"notice_id":"2024000632","name":"울산 다운2지구 우미 린 어반파크","region":"울산","notice_date":"2024-11-01"}
+{"notice_id":"2024000633","name":"더샵 탕정인피니티시티 3차","region":"충남","notice_date":"2024-10-25"}
+{"notice_id":"2024000635","name":"e편한세상 내포 퍼스트드림(선택형 분양전환공공임대주택)","region":"충남","notice_date":"2024-11-01"}
+{"notice_id":"2024000637","name":"곤지암역 제일풍경채","region":"경기","notice_date":"2024-10-31"}
+{"notice_id":"2024000642","name":"성성자이 레이크파크","region":"충남","notice_date":"2024-11-15"}
+{"notice_id":"2024000643","name":"태화강 유보라 팰라티움(조합원 취소분)","region":"울산","notice_date":"2024-11-01"}
+{"notice_id":"2024000644","name":"청주테크노폴리스 힐데스하임 더원(S3블록)","region":"충북","notice_date":"2024-11-08"}
+{"notice_id":"2024000646","name":"문산역3차 동문 디 이스트 센트럴","region":"경기","notice_date":"2024-11-07"}
+{"notice_id":"2024000647","name":"전주·완주 혁신도시 에코르 2단지 공가세대 일반공급","region":"전북","notice_date":"2024-10-29"}
+{"notice_id":"2024000648","name":"익산배산 제일풍경채 에듀파크 공가세대 일반공급","region":"전북","notice_date":"2024-10-29"}
+{"notice_id":"2024000649","name":"화성 비봉지구 B1블록 금성백조 예미지2차","region":"경기","notice_date":"2024-11-15"}
+{"notice_id":"2024000651","name":"상인 푸르지오 센터파크","region":"대구","notice_date":"2024-11-15"}
+{"notice_id":"2024000654","name":"힐스테이트 도안리버파크 3단지","region":"대전","notice_date":"2024-11-08"}
+{"notice_id":"2024000655","name":"힐스테이트 도안리버파크 5단지","region":"대전","notice_date":"2024-11-08"}
+{"notice_id":"2024000657","name":"둔산 엘리프 더센트럴","region":"대전","notice_date":"2024-11-08"}
+{"notice_id":"2024000658","name":"전주 인후동 마루힐 센트럴","region":"전북","notice_date":"2024-11-15"}
+{"notice_id":"2024000659","name":"서울원 아이파크","region":"서울","notice_date":"2024-11-15"}
+{"notice_id":"2024000660","name":"덕소역 라온프라이빗 리버포레","region":"경기","notice_date":"2024-12-06"}
+{"notice_id":"2024000661","name":"인천강화서희스타힐스 1단지(조합원 취소세대)","region":"인천","notice_date":"2024-12-30"}
+{"notice_id":"2024000664","name":"평택 고덕국제신도시 A50블록 미래도 파밀리에(본청약)","region":"경기","notice_date":"2024-12-06"}
+{"notice_id":"2024000665","name":"서산 휴리움 레이크파크","region":"충남","notice_date":"2024-11-08"}
+{"notice_id":"2024000668","name":"평촌자이 퍼스니티","region":"경기","notice_date":"2024-11-14"}
+{"notice_id":"2024000671","name":"e편한세상 동인천 베이프런트","region":"인천","notice_date":"2024-11-28"}
+{"notice_id":"2024000672","name":"아크로 리츠카운티","region":"서울","notice_date":"2024-11-26"}
+{"notice_id":"2024000675","name":"인하대역 푸르지오 에듀포레","region":"인천","notice_date":"2024-11-22"}
+{"notice_id":"2024000679","name":"e편한세상 당산 리버파크","region":"서울","notice_date":"2024-11-14"}
+{"notice_id":"2024000686","name":"청양 금성백조 예미지 퍼스트클래스","region":"충남","notice_date":"2024-12-20"}
+{"notice_id":"2024000688","name":"힐스테이트 등촌역","region":"서울","notice_date":"2024-11-25"}
+{"notice_id":"2024000692","name":"창경궁 롯데캐슬 시그니처","region":"서울","notice_date":"2024-11-28"}
+{"notice_id":"2024000694","name":"르엘 리버파크 센텀","region":"부산","notice_date":"2025-07-11"}
+{"notice_id":"2024000695","name":"브레인시티 푸르지오","region":"경기","notice_date":"2024-12-06"}
+{"notice_id":"2024000698","name":"순천 지에이그린웰 하이드원","region":"전남","notice_date":"2024-12-10"}
+{"notice_id":"2024000699","name":"e편한세상 송도 더퍼스트비치","region":"부산","notice_date":"2024-12-06"}
+{"notice_id":"2024000701","name":"곤지암역 센트럴 아이파크","region":"경기","notice_date":"2024-12-06"}
+{"notice_id":"2024000702","name":"평택 브레인시티 수자인","region":"경기","notice_date":"2024-12-06"}
+{"notice_id":"2024000703","name":"대전 롯데캐슬 더퍼스트","region":"대전","notice_date":"2025-02-07"}
+{"notice_id":"2024000704","name":"부산에코델타시티 대방 엘리움 리버뷰","region":"부산","notice_date":"2024-12-27"}
+{"notice_id":"2024000706","name":"의왕 월암지구 대방 디에트르 레이크파크","region":"경기","notice_date":"2024-12-20"}
+{"notice_id":"2024000710","name":"순천 한양립스 파크포레","region":"전남","notice_date":"2024-12-06"}
+{"notice_id":"2024000712","name":"의정부역 다채로움","region":"경기","notice_date":"2024-12-13"}
+{"notice_id":"2024000713","name":"청주테크노폴리스 하트리움 더 메트로(S4블록)","region":"충북","notice_date":"2024-12-20"}
+{"notice_id":"2024000714","name":"아산탕정자이 퍼스트시티","region":"충남","notice_date":"2024-12-12"}
+{"notice_id":"2024000715","name":"더 팰리스트 데시앙","region":"대구","notice_date":"2024-12-31"}
+{"notice_id":"2024000718","name":"더샵 퍼스트월드","region":"서울","notice_date":"2024-12-13"}
+{"notice_id":"2024000723","name":"트리븐 논산","region":"충남","notice_date":"2024-12-13"}
+{"notice_id":"2024000725","name":"세종 5-1 양우내안애 아스펜","region":"세종","notice_date":"2025-01-10"}
+{"notice_id":"2024000726","name":"천안 두정역 양우내안애 퍼스트로","region":"충남","notice_date":"2024-12-24"}
+{"notice_id":"2024000727","name":"범어자이르네","region":"대구","notice_date":"2024-12-20"}
+{"notice_id":"2024000729","name":"래미안 센트리폴(1BL)","region":"인천","notice_date":"2024-12-20"}
+{"notice_id":"2024000730","name":"래미안 센트리폴(2BL)","region":"인천","notice_date":"2024-12-20"}
+{"notice_id":"2024000731","name":"세종 번암리 리치빌 1차","region":"세종","notice_date":"2024-12-20"}
+{"notice_id":"2024000732","name":"세종 번암리 리치빌 2차","region":"세종","notice_date":"2024-12-20"}
+{"notice_id":"2024000733","name":"세종 번암리 리치빌 3차","region":"세종","notice_date":"2024-12-20"}
+{"notice_id":"2024000742","name":"한화포레나 부산덕천3차","region":"부산","notice_date":"2025-01-09"}
+{"notice_id":"2024000747","name":"한양립스 에듀포레","region":"광주","notice_date":"2025-01-17"}
+{"notice_id":"2024000749","name":"본 아르떼 리버뷰","region":"전북","notice_date":"2025-03-14"}
+{"notice_id":"2024000750","name":"남울산 노르웨이숲","region":"울산","notice_date":"2025-01-24"}
+{"notice_id":"2024000751","name":"더샵 라비온드","region":"전북","notice_date":"2025-01-09"}
+{"notice_id":"2025000001","name":"래미안 원페를라","region":"서울","notice_date":"2025-01-17"}
+{"notice_id":"2025000004","name":"양주 용암 영무 예다음 더퍼스트","region":"경기","notice_date":"2025-01-17"}
+{"notice_id":"2025000005","name":"거제역 양우내안애 아시아드","region":"부산","notice_date":"2025-02-14"}
+{"notice_id":"2025000013","name":"고양창릉지구 S-6블록 공공분양주택(본청약)","region":"경기","notice_date":"2025-01-31"}
+{"notice_id":"2025000014","name":"평택청북 사랑으로 부영 2차 아파트 우선분양 전환 후 잔여세대","region":"경기","notice_date":"2025-02-10"}
+{"notice_id":"2025000015","name":"광주첨단2지구 사랑으로 부영 분양전환 후 잔여세대","region":"광주","notice_date":"2025-02-10"}
+{"notice_id":"2025000017","name":"두류센트레빌 더 파크","region":"대구","notice_date":"2025-02-13"}
+{"notice_id":"2025000019","name":"고양창릉지구 S-5블록 공공분양주택(본청약)","region":"경기","notice_date":"2025-01-31"}
+{"notice_id":"2025000020","name":"e편한세상 제물포역 파크메종(조합원 취소분)","region":"인천","notice_date":"2025-02-21"}
+{"notice_id":"2025000021","name":"용현 우방 아이유쉘 센트럴마린","region":"인천","notice_date":"2025-03-14"}
+{"notice_id":"2025000025","name":"진월 더리브 라포레","region":"광주","notice_date":"2025-02-21"}
+{"notice_id":"2025000026","name":"동래 반도 유보라","region":"부산","notice_date":"2025-03-21"}
+{"notice_id":"2025000027","name":"우정동 한양립스 더 센트럴","region":"울산","notice_date":"2025-02-14"}
+{"notice_id":"2025000028","name":"e편한세상 동대구역 센텀스퀘어","region":"대구","notice_date":"2025-02-21"}
+{"notice_id":"2025000029","name":"이안 센트럴포레 장유 1단지","region":"경남","notice_date":"2025-02-14"}
+{"notice_id":"2025000030","name":"이안 센트럴포레 장유 2단지","region":"경남","notice_date":"2025-02-14"}
+{"notice_id":"2025000031","name":"북항 월드메르디앙 그랑블루","region":"부산","notice_date":"2025-07-16"}
+{"notice_id":"2025000032","name":"성남판교 산운마을9단지 대방노블랜드 아파트 우선 분양전환 후 잔여세대(15세대)","region":"경기","notice_date":"2025-02-28"}
+{"notice_id":"2025000036","name":"e편한세상 성성호수공원","region":"충남","notice_date":"2025-02-20"}
+{"notice_id":"2025000037","name":"문수로 센트레빌 에듀리체","region":"울산","notice_date":"2025-02-21"}
+{"notice_id":"2025000043","name":"부천 JY 포에시아","region":"경기","notice_date":"2025-02-28"}
+{"notice_id":"2025000047","name":"안동 용상 하늘채 리버스카이","region":"경북","notice_date":"2025-02-28"}
+{"notice_id":"2025000048","name":"창원 메가시티 자이앤위브","region":"경남","notice_date":"2025-03-21"}
+{"notice_id":"2025000052","name":"대전 도마·변동 11구역 호반써밋 그랜드센트럴(조합원 취소분)","region":"대전","notice_date":"2025-03-21"}
+{"notice_id":"2025000053","name":"더샵 금정위버시티(조합원 취소분)","region":"부산","notice_date":"2025-05-09"}
+{"notice_id":"2025000063","name":"반월당역 반도유보라","region":"대구","notice_date":"2025-03-14"}
+{"notice_id":"2025000064","name":"원주역 중흥S-클래스","region":"강원","notice_date":"2025-03-14"}
+{"notice_id":"2025000075","name":"힐스테이트 더샵 상생공원 1단지","region":"경북","notice_date":"2025-03-21"}
+{"notice_id":"2025000076","name":"풍무역 롯데캐슬 시그니처","region":"경기","notice_date":"2025-03-21"}
+{"notice_id":"2025000078","name":"선화동 참좋은아파트 우선분양전환 후 잔여세대","region":"대전","notice_date":"2025-03-19"}
+{"notice_id":"2025000079","name":"판암동 참좋은아파트 우선분양전환 후 잔여세대","region":"대전","notice_date":"2025-03-19"}
+{"notice_id":"2025000081","name":"양주역 제일풍경채 위너스카이","region":"경기","notice_date":"2025-04-04"}
+{"notice_id":"2025000084","name":"에코델타시티 아테라(24BL)","region":"부산","notice_date":"2025-03-21"}
+{"notice_id":"2025000085","name":"한화포레나 충주호암(조합원 취소분)","region":"충북","notice_date":"2025-03-21"}
+{"notice_id":"2025000089","name":"강릉 영무예다음 어반포레","region":"강원","notice_date":"2025-03-31"}
+{"notice_id":"2025000091","name":"힐스테이트 용인마크밸리","region":"경기","notice_date":"2025-04-04"}
+{"notice_id":"2025000093","name":"교산 푸르지오 더 퍼스트(본청약)","region":"경기","notice_date":"2025-03-31"}
+{"notice_id":"2025000094","name":"원종 휴먼빌 클라츠","region":"경기","notice_date":"2025-04-18"}
+{"notice_id":"2025000098","name":"해링턴 스퀘어 산곡역","region":"인천","notice_date":"2025-04-11"}
+{"notice_id":"2025000099","name":"구리 한양립스","region":"경기","notice_date":"2025-03-31"}
+{"notice_id":"2025000100","name":"청주테크노폴리스 아테라 2차(A7BL)","region":"충북","notice_date":"2025-04-04"}
+{"notice_id":"2025000101","name":"우방아이유쉘 중부센트럴","region":"경남","notice_date":"2025-04-18"}
+{"notice_id":"2025000104","name":"두산위브더제니스 평내호평역 N49","region":"경기","notice_date":"2025-04-04"}
+{"notice_id":"2025000105","name":"쌍용 더 플래티넘 동래 아시아드","region":"부산","notice_date":"2025-06-27"}
+{"notice_id":"2025000107","name":"태화강 에피트","region":"울산","notice_date":"2025-04-18"}
+{"notice_id":"2025000109","name":"해운대 하이루프33","region":"부산","notice_date":"2025-04-10"}
+{"notice_id":"2025000112","name":"고강역 신원아침도시 퍼스티지","region":"경기","notice_date":"2025-04-17"}
+{"notice_id":"2025000113","name":"더샵 당리센트리체","region":"부산","notice_date":"2025-04-18"}
+{"notice_id":"2025000114","name":"용인 푸르지오 원클러스터 2단지","region":"경기","notice_date":"2025-04-16"}
+{"notice_id":"2025000115","name":"용인 푸르지오 원클러스터 3단지","region":"경기","notice_date":"2025-04-16"}
+{"notice_id":"2025000116","name":"회천중앙역 로제비앙 그랜드센텀","region":"경기","notice_date":"2025-04-11"}
+{"notice_id":"2025000118","name":"평택 브레인시티 10BL 앤네이처 미래도","region":"경기","notice_date":"2025-05-16"}
+{"notice_id":"2025000127","name":"북수원이목지구 대방 디에트르 더 리체Ⅱ(A3BL)","region":"경기","notice_date":"2025-04-25"}
+{"notice_id":"2025000129","name":"제일풍경채 의왕고천(본청약)","region":"경기","notice_date":"2025-04-18"}
+{"notice_id":"2025000134","name":"시티오씨엘 7단지","region":"인천","notice_date":"2025-04-18"}
+{"notice_id":"2025000135","name":"청계 노르웨이숲","region":"서울","notice_date":"2025-04-18"}
+{"notice_id":"2025000139","name":"고양 더샵포레나","region":"경기","notice_date":"2025-04-29"}
+{"notice_id":"2025000144","name":"부산 장안지구 우미 린 프리미어","region":"부산","notice_date":"2025-04-18"}
+{"notice_id":"2025000145","name":"성성자이 레이크파크(2회차)","region":"충남","notice_date":"2025-04-18"}
+{"notice_id":"2025000147","name":"동탄 꿈의숲 자연앤 데시앙(A78BL)","region":"경기","notice_date":"2025-05-09"}
+{"notice_id":"2025000148","name":"벤처밸리 푸르지오","region":"대구","notice_date":"2025-05-09"}
+{"notice_id":"2025000149","name":"서산 테크노밸리 고운하이츠 우선분양전환 후 잔여세대","region":"충남","notice_date":"2025-04-24"}
+{"notice_id":"2025000150","name":"동탄 포레파크 자연앤 푸르지오(A76-2BL)(민영)","region":"경기","notice_date":"2025-05-09"}
+{"notice_id":"2025000151","name":"디 에이션 파크 부산","region":"부산","notice_date":"2025-04-24"}
+{"notice_id":"2025000152","name":"동탄 포레파크 자연앤 푸르지오(A76-2BL)(국민)","region":"경기","notice_date":"2025-05-09"}
+{"notice_id":"2025000154","name":"더샵 송도마리나베이(조합원 자격상실세대 3회차)","region":"인천","notice_date":"2025-04-22"}
+{"notice_id":"2025000157","name":"해운대경동리인뷰","region":"부산","notice_date":"2025-04-25"}
+{"notice_id":"2025000158","name":"부천대장 A7블록 공공분양(본청약)","region":"경기","notice_date":"2025-04-30"}
+{"notice_id":"2025000160","name":"부천대장 A8블록 공공분양(본청약)","region":"경기","notice_date":"2025-04-30"}
+{"notice_id":"2025000161","name":"트리븐 안동","region":"경북","notice_date":"2025-04-30"}
+{"notice_id":"2025000163","name":"쌍용 더 플래티넘 서면","region":"부산","notice_date":"2025-06-27"}
+{"notice_id":"2025000164","name":"고척 푸르지오 힐스테이트","region":"서울","notice_date":"2025-05-08"}
+{"notice_id":"2025000165","name":"에코델타시티 중흥S-클래스 에듀리버","region":"부산","notice_date":"2025-05-02"}
+{"notice_id":"2025000167","name":"리버센 SK VIEW 롯데캐슬","region":"서울","notice_date":"2025-05-22"}
+{"notice_id":"2025000168","name":"더파크 수성못","region":"대구","notice_date":"2025-04-30"}
+{"notice_id":"2025000176","name":"의성 골든렉시움","region":"경북","notice_date":"2025-05-09"}
+{"notice_id":"2025000177","name":"힐스테이트 메디알레","region":"서울","notice_date":"2025-05-09"}
+{"notice_id":"2025000178","name":"더샵 광양레이크센텀 (2회차)","region":"전남","notice_date":"2025-05-28"}
+{"notice_id":"2025000179","name":"여주역 로제비앙 더센텀","region":"경기","notice_date":"2025-06-05"}
+{"notice_id":"2025000186","name":"상무 양우내안애 퍼스트힐(조합원 취소분)","region":"광주","notice_date":"2025-05-15"}
+{"notice_id":"2025000189","name":"클러스터용인 경남아너스빌","region":"경기","notice_date":"2025-07-11"}
+{"notice_id":"2025000190","name":"전주·완주 혁신도시 에코르 2단지 공가세대 일반공급","region":"전북","notice_date":"2025-05-12"}
+{"notice_id":"2025000191","name":"두산위브 트레지움 월산","region":"광주","notice_date":"2025-05-28"}
+{"notice_id":"2025000192","name":"어나드 범어","region":"대구","notice_date":"2025-06-13"}
+{"notice_id":"2025000194","name":"고덕강일 대성베르힐","region":"서울","notice_date":"2025-05-23"}
+{"notice_id":"2025000195","name":"디 아테온(THE ATHEON)","region":"서울","notice_date":"2025-05-23"}
+{"notice_id":"2025000196","name":"오산 세교2지구 A12블록 공공분양주택 입주자모집","region":"경기","notice_date":"2025-05-30"}
+{"notice_id":"2025000197","name":"안성 아양지구 B-3-1BL 영무예다음","region":"경기","notice_date":"2025-06-02"}
+{"notice_id":"2025000199","name":"진위역 서희스타힐스 더 파크뷰(3차)","region":"경기","notice_date":"2025-06-05"}
+{"notice_id":"2025000200","name":"평택 고덕국제신도시 A48블록 금성백조 예미지","region":"경기","notice_date":"2025-05-30"}
+{"notice_id":"2025000203","name":"대전 하늘채 루시에르(1회차)","region":"대전","notice_date":"2025-06-27"}
+{"notice_id":"2025000205","name":"동백호수공원 두산위브더제니스(조합원 취소분)","region":"경기","notice_date":"2025-06-20"}
+{"notice_id":"2025000206","name":"고덕 자연앤 하우스디(A4BL)(민영)","region":"경기","notice_date":"2025-06-27"}
+{"notice_id":"2025000207","name":"고덕 자연앤 하우스디(A4BL)(국민)","region":"경기","notice_date":"2025-06-27"}
+{"notice_id":"2025000217","name":"선운지구다사로움 공가세대 일반공급","region":"광주","notice_date":"2025-06-10"}
+{"notice_id":"2025000222","name":"오퍼스 한강 스위첸","region":"경기","notice_date":"2025-06-27"}
+{"notice_id":"2025000226","name":"리더스시티 5블록(보류지) 공공분양주택","region":"대전","notice_date":"2025-06-13"}
+{"notice_id":"2025000227","name":"동남 하늘채 에디크 공공분양주택","region":"충북","notice_date":"2025-06-13"}
+{"notice_id":"2025000233","name":"해링턴 스퀘어 리버파크","region":"경기","notice_date":"2025-06-20"}
+{"notice_id":"2025000234","name":"ESTIA 신장림 센트럴","region":"부산","notice_date":"2025-06-18"}
+{"notice_id":"2025000237","name":"울산 우정 에피트(조합원 취소분)","region":"울산","notice_date":"2025-06-27"}
+{"notice_id":"2025000238","name":"봉선동 르오네뜨 2차","region":"광주","notice_date":"2025-06-20"}
+{"notice_id":"2025000239","name":"대구 범어 2차 아이파크","region":"대구","notice_date":"2025-06-27"}
+{"notice_id":"2025000242","name":"부발역 에피트 에디션","region":"경기","notice_date":"2025-06-27"}
+{"notice_id":"2025000244","name":"아산탕정자이 센트럴시티(A2BL)","region":"충남","notice_date":"2025-06-25"}
+{"notice_id":"2025000246","name":"호현 센트럴 아이파크","region":"경기","notice_date":"2025-06-20"}
+{"notice_id":"2025000247","name":"파크레스트 해남","region":"전남","notice_date":"2025-06-27"}
+{"notice_id":"2025000248","name":"아산 신창1차 광신프로그레스","region":"충남","notice_date":"2025-07-04"}
+{"notice_id":"2025000249","name":"송도역 한신더휴 프레스턴","region":"인천","notice_date":"2025-06-27"}
+{"notice_id":"2025000250","name":"오티에르 포레","region":"서울","notice_date":"2025-06-26"}
+{"notice_id":"2025000251","name":"오정 해모로 스마트시티","region":"경기","notice_date":"2025-08-29"}
+{"notice_id":"2025000252","name":"대전 문화공원 수자인","region":"대전","notice_date":"2025-06-27"}
+{"notice_id":"2025000253","name":"검단호수공원역 중흥S-클래스","region":"인천","notice_date":"2025-07-04"}
+{"notice_id":"2025000254","name":"시흥 은계 에피트","region":"경기","notice_date":"2025-06-27"}
+{"notice_id":"2025000255","name":"힐스테이트 회룡역파크뷰","region":"경기","notice_date":"2025-07-11"}
+{"notice_id":"2025000257","name":"양산자이 파크팰리체","region":"경남","notice_date":"2025-06-23"}
+{"notice_id":"2025000258","name":"브레인시티 메디스파크 로제비앙 모아엘가","region":"경기","notice_date":"2025-06-26"}
+{"notice_id":"2025000259","name":"다산 월드메르디앙 센텀하이","region":"경북","notice_date":"2025-09-05"}
+{"notice_id":"2025000260","name":"트리븐 창원","region":"경남","notice_date":"2025-07-25"}
+{"notice_id":"2025000262","name":"광주 탄벌 서희스타힐스 1단지","region":"경기","notice_date":"2025-06-26"}
+{"notice_id":"2025000263","name":"광주 탄벌 서희스타힐스 2단지","region":"경기","notice_date":"2025-06-26"}
+{"notice_id":"2025000266","name":"김해 삼계 동일스위트","region":"경남","notice_date":"2025-08-01"}
+{"notice_id":"2025000267","name":"리버센트 푸르지오 위브","region":"서울","notice_date":"2025-06-27"}
+{"notice_id":"2025000270","name":"제기동역 아이파크","region":"서울","notice_date":"2025-07-25"}
+{"notice_id":"2025000271","name":"해링턴플레이스 풍무(1BL)","region":"경기","notice_date":"2025-07-04"}
+{"notice_id":"2025000273","name":"해링턴플레이스 풍무(2BL)","region":"경기","notice_date":"2025-07-04"}
+{"notice_id":"2025000274","name":"해링턴플레이스 풍무(3BL)","region":"경기","notice_date":"2025-07-04"}
+{"notice_id":"2025000275","name":"힐스테이트 신용 더리버(조합원 취소분)","region":"광주","notice_date":"2025-07-02"}
+{"notice_id":"2025000280","name":"고양장항지구 S-1블록 공공분양주택 (본청약)","region":"경기","notice_date":"2025-06-30"}
+{"notice_id":"2025000281","name":"전주 라온프라이빗 퍼스티브","region":"전북","notice_date":"2025-07-25"}
+{"notice_id":"2025000282","name":"두류센트레빌 더 파크(조합원 취소분)","region":"대구","notice_date":"2025-07-04"}
+{"notice_id":"2025000285","name":"신분평 더웨이시티 제일풍경채","region":"충북","notice_date":"2025-07-11"}
+{"notice_id":"2025000287","name":"대야미역 금강펜테리움 레이크포레(B1BL)","region":"경기","notice_date":"2025-07-18"}
+{"notice_id":"2025000290","name":"가야역 롯데캐슬 스카이엘","region":"부산","notice_date":"2025-07-18"}
+{"notice_id":"2025000291","name":"춘천 동문 디 이스트 어반포레","region":"강원","notice_date":"2025-07-25"}
+{"notice_id":"2025000295","name":"엘리프 한신더휴 수원 C3블록(본청약)","region":"경기","notice_date":"2025-10-31"}
+{"notice_id":"2025000298","name":"트리븐 삼척","region":"강원","notice_date":"2025-07-18"}
+{"notice_id":"2025000300","name":"외도 성원상떼빌","region":"제주","notice_date":"2025-07-11"}
+{"notice_id":"2025000302","name":"엘리프 검단 포레듀(AA32블록)","region":"인천","notice_date":"2025-08-22"}
+{"notice_id":"2025000303","name":"부여 골드클래스","region":"충남","notice_date":"2025-07-10"}
+{"notice_id":"2025000304","name":"광양만권경제자유구역 신대배후단지 B-6BL 중흥S-클래스 5단지","region":"전남","notice_date":"2025-07-22"}
+{"notice_id":"2025000305","name":"청주 센텀 푸르지오 자이","region":"충북","notice_date":"2025-07-23"}
+{"notice_id":"2025000306","name":"정읍 상동 예다음2차","region":"전북","notice_date":"2025-07-25"}
+{"notice_id":"2025000307","name":"엘리프 한신더휴 수원 D3블록(본청약)","region":"경기","notice_date":"2025-10-31"}
+{"notice_id":"2025000310","name":"무등산 경남아너스빌 디원","region":"광주","notice_date":"2025-07-18"}
+{"notice_id":"2025000311","name":"써밋 리미티드 남천","region":"부산","notice_date":"2025-07-31"}
+{"notice_id":"2025000312","name":"선화동 참좋은아파트 우선분양전환 후 잔여세대(2차)","region":"대전","notice_date":"2025-07-23"}
+{"notice_id":"2025000315","name":"마린시티","region":"경북","notice_date":"2025-11-10"}
+{"notice_id":"2025000316","name":"남양주진접2지구 A-1블록 공공분양주택 입주자모집(본청약)","region":"경기","notice_date":"2025-07-30"}
+{"notice_id":"2025000319","name":"인천 힐스테이트 숭의역","region":"인천","notice_date":"2025-09-11"}
+{"notice_id":"2025000324","name":"왕숙 푸르지오 더 퍼스트 1단지 공공분양주택(본청약)","region":"경기","notice_date":"2025-07-29"}
+{"notice_id":"2025000325","name":"왕숙 푸르지오 더 퍼스트 2단지 공공분양주택(본청약)","region":"경기","notice_date":"2025-07-29"}
+{"notice_id":"2025000326","name":"남양주왕숙 A1블록 공공분양주택(본청약)","region":"경기","notice_date":"2025-07-24"}
+{"notice_id":"2025000328","name":"디에이치 아델스타","region":"경기","notice_date":"2025-08-05"}
+{"notice_id":"2025000329","name":"원주역 우미 린 더 스텔라","region":"강원","notice_date":"2025-08-08"}
+{"notice_id":"2025000338","name":"충주연수 경남아너스빌 센터원","region":"충북","notice_date":"2025-08-07"}
+{"notice_id":"2025000340","name":"서면 써밋 더뉴","region":"부산","notice_date":"2025-08-07"}
+{"notice_id":"2025000341","name":"춘천 레이크시티 2차 아이파크","region":"강원","notice_date":"2025-08-22"}
+{"notice_id":"2025000350","name":"화성동탄2지구 C-14블록 6년 분양전환공공임대주택(본청약)","region":"경기","notice_date":"2025-07-31"}
+{"notice_id":"2025000353","name":"잠실 르엘","region":"서울","notice_date":"2025-08-19"}
+{"notice_id":"2025000357","name":"탑석 푸르지오 파크7","region":"경기","notice_date":"2025-08-25"}
+{"notice_id":"2025000358","name":"더폴 우정","region":"울산","notice_date":"2025-08-14"}
+{"notice_id":"2025000364","name":"한화포레나 울산무거","region":"울산","notice_date":"2025-09-19"}
+{"notice_id":"2025000365","name":"망포역 푸르지오 르마크","region":"경기","notice_date":"2025-08-29"}
+{"notice_id":"2025000366","name":"천안 아이파크 시티 2단지","region":"충남","notice_date":"2025-08-29"}
+{"notice_id":"2025000367","name":"서면 어반센트 데시앙","region":"부산","notice_date":"2025-09-12"}
+{"notice_id":"2025000370","name":"지웰 엘리움 양주 덕계역","region":"경기","notice_date":"2025-08-22"}
+{"notice_id":"2025000372","name":"두산위브 센트럴파크 강화","region":"인천","notice_date":"2025-08-29"}
+{"notice_id":"2025000373","name":"숭의역 라온프라이빗 스카이브","region":"인천","notice_date":"2025-09-19"}
+{"notice_id":"2025000378","name":"용인 고진역 대광로제비앙","region":"경기","notice_date":"2025-08-22"}
+{"notice_id":"2025000379","name":"더샵 신문그리니티 2차","region":"경남","notice_date":"2025-08-28"}
+{"notice_id":"2025000380","name":"힐스테이트 오산 더퍼스트(조합원 자격상실 및 제명세대)","region":"경기","notice_date":"2025-09-18"}
+{"notice_id":"2025000387","name":"에코델타시티 푸르지오 트레파크(11BL)","region":"부산","notice_date":"2025-08-22"}
+{"notice_id":"2025000388","name":"홍대입구역 센트럴 아르떼 해모로","region":"서울","notice_date":"2025-08-29"}
+{"notice_id":"2025000397","name":"두산위브 더센트럴 도화","region":"인천","notice_date":"2025-08-29"}
+{"notice_id":"2025000398","name":"명지화전 우방아이유쉘 우선분양전환 후 잔여세대","region":"부산","notice_date":"2025-08-29"}
+{"notice_id":"2025000399","name":"대방역 여의도 더로드캐슬","region":"서울","notice_date":"2025-08-29"}
+{"notice_id":"2025000400","name":"천안 백석 중흥S-클래스 우선 분양전환 후 잔여세대","region":"충남","notice_date":"2025-09-26"}
+{"notice_id":"2025000401","name":"아산탕정 동일하이빌 파크레인","region":"충남","notice_date":"2025-09-19"}
+{"notice_id":"2025000408","name":"의정부우정 A1블록 공공분양주택(본청약)","region":"경기","notice_date":"2025-08-28"}
+{"notice_id":"2025000412","name":"식사 푸르지오 파크센트","region":"경기","notice_date":"2025-09-26"}
+{"notice_id":"2025000413","name":"퀸즈이즈카운티","region":"부산","notice_date":"2025-09-12"}
+{"notice_id":"2025000415","name":"베뉴브 해운대","region":"부산","notice_date":"2025-09-19"}
+{"notice_id":"2025000417","name":"문수데시앙2단지 공가세대 일반공급","region":"울산","notice_date":"2025-09-05"}
+{"notice_id":"2025000418","name":"오산 세교 우미 린 레이크시티","region":"경기","notice_date":"2025-09-19"}
+{"notice_id":"2025000420","name":"성산 더리브 포레스트","region":"경남","notice_date":"2025-11-14"}
+{"notice_id":"2025000422","name":"오남역 서희스타힐스 여의재 3단지","region":"경기","notice_date":"2026-05-13"}
+{"notice_id":"2025000423","name":"안양자이 헤리티온","region":"경기","notice_date":"2025-11-21"}
+{"notice_id":"2025000424","name":"힐스테이트 지석","region":"광주","notice_date":"2025-09-12"}
+{"notice_id":"2025000425","name":"인하대역 수자인 로이센트","region":"인천","notice_date":"2025-10-24"}
+{"notice_id":"2025000428","name":"두산위브앤수자인 부평 더퍼스트","region":"인천","notice_date":"2025-09-19"}
+{"notice_id":"2025000429","name":"철산역자이","region":"경기","notice_date":"2025-09-19"}
+{"notice_id":"2025000430","name":"힐스테이트 이수역센트럴","region":"서울","notice_date":"2025-10-02"}
+{"notice_id":"2025000431","name":"안성 아양지구 B-2블록 금성백조 예미지","region":"경기","notice_date":"2025-09-19"}
+{"notice_id":"2025000435","name":"검단 센트레빌 에듀시티(AB8BL)","region":"인천","notice_date":"2025-09-19"}
+{"notice_id":"2025000436","name":"더 퍼스트 데시앙","region":"광주","notice_date":"2025-09-12"}
+{"notice_id":"2025000437","name":"울산역 폴리시아 아이유쉘","region":"울산","notice_date":"2025-09-19"}
+{"notice_id":"2025000438","name":"송정공원역 대라수 우선 분양전환 후 잔여세대","region":"광주","notice_date":"2025-10-02"}
+{"notice_id":"2025000439","name":"상봉 센트럴 아이파크","region":"서울","notice_date":"2025-09-19"}
+{"notice_id":"2025000440","name":"힐스테이트 사직 아시아드","region":"부산","notice_date":"2025-09-19"}
+{"notice_id":"2025000441","name":"힐스테이트 가야 1단지","region":"부산","notice_date":"2025-09-19"}
+{"notice_id":"2025000442","name":"힐스테이트 가야 2단지","region":"부산","notice_date":"2025-09-19"}
+{"notice_id":"2025000443","name":"두산위브더제니스 구미","region":"경북","notice_date":"2025-10-15"}
+{"notice_id":"2025000445","name":"청주 롯데캐슬 시그니처","region":"충북","notice_date":"2025-09-26"}
+{"notice_id":"2025000447","name":"석남역 센트럴파크 그랑베르","region":"인천","notice_date":"2025-09-19"}
+{"notice_id":"2025000448","name":"아산모종 서한이다음 노블리스(A1BL)","region":"충남","notice_date":"2025-09-19"}
+{"notice_id":"2025000449","name":"회천중앙역 파라곤","region":"경기","notice_date":"2025-10-10"}
+{"notice_id":"2025000450","name":"중흥S-클래스 힐더포레","region":"경기","notice_date":"2025-09-19"}
+{"notice_id":"2025000457","name":"효성해링턴 플레이스 여수","region":"전남","notice_date":"2025-10-28"}
+{"notice_id":"2025000462","name":"더파크 비스타동원","region":"부산","notice_date":"2025-10-10"}
+{"notice_id":"2025000464","name":"김해 안동 에피트","region":"경남","notice_date":"2025-11-07"}
+{"notice_id":"2025000466","name":"두산위브더제니스 청주 센트럴파크","region":"충북","notice_date":"2025-10-17"}
+{"notice_id":"2025000467","name":"오룡2지구 지엔하임 37블록","region":"전남","notice_date":"2025-10-17"}
+{"notice_id":"2025000468","name":"오룡2지구 지엔하임 38블록","region":"전남","notice_date":"2025-10-17"}
+{"notice_id":"2025000469","name":"효성해링턴 플레이스 양평","region":"경기","notice_date":"2025-11-07"}
+{"notice_id":"2025000470","name":"남양주진접2지구 A-7블록 공공분양주택 입주자모집(본청약)","region":"경기","notice_date":"2025-09-26"}
+{"notice_id":"2025000472","name":"만안역 중앙하이츠 포레","region":"경기","notice_date":"2025-10-24"}
+{"notice_id":"2025000474","name":"울산태화강변지구 A-2블록 공공분양주택","region":"울산","notice_date":"2025-09-26"}
+{"notice_id":"2025000486","name":"김천혁신도시 동일하이빌 파크레인","region":"경북","notice_date":"2025-10-24"}
+{"notice_id":"2025000487","name":"운정 아이파크 시티","region":"경기","notice_date":"2025-10-24"}
+{"notice_id":"2025000489","name":"원주무실지구 A-2블록 공공분양주택","region":"강원","notice_date":"2025-09-30"}
+{"notice_id":"2025000497","name":"아크로 드 서초","region":"서울","notice_date":"2026-03-20"}
+{"notice_id":"2025000498","name":"트리븐 서산","region":"충남","notice_date":"2025-10-23"}
+{"notice_id":"2025000499","name":"김포 풍무역세권 B5블록 호반써밋","region":"경기","notice_date":"2025-10-17"}
+{"notice_id":"2025000500","name":"전주·완주 혁신도시 에코르 2단지 공가세대 일반공급","region":"전북","notice_date":"2025-10-20"}
+{"notice_id":"2025000501","name":"더샵 분당티에르원","region":"경기","notice_date":"2025-10-31"}
+{"notice_id":"2025000506","name":"엠타워 디루체","region":"경기","notice_date":"2025-10-28"}
+{"notice_id":"2025000507","name":"김해진례 C-1블록 공공분양주택","region":"경남","notice_date":"2025-10-23"}
+{"notice_id":"2025000508","name":"제천 신백 선광로즈웰아파트 우선 분양전환 후 잔여세대","region":"충북","notice_date":"2025-10-21"}
+{"notice_id":"2025000509","name":"천안 휴먼빌 퍼스트시티","region":"충남","notice_date":"2025-10-17"}
+{"notice_id":"2025000510","name":"두산위브 더센트럴 수원","region":"경기","notice_date":"2026-02-27"}
+{"notice_id":"2025000512","name":"효성해링턴 플레이스 영주 더리버","region":"경북","notice_date":"2025-10-24"}
+{"notice_id":"2025000513","name":"대전대동2 1블록 공공분양주택","region":"대전","notice_date":"2025-10-17"}
+{"notice_id":"2025000514","name":"풍무역 푸르지오 더 마크","region":"경기","notice_date":"2025-10-24"}
+{"notice_id":"2025000515","name":"문수로 코아루 에듀스카이","region":"울산","notice_date":"2025-11-07"}
+{"notice_id":"2025000519","name":"해링턴플레이스 명륜역","region":"부산","notice_date":"2025-10-31"}
+{"notice_id":"2025000524","name":"용인 푸르지오 원클러스터파크","region":"경기","notice_date":"2025-12-12"}
+{"notice_id":"2025000526","name":"김해율하 더스카이시티 제니스앤프라우(조합원취소분)","region":"경남","notice_date":"2025-11-14"}
+{"notice_id":"2025000527","name":"반포 래미안 트리니원","region":"서울","notice_date":"2025-10-31"}
+{"notice_id":"2025000529","name":"브레인시티 비스타동원","region":"경기","notice_date":"2025-10-30"}
+{"notice_id":"2025000530","name":"남양주 별내리슈빌아파트 분양전환 후 잔여세대","region":"경기","notice_date":"2025-11-10"}
+{"notice_id":"2025000532","name":"송천 아르티엠 더 숲","region":"전북","notice_date":"2025-11-14"}
+{"notice_id":"2025000535","name":"두류센트레빌 더 파크(조합원 취소분)(2회차)","region":"대구","notice_date":"2025-10-31"}
+{"notice_id":"2025000537","name":"성남복정1지구 B1블록 복정역 에피트","region":"경기","notice_date":"2025-11-14"}
+{"notice_id":"2025000541","name":"도룡자이 라피크","region":"대전","notice_date":"2025-10-30"}
+{"notice_id":"2025000542","name":"울산 다운2지구 유승한내들 에듀포레","region":"울산","notice_date":"2025-11-14"}
+{"notice_id":"2025000545","name":"이천 증포5지구 칸타빌 에듀파크","region":"경기","notice_date":"2025-11-28"}
+{"notice_id":"2025000546","name":"시흥거모지구 대방 엘리움 더 루체Ⅰ(S-2BL)","region":"경기","notice_date":"2025-11-14"}
+{"notice_id":"2025000547","name":"시흥거모지구 대방 엘리움 더 루체Ⅱ(B-2BL)","region":"경기","notice_date":"2025-11-14"}
+{"notice_id":"2025000548","name":"명지화전 우방아이유쉘 우선분양전환 후 잔여세대(2차)","region":"부산","notice_date":"2025-11-04"}
+{"notice_id":"2025000549","name":"의왕시청역 SK VIEW IPARK","region":"경기","notice_date":"2025-11-21"}
+{"notice_id":"2025000550","name":"엘리프 원종","region":"경기","notice_date":"2025-11-14"}
+{"notice_id":"2025000551","name":"동래 에코팰리스 아시아드 리안","region":"부산","notice_date":"2025-11-03"}
+{"notice_id":"2025000552","name":"한화포레나 부산대연","region":"부산","notice_date":"2025-12-12"}
+{"notice_id":"2025000553","name":"서수원 에피트 센트럴마크(M2BL)","region":"경기","notice_date":"2025-11-28"}
+{"notice_id":"2025000554","name":"서수원 에피트 센트럴마크(M1BL)","region":"경기","notice_date":"2025-11-28"}
+{"notice_id":"2025000555","name":"풍무역세권 수자인 그라센트 1차","region":"경기","notice_date":"2025-11-07"}
+{"notice_id":"2025000556","name":"힐스테이트 광명 11","region":"경기","notice_date":"2025-11-07"}
+{"notice_id":"2025000558","name":"천안 용곡 두산위브","region":"충남","notice_date":"2025-11-14"}
+{"notice_id":"2025000560","name":"시티오씨엘 8단지","region":"인천","notice_date":"2025-11-21"}
+{"notice_id":"2025000563","name":"엘리프 세종 스마트시티","region":"세종","notice_date":"2025-11-21"}
+{"notice_id":"2025000564","name":"화성 남양뉴타운 우미 린 에듀하이","region":"경기","notice_date":"2025-11-21"}
+{"notice_id":"2025000565","name":"대상 웰라움 순창","region":"전북","notice_date":"2025-11-14"}
+{"notice_id":"2025000566","name":"역삼센트럴자이","region":"서울","notice_date":"2025-12-05"}
+{"notice_id":"2025000567","name":"여월 중앙하이츠 아르비채","region":"경기","notice_date":"2025-11-24"}
+{"notice_id":"2025000572","name":"포레나더샵 인천시청역","region":"인천","notice_date":"2026-01-30"}
+{"notice_id":"2025000573","name":"김포북변 칸타빌 디 에디션","region":"경기","notice_date":"2025-11-21"}
+{"notice_id":"2025000574","name":"무등산 더힐(조합원 취소분)","region":"광주","notice_date":"2026-03-13"}
+{"notice_id":"2025000575","name":"두산위브더제니스 센트럴 천안","region":"충남","notice_date":"2025-11-21"}
+{"notice_id":"2025000579","name":"울산 호수공원 에일린의 뜰 1단지","region":"울산","notice_date":"2025-11-21"}
+{"notice_id":"2025000580","name":"울산 호수공원 에일린의 뜰 2단지","region":"울산","notice_date":"2025-11-21"}
+{"notice_id":"2025000581","name":"이천 중리지구 B3블록 금성백조 예미지","region":"경기","notice_date":"2025-12-12"}
+{"notice_id":"2025000582","name":"송도 한내들 센트럴리버","region":"인천","notice_date":"2025-12-04"}
+{"notice_id":"2025000583","name":"영도갤럭시타운 도련2차","region":"제주","notice_date":"2025-11-24"}
+{"notice_id":"2025000585","name":"인천 검단신도시 AB13블록 호반써밋Ⅲ(본청약)","region":"인천","notice_date":"2025-11-24"}
+{"notice_id":"2025000586","name":"e편한세상 내포 에듀플라츠(공공주택)","region":"충남","notice_date":"2025-11-28"}
+{"notice_id":"2025000587","name":"e편한세상 내포 에듀플라츠(민영주택)","region":"충남","notice_date":"2025-11-28"}
+{"notice_id":"2025000590","name":"나주영산 윤슬의아침 더정원","region":"전남","notice_date":"2025-11-21"}
+{"notice_id":"2025000591","name":"시흥거모 엘가 로제비앙","region":"경기","notice_date":"2025-11-28"}
+{"notice_id":"2025000592","name":"이안 연동스퀘어","region":"제주","notice_date":"2025-11-27"}
+{"notice_id":"2025000595","name":"더샵 분당센트로","region":"경기","notice_date":"2025-12-31"}
+{"notice_id":"2025000596","name":"청주지북지구 B1블록 공공분양주택","region":"충북","notice_date":"2025-11-21"}
+{"notice_id":"2025000601","name":"창원 센트럴 아이파크","region":"경남","notice_date":"2025-11-28"}
+{"notice_id":"2025000602","name":"인천영종국제도시 디에트르 라 메르Ⅰ(RC4-1,2BL)(본청약)","region":"인천","notice_date":"2025-12-19"}
+{"notice_id":"2025000604","name":"남양주왕숙지구 B-17블록 공공분양주택(본청약)","region":"경기","notice_date":"2025-11-27"}
+{"notice_id":"2025000605","name":"힐스테이트 선암호수공원 1단지","region":"울산","notice_date":"2025-12-19"}
+{"notice_id":"2025000606","name":"힐스테이트 선암호수공원 2단지","region":"울산","notice_date":"2025-12-19"}
+{"notice_id":"2025000610","name":"태화강 센트럴 아이파크","region":"울산","notice_date":"2025-12-19"}
+{"notice_id":"2025000615","name":"둔산 자이 아이파크","region":"대전","notice_date":"2025-12-12"}
+{"notice_id":"2025000616","name":"둔산 자이 아이파크(보류지)","region":"대전","notice_date":"2025-12-19"}
+{"notice_id":"2025000617","name":"영종하늘도시 대라수 어썸(A50BL)","region":"인천","notice_date":"2025-12-22"}
+{"notice_id":"2025000619","name":"안동리첼스카이파크","region":"경북","notice_date":"2025-12-19"}
+{"notice_id":"2025000620","name":"전주 에코시티 더 클래스","region":"전북","notice_date":"2025-12-23"}
+{"notice_id":"2025000622","name":"수지자이 에디시온","region":"경기","notice_date":"2025-12-19"}
+{"notice_id":"2025000624","name":"해남 남외리 정하 에코프라임","region":"전남","notice_date":"2025-12-26"}
+{"notice_id":"2025000625","name":"행정중심복합도시 5-1L1블록 공공분양주택","region":"세종","notice_date":"2025-12-19"}
+{"notice_id":"2025000628","name":"북오산자이 리버블시티","region":"경기","notice_date":"2026-01-09"}
+{"notice_id":"2025000629","name":"동래 푸르지오 에듀포레","region":"부산","notice_date":"2025-12-19"}
+{"notice_id":"2025000632","name":"용인 푸르지오 클루센트","region":"경기","notice_date":"2025-12-19"}
+{"notice_id":"2025000634","name":"영종국제도시 신일 비아프 크레스트(1단지)","region":"인천","notice_date":"2025-12-19"}
+{"notice_id":"2025000635","name":"영종국제도시 신일 비아프 크레스트(2단지)","region":"인천","notice_date":"2025-12-19"}
+{"notice_id":"2025000639","name":"서귀포시 서홍동 형남아파트6차","region":"제주","notice_date":"2026-01-16"}
+{"notice_id":"2025000640","name":"강릉역 경남아너스빌 더 센트로(조합원 취소분)","region":"강원","notice_date":"2025-12-26"}
+{"notice_id":"2025000642","name":"인천영종지구 A24블록 공공분양주택(본청약)","region":"인천","notice_date":"2025-12-31"}
+{"notice_id":"2025000643","name":"김포고촌2지구 A1블록 공공분양주택","region":"경기","notice_date":"2025-12-29"}
+{"notice_id":"2025000644","name":"남양주진접2지구 B-1블록 공공분양(본청약)","region":"경기","notice_date":"2025-12-30"}
+{"notice_id":"2025000645","name":"이천시 장호원읍 5년 공공건설임대주택(카사펠리스이천) 임차인모집","region":"경기","notice_date":"2026-02-20"}
+{"notice_id":"2025000646","name":"구리갈매역세권 A-4블록 공공분양주택(본청약)","region":"경기","notice_date":"2025-12-29"}
+{"notice_id":"2025000647","name":"구리갈매역세권 A-4블록 6년 분양전환공공임대주택(본청약)","region":"경기","notice_date":"2025-12-29"}
+{"notice_id":"2025000649","name":"울산다운2지구 A-10블록 공공분양주택","region":"울산","notice_date":"2025-12-30"}
+{"notice_id":"2025000650","name":"힐스테이트 물금센트럴","region":"경남","notice_date":"2025-12-31"}
+{"notice_id":"2025000652","name":"안양역 센트럴 아이파크 수자인","region":"경기","notice_date":"2026-01-23"}
+{"notice_id":"2025000656","name":"사우역 지엔하임","region":"경기","notice_date":"2026-01-09"}
+{"notice_id":"2025000657","name":"평택화양 서희스타힐스 센트럴파크(조합원 취소분)","region":"경기","notice_date":"2026-01-23"}
+{"notice_id":"2025000659","name":"과천주암지구 C1블록 공공분양주택(본청약)","region":"경기","notice_date":"2025-12-30"}
+{"notice_id":"2025000660","name":"드파인 연희","region":"서울","notice_date":"2026-01-09"}
+{"notice_id":"2025820001","name":"고양창릉지구 A-4블록 신혼희망타운(공공분양)(본청약)","region":"경기","notice_date":"2025-01-31"}
+{"notice_id":"2025820002","name":"e편한세상 대장 퍼스티움(부천대장 A-5BL) 신혼희망타운(공공분양)","region":"경기","notice_date":"2025-04-30"}
+{"notice_id":"2025820003","name":"e편한세상 대장 퍼스티움(부천대장 A-6BL) 신혼희망타운(공공분양)","region":"경기","notice_date":"2025-04-30"}
+{"notice_id":"2025820011","name":"남양주진접2 지구 A-4블록 신혼희망타운(공공분양) 입주자모집(본청약)","region":"경기","notice_date":"2025-07-30"}
+{"notice_id":"2025820012","name":"구리갈매역세권 A-1블록 신혼희망타운(공공분양)(본청약)","region":"경기","notice_date":"2025-07-29"}
+{"notice_id":"2025820013","name":"남양주왕숙 A-2블록 신혼희망타운(공공분양)(본청약)","region":"경기","notice_date":"2025-07-24"}
+{"notice_id":"2025820014","name":"과천주암지구 C2블록 신혼희망타운(공공분양)(본청약)","region":"경기","notice_date":"2025-08-08"}
+{"notice_id":"2025820015","name":"시흥하중 A4블록 신혼희망타운(공공분양)(본청약)","region":"경기","notice_date":"2025-09-19"}
+{"notice_id":"2025820016","name":"군포대야미 A2블록 신혼희망타운(공공분양)(본청약)","region":"경기","notice_date":"2025-11-28"}
+{"notice_id":"2025820017","name":"남양주왕숙 A-24블록 신혼희망타운(공공분양)(본청약)","region":"경기","notice_date":"2025-11-27"}
+{"notice_id":"2025820019","name":"남양주진접2 지구 A-3블록 신혼희망타운(공공분양)(본청약)","region":"경기","notice_date":"2025-12-30"}
+{"notice_id":"2025820020","name":"과천주암지구 C1블록 신혼희망타운(공공분양)(본청약)","region":"경기","notice_date":"2025-12-30"}
+{"notice_id":"2026000002","name":"e편한세상 센텀 하이베뉴","region":"부산","notice_date":"2026-01-30"}
+{"notice_id":"2026000004","name":"남울산 노르웨이숲(조합원 취소분)","region":"울산","notice_date":"2026-01-16"}
+{"notice_id":"2026000008","name":"경산 상방공원 호반써밋 1단지","region":"경북","notice_date":"2026-02-26"}
+{"notice_id":"2026000009","name":"대전 하늘채 루시에르(2회차)","region":"대전","notice_date":"2026-01-26"}
+{"notice_id":"2026000010","name":"두산위브 더센트럴 부평(조합원 취소분)","region":"인천","notice_date":"2026-01-30"}
+{"notice_id":"2026000012","name":"경성대부경대역 비스타동원 더 프리미엄","region":"부산","notice_date":"2026-03-27"}
+{"notice_id":"2026000014","name":"천안 아이파크 시티 5단지","region":"충남","notice_date":"2026-02-20"}
+{"notice_id":"2026000015","name":"천안 아이파크 시티 6단지","region":"충남","notice_date":"2026-02-20"}
+{"notice_id":"2026000017","name":"쌍용 더 플래티넘 온수역","region":"경기","notice_date":"2026-02-13"}
+{"notice_id":"2026000018","name":"리첸시아 표선 IB EDU","region":"제주","notice_date":"2026-02-12"}
+{"notice_id":"2026000019","name":"구리역 하이니티 리버파크","region":"경기","notice_date":"2026-02-11"}
+{"notice_id":"2026000020","name":"금정산 하늘채 루미엘","region":"부산","notice_date":"2026-02-13"}
+{"notice_id":"2026000022","name":"울산 우정혁신도시 B1블록(골드클래스) 분양전환 후 잔여세대","region":"울산","notice_date":"2026-02-03"}
+{"notice_id":"2026000023","name":"더샵 프리엘라","region":"서울","notice_date":"2026-03-12"}
+{"notice_id":"2026000024","name":"힐스테이트 지석(조합원취소분)","region":"광주","notice_date":"2026-02-05"}
+{"notice_id":"2026000027","name":"전주·완주 혁신도시 에코르 2단지 공가세대 일반공급","region":"전북","notice_date":"2026-02-12"}
+{"notice_id":"2026000028","name":"해링턴플레이스 노원 센트럴","region":"서울","notice_date":"2026-02-20"}
+{"notice_id":"2026000029","name":"썬밸리 오드카운티 가평설악","region":"경기","notice_date":"2026-03-06"}
+{"notice_id":"2026000030","name":"힐스테이트 오산 더퍼스트(조합원 자격상실 및 제명세대)(2회차)","region":"경기","notice_date":"2026-02-19"}
+{"notice_id":"2026000033","name":"해링턴플레이스 오룡역","region":"대전","notice_date":"2026-03-13"}
+{"notice_id":"2026000034","name":"더 플래티넘 센트럴포레","region":"경기","notice_date":"2026-02-13"}
+{"notice_id":"2026000035","name":"연수 월드메르디앙 어반포레","region":"인천","notice_date":"2026-03-03"}
+{"notice_id":"2026000036","name":"e편한세상 여수 글렌츠","region":"전남","notice_date":"2026-03-06"}
+{"notice_id":"2026000038","name":"상주자이르네","region":"경북","notice_date":"2026-03-09"}
+{"notice_id":"2026000039","name":"래미안 엘라비네","region":"서울","notice_date":"2026-03-06"}
+{"notice_id":"2026000040","name":"구서 다움포레","region":"부산","notice_date":"2026-03-30"}
+{"notice_id":"2026000041","name":"마곡지구 17단지 토지임대부(본청약)","region":"서울","notice_date":"2026-02-27"}
+{"notice_id":"2026000043","name":"부천역 에피트 어바닉","region":"경기","notice_date":"2026-03-06"}
+{"notice_id":"2026000044","name":"용인 플랫폼시티 라온프라이빗 아르디에","region":"경기","notice_date":"2026-03-13"}
+{"notice_id":"2026000045","name":"대전 롯데캐슬 더퍼스트(조합원 취소분)","region":"대전","notice_date":"2026-03-20"}
+{"notice_id":"2026000046","name":"변동 동건아파트 우선분양전환 후 잔여세대","region":"대전","notice_date":"2026-03-05"}
+{"notice_id":"2026000047","name":"범어역 파크드림 디아르","region":"대구","notice_date":"2026-03-27"}
+{"notice_id":"2026000048","name":"이촌 르엘","region":"서울","notice_date":"2026-03-30"}
+{"notice_id":"2026000049","name":"옥정중앙역 대방 디에트르(중상1, 복합1BL)","region":"경기","notice_date":"2026-04-09"}
+{"notice_id":"2026000051","name":"아산탕정자이 메트로시티(A3BL)","region":"충남","notice_date":"2026-03-20"}
+{"notice_id":"2026000052","name":"시흥거모B1 호반써밋","region":"경기","notice_date":"2026-03-13"}
+{"notice_id":"2026000053","name":"공주월송 진아레히","region":"충남","notice_date":"2026-04-30"}
+{"notice_id":"2026000055","name":"의정부역 센트럴 아이파크","region":"경기","notice_date":"2026-03-26"}
+{"notice_id":"2026000057","name":"에코델타시티 엘가 로제비앙","region":"부산","notice_date":"2026-03-16"}
+{"notice_id":"2026000058","name":"오티에르 반포","region":"서울","notice_date":"2026-03-31"}
+{"notice_id":"2026000062","name":"중앙하이츠 갈산역 센트럴","region":"인천","notice_date":"2026-03-27"}
+{"notice_id":"2026000063","name":"오션포레베네스트하우스(미단시티 공동8BL)","region":"인천","notice_date":"2026-03-18"}
+{"notice_id":"2026000064","name":"더샵 신길센트럴시티","region":"서울","notice_date":"2026-03-20"}
+{"notice_id":"2026000065","name":"검단호수공원역 파라곤(AA36BL)","region":"인천","notice_date":"2026-03-27"}
+{"notice_id":"2026000066","name":"한화포레나 부산당리","region":"부산","notice_date":"2026-03-20"}
+{"notice_id":"2026000069","name":"야목역 서희스타힐스 그랜드힐","region":"경기","notice_date":"2026-04-06"}
+{"notice_id":"2026000070","name":"힐스테이트 안양펠루스","region":"경기","notice_date":"2026-03-27"}
+{"notice_id":"2026000071","name":"르네오션 고성 퍼스트뷰","region":"강원","notice_date":"2026-04-03"}
+{"notice_id":"2026000073","name":"풍무역세권 수자인 그라센트 2차","region":"경기","notice_date":"2026-04-03"}
+{"notice_id":"2026000074","name":"엄궁역 트라비스 하늘채","region":"부산","notice_date":"2026-03-27"}
+{"notice_id":"2026000075","name":"창원자이 더 스카이","region":"경남","notice_date":"2026-03-20"}
+{"notice_id":"2026000077","name":"북전주 광신프로그레스","region":"전북","notice_date":"2026-04-03"}
+{"notice_id":"2026000078","name":"천안 동일하이빌 파크레인","region":"충남","notice_date":"2026-03-27"}
+{"notice_id":"2026000081","name":"선운지구다사로움 공가세대 일반공급","region":"광주","notice_date":"2026-03-24"}
+{"notice_id":"2026000082","name":"골드클래스 시그니처","region":"전북","notice_date":"2026-04-10"}
+{"notice_id":"2026000085","name":"힐스테이트 평거 센트럴","region":"경남","notice_date":"2026-04-10"}
+{"notice_id":"2026000086","name":"업성 푸르지오 레이크시티","region":"충남","notice_date":"2026-04-03"}
+{"notice_id":"2026000087","name":"청주 푸르지오 씨엘리체","region":"충북","notice_date":"2026-04-10"}
+{"notice_id":"2026000088","name":"용인 양지 서희스타힐스 하이뷰","region":"경기","notice_date":"2026-04-20"}
+{"notice_id":"2026000089","name":"강릉 우미 린 더 프리미어","region":"강원","notice_date":"2026-04-17"}
+{"notice_id":"2026000090","name":"소제지구 A3BL 중흥S-클래스 우미린","region":"전남","notice_date":"2026-04-24"}
+{"notice_id":"2026000091","name":"소제지구 A4BL 중흥S-클래스 우미린","region":"전남","notice_date":"2026-04-24"}
+{"notice_id":"2026000093","name":"더샵 안동더퍼스트","region":"경북","notice_date":"2026-04-09"}
+{"notice_id":"2026000094","name":"라클라체자이드파인","region":"서울","notice_date":"2026-04-03"}
+{"notice_id":"2026000096","name":"천안 동문 디 이스트 파크시티","region":"충남","notice_date":"2026-04-24"}
+{"notice_id":"2026000097","name":"강릉 성보필리오 더센트럴힐즈","region":"강원","notice_date":"2026-05-27"}
+{"notice_id":"2026000098","name":"식사 푸르지오 파크센트(조합원 취소분)","region":"경기","notice_date":"2026-05-11"}
+{"notice_id":"2026000101","name":"온천장 하늘채 엘리시움","region":"부산","notice_date":"2026-04-03"}
+{"notice_id":"2026000102","name":"울산신복역 비스타 메트로","region":"울산","notice_date":"2026-04-24"}
+{"notice_id":"2026000103","name":"더샵 분당하이스트","region":"경기","notice_date":"2026-09-11"}
+{"notice_id":"2026000104","name":"도안자이 센텀리체 1단지","region":"대전","notice_date":"2026-04-10"}
+{"notice_id":"2026000105","name":"도안자이 센텀리체 2단지","region":"대전","notice_date":"2026-04-10"}
+{"notice_id":"2026000107","name":"경기광주역 롯데캐슬 시그니처 1단지","region":"경기","notice_date":"2026-04-17"}
+{"notice_id":"2026000109","name":"아산경남아너스빌 랜드마크49","region":"충남","notice_date":"2026-04-10"}
+{"notice_id":"2026000110","name":"엘리프 창원","region":"경남","notice_date":"2026-04-10"}
+{"notice_id":"2026000111","name":"더 플래티넘 파인애비뉴","region":"경기","notice_date":"2026-04-29"}
+{"notice_id":"2026000112","name":"용인 고림 동문 디 이스트","region":"경기","notice_date":"2026-04-10"}
+{"notice_id":"2026000113","name":"동탄 그웬 160 (동탄2 B11BL)","region":"경기","notice_date":"2026-04-16"}
+{"notice_id":"2026000114","name":"공덕역자이르네","region":"서울","notice_date":"2026-04-17"}
+{"notice_id":"2026000115","name":"두산위브더제니스 구미(조합원취소분)","region":"경북","notice_date":"2026-04-17"}
+{"notice_id":"2026000116","name":"아크로 리버스카이","region":"서울","notice_date":"2026-05-13"}
+{"notice_id":"2026000120","name":"써밋 더힐","region":"서울","notice_date":"2026-05-15"}
+{"notice_id":"2026000121","name":"문수로 라티에르 673","region":"울산","notice_date":"2026-04-10"}
+{"notice_id":"2026000122","name":"오정 해모로 스마트시티(조합원 취소분)","region":"경기","notice_date":"2026-05-19"}
+{"notice_id":"2026000124","name":"고덕신도시 아테라 A-63블록 공공분양주택","region":"경기","notice_date":"2026-04-17"}
+{"notice_id":"2026000125","name":"안양 에버포레 자연앤 e편한세상(A1BL)","region":"경기","notice_date":"2026-04-30"}
+{"notice_id":"2026000126","name":"안양 에버포레 자연앤 e편한세상(A2BL)","region":"경기","notice_date":"2026-04-30"}
+{"notice_id":"2026000127","name":"천안 휴먼빌 퍼스트시티(2회차)","region":"충남","notice_date":"2026-04-24"}
+{"notice_id":"2026000128","name":"고양 창릉 우미 린 그레니티 공공분양주택(본청약)","region":"경기","notice_date":"2026-04-30"}
+{"notice_id":"2026000129","name":"더샵 관저아르테","region":"대전","notice_date":"2026-04-24"}
+{"notice_id":"2026000130","name":"PH159","region":"제주","notice_date":"2026-04-20"}
+{"notice_id":"2026000132","name":"청주 한양립스 더 벨루체","region":"충북","notice_date":"2026-05-08"}
+{"notice_id":"2026000133","name":"더샵 시에르네(조합원 취소분)","region":"울산","notice_date":"2026-04-28"}
+{"notice_id":"2026000135","name":"인천가정2지구 B2블록 공공분양주택(후속사업)","region":"인천","notice_date":"2026-04-15"}
+{"notice_id":"2026000138","name":"힐스테이트 시흥더클래스","region":"경기","notice_date":"2026-05-15"}
+{"notice_id":"2026000142","name":"왕숙 아테라 공공분양주택(본청약)","region":"경기","notice_date":"2026-04-30"}
+{"notice_id":"2026000143","name":"파주금촌 금호어울림(조합원 취소분)","region":"경기","notice_date":"2026-04-24"}
+{"notice_id":"2026000146","name":"기장 이진캐스빌 포레","region":"부산","notice_date":"2026-04-24"}
+{"notice_id":"2026000147","name":"힐스테이트 구월아트파크","region":"인천","notice_date":"2026-05-06"}
+{"notice_id":"2026000148","name":"알티에로 광안","region":"부산","notice_date":"2026-06-05"}
+{"notice_id":"2026000149","name":"엘리프 성성호수공원 1BL","region":"충남","notice_date":"2026-04-23"}
+{"notice_id":"2026000150","name":"엘리프 성성호수공원 2BL","region":"충남","notice_date":"2026-04-23"}
+{"notice_id":"2026000152","name":"e편한세상 부천 어반스퀘어","region":"경기","notice_date":"2026-04-23"}
+{"notice_id":"2026000153","name":"동작 센트럴 동문 디 이스트","region":"서울","notice_date":"2026-07-02"}
+{"notice_id":"2026000154","name":"고덕국제신도시 수자인풍경채 1단지","region":"경기","notice_date":"2026-04-29"}
+{"notice_id":"2026000155","name":"고덕국제신도시 수자인풍경채 2단지","region":"경기","notice_date":"2026-04-29"}
+{"notice_id":"2026000156","name":"더 리치먼드 미아","region":"서울","notice_date":"2026-04-27"}
+{"notice_id":"2026000162","name":"검암역자이르네","region":"인천","notice_date":"2026-05-15"}
+{"notice_id":"2026000163","name":"메트로시티 자산 데시앙","region":"경남","notice_date":"2026-04-30"}
+{"notice_id":"2026000164","name":"더샵 송도그란테르 G5-1블록","region":"인천","notice_date":"2026-05-07"}
+{"notice_id":"2026000165","name":"더샵 송도그란테르 G5-3블록","region":"인천","notice_date":"2026-05-07"}
+{"notice_id":"2026000166","name":"더샵 송도그란테르 G5-4블록","region":"인천","notice_date":"2026-05-07"}
+{"notice_id":"2026000167","name":"더샵 송도그란테르 G5-5블록","region":"인천","notice_date":"2026-05-07"}
+{"notice_id":"2026000168","name":"더샵 송도그란테르 G5-6블록","region":"인천","notice_date":"2026-05-07"}
+{"notice_id":"2026000169","name":"더샵 송도그란테르 G5-11블록","region":"인천","notice_date":"2026-05-07"}
+{"notice_id":"2026000170","name":"상주북천 하늘채 파크원","region":"경북","notice_date":"2026-04-30"}
+{"notice_id":"2026000172","name":"두산위브 트리니뷰 구명역","region":"부산","notice_date":"2026-05-08"}
+{"notice_id":"2026000173","name":"더 리치먼드 리버센트 소양","region":"강원","notice_date":"2026-05-22"}
+{"notice_id":"2026000174","name":"더샵 중앙로역센터폴","region":"대구","notice_date":"2026-05-04"}
+{"notice_id":"2026000178","name":"중앙하이츠 원종역","region":"경기","notice_date":"2026-05-08"}
+{"notice_id":"2026000184","name":"익산 펠리피아","region":"전북","notice_date":"2026-05-29"}
+{"notice_id":"2026000185","name":"덕진 거제의 봄 우선분양전환 후 공가세대","region":"경남","notice_date":"2026-04-30"}
+{"notice_id":"2026000187","name":"엘리프 역곡","region":"경기","notice_date":"2026-05-14"}
+{"notice_id":"2026000188","name":"해운대 마티안 디 에디션","region":"부산","notice_date":"2026-05-14"}
+{"notice_id":"2026000193","name":"남양주왕숙2 A-3블록 공공분양주택(본청약)","region":"경기","notice_date":"2026-04-30"}
+{"notice_id":"2026000194","name":"더샵 검단레이크파크(AB22BL)","region":"인천","notice_date":"2026-06-12"}
+{"notice_id":"2026000195","name":"더샵 검단레이크파크(AB23BL)","region":"인천","notice_date":"2026-06-12"}
+{"notice_id":"2026000202","name":"대전 경남아너스빌 센텀스카이","region":"대전","notice_date":"2026-09-03"}
+{"notice_id":"2026000205","name":"수원역 아너스빌 타임원","region":"경기","notice_date":"2026-05-22"}
+{"notice_id":"2026000217","name":"동래사적공원 오네뜨","region":"부산","notice_date":"2026-05-15"}
+{"notice_id":"2026000219","name":"호반써밋 풍무Ⅱ","region":"경기","notice_date":"2026-05-22"}
+{"notice_id":"2026000223","name":"힐스테이트 양산더스카이 1단지","region":"경남","notice_date":"2026-06-12"}
+{"notice_id":"2026000224","name":"힐스테이트 양산더스카이 2단지","region":"경남","notice_date":"2026-06-12"}
+{"notice_id":"2026000225","name":"백석시그니처자이 1단지","region":"충남","notice_date":"2026-06-05"}
+{"notice_id":"2026000226","name":"백석시그니처자이 2단지","region":"충남","notice_date":"2026-06-05"}
+{"notice_id":"2026000230","name":"화성동탄2지구 C-27블록 공공분양주택","region":"경기","notice_date":"2026-05-29"}
+{"notice_id":"2026000234","name":"에코델타시티 중흥S-클래스 리버시티","region":"부산","notice_date":"2026-06-19"}
+{"notice_id":"2026000235","name":"북서울자이 폴라리스(보류지)","region":"서울","notice_date":"2026-06-12"}
+{"notice_id":"2026000237","name":"평택 고덕 우미 린 프레스티지(Abc-36BL)","region":"경기","notice_date":"2026-06-05"}
+{"notice_id":"2026000241","name":"드파인 아르티아","region":"서울","notice_date":"2026-06-19"}
+{"notice_id":"2026000242","name":"호반써밋 첨단3지구(A7BL)","region":"광주","notice_date":"2026-06-05"}
+{"notice_id":"2026000243","name":"호반써밋 첨단3지구(A8BL)","region":"전남","notice_date":"2026-06-05"}
+{"notice_id":"2026000248","name":"북오산자이 드포레","region":"경기","notice_date":"2026-06-12"}
+{"notice_id":"2026000253","name":"거제 푸르지오 마린피스","region":"경남","notice_date":"2026-07-07"}
+{"notice_id":"2026000258","name":"고덕국제신도시 수자인하우스디","region":"경기","notice_date":"2026-06-11"}
+{"notice_id":"2026000259","name":"상무 양우내안에 퍼스트힐(조합원 취소분)","region":"광주","notice_date":"2026-06-05"}
+{"notice_id":"2026000260","name":"밀양 수자인 더퍼스트 1단지 공공분양주택","region":"경남","notice_date":"2026-06-19"}
+{"notice_id":"2026000261","name":"밀양 수자인 더퍼스트 2단지 공공분양주택","region":"경남","notice_date":"2026-06-19"}
+{"notice_id":"2026000263","name":"신문 대상 웰라움 라시엘","region":"경남","notice_date":"2026-06-19"}
+{"notice_id":"2026000267","name":"아산 그랑시티필하우스","region":"충남","notice_date":"2026-10-08"}
+{"notice_id":"2026000270","name":"김해 신문 센트럴 아이파크","region":"경남","notice_date":"2026-06-19"}
+{"notice_id":"2026000271","name":"트리븐 김해","region":"경남","notice_date":"2026-06-26"}
+{"notice_id":"2026000272","name":"함안가야 휴니온아르떼","region":"경남","notice_date":"2026-06-22"}
+{"notice_id":"2026000273","name":"펜타힐즈 더블유 1단지","region":"경북","notice_date":"2026-06-19"}
+{"notice_id":"2026000274","name":"군산 세경아파트 우선분양전환 후 잔여세대","region":"전북","notice_date":"2026-06-24"}
+{"notice_id":"2026000275","name":"장위 푸르지오 마크원","region":"서울","notice_date":"2026-06-19"}
+{"notice_id":"2026000276","name":"업성 푸르지오 레이크시티 2단지","region":"충남","notice_date":"2026-07-10"}
+{"notice_id":"2026000278","name":"양주 회천지구 A-8BL 로제비앙 엘가","region":"경기","notice_date":"2026-06-22"}
+{"notice_id":"2026000281","name":"이천 서희스타힐스 SKY(조합원 취소분)","region":"경기","notice_date":"2026-06-22"}
+{"notice_id":"2026000282","name":"창원 한신더휴 메가센텀","region":"경남","notice_date":"2026-07-16"}
+{"notice_id":"2026000288","name":"신제주 동문디이스트 시그니처원Ⅰ","region":"제주","notice_date":"2026-06-23"}
+{"notice_id":"2026000289","name":"신제주 동문디이스트 시그니처원Ⅱ","region":"제주","notice_date":"2026-06-23"}
+{"notice_id":"2026000290","name":"야목역 서희스타힐스 그랜드힐(조합원 취소분)","region":"경기","notice_date":"2026-07-02"}
+{"notice_id":"2026000291","name":"이천 휴먼빌 클래스원","region":"경기","notice_date":"2026-07-16"}
+{"notice_id":"2026000293","name":"리쉐스302","region":"강원","notice_date":"2026-07-24"}
+{"notice_id":"2026000295","name":"아산테크노밸리 더원 7차 (Ab4BL)","region":"충남","notice_date":"2026-07-27"}
+{"notice_id":"2026000300","name":"천안 아이파크 시티 1단지(2회차)","region":"충남","notice_date":"2026-06-26"}
+{"notice_id":"2026000301","name":"의왕역 SK VIEW","region":"경기","notice_date":"2026-07-10"}
+{"notice_id":"2026000307","name":"군포대야미지구 A-1블록 6년 분양전환공공임대주택(본청약)","region":"경기","notice_date":"2026-06-30"}
+{"notice_id":"2026000308","name":"부산 장안지구 B-2블록 중흥S-클래스(본청약)","region":"부산","notice_date":"2026-07-10"}
+{"notice_id":"2026000310","name":"남양주 진접 서한이다음(S1BL)","region":"경기","notice_date":"2026-07-09"}
+{"notice_id":"2026000312","name":"춘천 리버뷰 아이파크","region":"강원","notice_date":"2026-07-10"}
+{"notice_id":"2026000313","name":"고양창릉지구 S-3블록 이익공유형 분양주택(본청약)","region":"경기","notice_date":"2026-06-30"}
+{"notice_id":"2026000314","name":"중동역 다채로움 더원","region":"경기","notice_date":"2026-09-10"}
+{"notice_id":"2026000315","name":"오산헤리티지자이 1단지","region":"경기","notice_date":"2026-07-10"}
+{"notice_id":"2026000316","name":"오산헤리티지자이 2단지","region":"경기","notice_date":"2026-07-10"}
+{"notice_id":"2026000318","name":"더샵 트리센트","region":"부산","notice_date":"2026-07-24"}
+{"notice_id":"2026000320","name":"고양창릉 S-4블록 공공분양주택(본청약)","region":"경기","notice_date":"2026-06-30"}
+{"notice_id":"2026000323","name":"세종 우미 린 센터파크(행정중심복합도시 5-2생활권 S1블록, 글미마을 9단지)","region":"세종","notice_date":"2026-07-31"}
+{"notice_id":"2026000327","name":"역북 서희스타힐스 프라임시티(조합원 취소분)","region":"경기","notice_date":"2026-07-16"}
+{"notice_id":"2026000328","name":"센텀 엘카사","region":"울산","notice_date":"2026-07-03"}
+{"notice_id":"2026000329","name":"호반써밋 풍무Ⅲ","region":"경기","notice_date":"2026-07-09"}
+{"notice_id":"2026000331","name":"센트레빌 아스테리움 거제","region":"경남","notice_date":"2026-07-24"}
+{"notice_id":"2026000336","name":"평택역 더센트럴45","region":"경기","notice_date":"2026-07-09"}
+{"notice_id":"2026000342","name":"제일풍경채 첨단3지구(A6BL)","region":"광주","notice_date":"2026-08-14"}
+{"notice_id":"2026000354","name":"상동역 롯데캐슬 시그니처","region":"경기","notice_date":"2026-08-14"}
+{"notice_id":"2026000355","name":"월계 중흥S-클래스 리비에르","region":"서울","notice_date":"2026-07-16"}
+{"notice_id":"2026000356","name":"두산위브더제니스 대연","region":"부산","notice_date":"2026-07-30"}
+{"notice_id":"2026000358","name":"충정로역자이르네","region":"서울","notice_date":"2026-08-07"}
+{"notice_id":"2026000364","name":"써밋 클라비온","region":"서울","notice_date":"2026-08-07"}
+{"notice_id":"2026000365","name":"오남역 서희스타힐스 여의재 1단지","region":"경기","notice_date":"2026-08-13"}
+{"notice_id":"2026000367","name":"한강 푸르지오 리버프론트","region":"경기","notice_date":"2026-07-30"}
+{"notice_id":"2026000368","name":"아르티엠 라 테라스","region":"전북","notice_date":"2026-08-14"}
+{"notice_id":"2026000371","name":"용인반도체클러스터 동일하이빌 파크밸리(D1-1블록)","region":"경기","notice_date":"2026-08-07"}
+{"notice_id":"2026000372","name":"쌍용 더 플래티넘 서대문","region":"서울","notice_date":"2026-08-14"}
+{"notice_id":"2026000373","name":"고덕강일지구 3단지 토지임대부(본청약)","region":"서울","notice_date":"2026-10-16"}
+{"notice_id":"2026000374","name":"더샵 신길센트럴시티(조합원 취소분)","region":"서울","notice_date":"2026-08-07"}
+{"notice_id":"2026000376","name":"달서자이 제니크","region":"대구","notice_date":"2026-08-06"}
+{"notice_id":"2026000377","name":"의왕역 한신더휴","region":"경기","notice_date":"2026-08-13"}
+{"notice_id":"2026000382","name":"두산위브더제니스 부천","region":"경기","notice_date":"2026-08-12"}
+{"notice_id":"2026000383","name":"포레나힐스테이트 진주","region":"경남","notice_date":"2026-08-14"}
+{"notice_id":"2026000386","name":"용인 양지 서희스타힐스 하이뷰 (조합원 취소분)","region":"경기","notice_date":"2026-10-02"}
+{"notice_id":"2026000388","name":"시티오씨엘 9단지 오션파크뷰","region":"인천","notice_date":"2026-08-21"}
+{"notice_id":"2026000393","name":"시흥 은계 에피트(조합원 취소분)","region":"경기","notice_date":"2026-09-04"}
+{"notice_id":"2026000394","name":"더샵 여주역더퍼스트","region":"경기","notice_date":"2026-09-03"}
+{"notice_id":"2026000399","name":"브라운스톤 월곡 센트럴","region":"서울","notice_date":"2026-08-28"}
+{"notice_id":"2026000401","name":"문수데시앙2단지 공가세대 일반공급","region":"울산","notice_date":"2026-08-28"}
+{"notice_id":"2026000402","name":"익산 부송에코르 10년 공공임대주택","region":"전북","notice_date":"2026-10-08"}
+{"notice_id":"2026000403","name":"그랑라크 에일린의 뜰","region":"울산","notice_date":"2026-09-02"}
+{"notice_id":"2026000404","name":"검암역 푸르지오 프라베뉴 (B-1BL) 공공분양주택","region":"인천","notice_date":"2026-08-21"}
+{"notice_id":"2026000409","name":"의정부우정 A2블록 공공분양주택(본청약)","region":"경기","notice_date":"2026-08-26"}
+{"notice_id":"2026000414","name":"인천계양지구 A6블록 공공분양주택(본청약)","region":"인천","notice_date":"2026-08-31"}
+{"notice_id":"2026000416","name":"양주회천지구 A-26블록 공공분양주택","region":"경기","notice_date":"2026-08-27"}
+{"notice_id":"2026000419","name":"올 뉴 챔피언스시티 1차","region":"광주","notice_date":"2026-09-02"}
+{"notice_id":"2026000420","name":"남울산 노르웨이숲(조합원 취소분)(2회차)","region":"울산","notice_date":"2026-09-04"}
+{"notice_id":"2026000422","name":"천안 아이파크 시티 3단지","region":"충남","notice_date":"2026-09-04"}
+{"notice_id":"2026000423","name":"두정역 푸르지오 그랑피크","region":"충남","notice_date":"2026-09-04"}
+{"notice_id":"2026000424","name":"쌍용 더 플래티넘 센텀","region":"부산","notice_date":"2026-09-18"}
+{"notice_id":"2026000426","name":"천안 아이파크 시티 4단지","region":"충남","notice_date":"2026-09-04"}
+{"notice_id":"2026000431","name":"오남역 서희스타힐스 여의재 3단지 (조합원 취소분)","region":"경기","notice_date":"2026-09-09"}
+{"notice_id":"2026000434","name":"삼도이동 1지구 토지임대부 공공분양주택","region":"제주","notice_date":"2026-10-27"}
+{"notice_id":"2026000435","name":"삼도이동 2지구 토지임대부 공공분양주택","region":"제주","notice_date":"2026-10-27"}
+{"notice_id":"2026000436","name":"더샵 시에르네(조합원취소분)(2회차)","region":"울산","notice_date":"2026-09-18"}
+{"notice_id":"2026000437","name":"힐스테이트 고덕엘리스트 A12BL 공공분양주택","region":"경기","notice_date":"2026-09-11"}
+{"notice_id":"2026000438","name":"힐스테이트 고덕엘리스트 A65BL 공공분양주택","region":"경기","notice_date":"2026-09-11"}
+{"notice_id":"2026000441","name":"문수로 비스타 더파크","region":"울산","notice_date":"2026-09-11"}
+{"notice_id":"2026000443","name":"에코델타시티 금강펜테리움 에코리버","region":"부산","notice_date":"2026-09-18"}
+{"notice_id":"2026000444","name":"제주시 이도이동 아이린8차 아파트","region":"제주","notice_date":"2026-10-02"}
+{"notice_id":"2026000445","name":"삼천 하늘채 라비엘","region":"전북","notice_date":"2026-09-18"}
+{"notice_id":"2026000446","name":"진주 판문지구 레이크써밋 웰가","region":"경남","notice_date":"2026-09-18"}
+{"notice_id":"2026000448","name":"숭의역 노르웨이숲 더 스카이","region":"인천","notice_date":"2026-09-18"}
+{"notice_id":"2026000449","name":"화서역 호수공원 아너스빌","region":"경기","notice_date":"2026-09-11"}
+{"notice_id":"2026000453","name":"광명 시티프라디움 에듀하임","region":"경기","notice_date":"2026-09-18"}
+{"notice_id":"2026000454","name":"천안 용곡 두산위브(조합원 취소분)","region":"충남","notice_date":"2026-09-17"}
+{"notice_id":"2026000455","name":"신분평 에피트 더웨이시티","region":"충북","notice_date":"2026-10-15"}
+{"notice_id":"2026000457","name":"부천대장 하우스토리 디센트(부천대장지구 A2BL) 공공분양주택","region":"경기","notice_date":"2026-11-12"}
+{"notice_id":"2026000458","name":"산곡역자이힐스테이트앤하늘채","region":"인천","notice_date":"2026-10-08"}
+{"notice_id":"2026000463","name":"향남역 그로브 스위첸","region":"경기","notice_date":"2026-10-02"}
+{"notice_id":"2026000464","name":"힐스테이트 거제시그니처(1회차)","region":"경남","notice_date":"2026-10-08"}
+{"notice_id":"2026000466","name":"진도 승원팰리체 더 테라스","region":"전남","notice_date":"2026-10-08"}
+{"notice_id":"2026000468","name":"쌍용 더 플래티넘 한강","region":"경기","notice_date":"2026-10-02"}
+{"notice_id":"2026000469","name":"연제갤러리자이","region":"부산","notice_date":"2026-10-08"}
+{"notice_id":"2026000471","name":"한양립스 에듀포레(조합원 취소분)","region":"광주","notice_date":"2026-10-08"}
+{"notice_id":"2026000472","name":"구리갈매역세권 B-1블록 신안인스빌 디센트","region":"경기","notice_date":"2026-10-30"}
+{"notice_id":"2026000491","name":"청주 가경 아이파크 7단지","region":"충북","notice_date":"2026-10-08"}
+{"notice_id":"2026000492","name":"청주 가경 아이파크 8단지","region":"충북","notice_date":"2026-10-08"}
+{"notice_id":"2026000494","name":"더샵 동인센트리체","region":"대구","notice_date":"2026-10-02"}
+{"notice_id":"2026000495","name":"연산 센텀 월드메르디앙","region":"부산","notice_date":"2026-10-16"}
+{"notice_id":"2026000496","name":"청라 아크원 푸르지오","region":"인천","notice_date":"2026-10-22"}
+{"notice_id":"2026000497","name":"중화역 라온프라이빗 센트로","region":"서울","notice_date":"2026-11-06"}
+{"notice_id":"2026000498","name":"천안 아이파크 시티 2단지(2회차)","region":"충남","notice_date":"2026-10-02"}
+{"notice_id":"2026000499","name":"한화포레나 지제역","region":"경기","notice_date":"2026-10-29"}
+{"notice_id":"2026000502","name":"화성 향남 롯데캐슬 시그니처","region":"경기","notice_date":"2026-10-21"}
+{"notice_id":"2026000505","name":"경희궁 에피트","region":"서울","notice_date":"2026-11-13"}
+{"notice_id":"2026000507","name":"광안센텀 비스타동원(조합원 취소분)","region":"부산","notice_date":"2026-10-16"}
+{"notice_id":"2026000508","name":"아크메르 동탄 95","region":"경기","notice_date":"2026-10-16"}
+{"notice_id":"2026000509","name":"아크메르 동탄 99","region":"경기","notice_date":"2026-10-16"}
+{"notice_id":"2026000510","name":"연산역 수자인 센트리오","region":"부산","notice_date":"2026-11-20"}
+{"notice_id":"2026000513","name":"트리븐센텀 1단지","region":"부산","notice_date":"2026-10-16"}
+{"notice_id":"2026000514","name":"트리븐센텀 2단지","region":"부산","notice_date":"2026-10-16"}
+{"notice_id":"2026000515","name":"평택 고덕 우미 린 더 프리미어","region":"경기","notice_date":"2026-10-30"}
+{"notice_id":"2026000517","name":"GTX운정중앙역 시티프라디움 3단지(후속사업)","region":"경기","notice_date":"2026-10-23"}
+{"notice_id":"2026000518","name":"GTX운정중앙역 시티프라디움 4단지(후속사업)","region":"경기","notice_date":"2026-10-23"}
+{"notice_id":"2026000521","name":"더샵 천안라크원","region":"충남","notice_date":"2026-11-19"}
+{"notice_id":"2026000523","name":"형곡 센트럴 아테라","region":"경북","notice_date":"2026-10-30"}
+{"notice_id":"2026000525","name":"엘리프 시흥 더프라임","region":"경기","notice_date":"2026-10-29"}
+{"notice_id":"2026000527","name":"광교 자연앤 센트레빌(A17BL) 지분적립형 분양주택","region":"경기","notice_date":"2026-10-30"}
+{"notice_id":"2026000528","name":"광교 자연앤 센트레빌(A17BL) 공공분양주택","region":"경기","notice_date":"2026-10-30"}
+{"notice_id":"2026000530","name":"계양신도시 카이브 유보라(AC3BL)","region":"인천","notice_date":"2026-10-23"}
+{"notice_id":"2026000531","name":"시흥거모지구 S-1블록 공공분양(본청약)","region":"경기","notice_date":"2026-10-23"}
+{"notice_id":"2026000532","name":"계양신도시 카이브 유보라(AC4BL)","region":"인천","notice_date":"2026-10-23"}
+{"notice_id":"2026000533","name":"안산신길2지구 B-1블록 공공분양주택(본청약)","region":"경기","notice_date":"2026-10-30"}
+{"notice_id":"2026000535","name":"중앙하이츠 구성 플랫폼시티","region":"경기","notice_date":"2026-10-29"}
+{"notice_id":"2026000536","name":"구미 파크원 데시앙","region":"경북","notice_date":"2026-11-18"}
+{"notice_id":"2026000539","name":"남춘천 센트레빌","region":"강원","notice_date":"2026-10-30"}
+{"notice_id":"2026000540","name":"엘리프 논산 디에디션","region":"충남","notice_date":"2026-11-13"}
+{"notice_id":"2026000547","name":"서초 롯데캐슬 아트팰리스","region":"서울","notice_date":"2026-12-03"}
+{"notice_id":"2026000553","name":"의정부역 펠리스타워 양우내안애","region":"경기","notice_date":"2026-11-06"}
+{"notice_id":"2026000554","name":"리첼 에듀포레 경산역","region":"경북","notice_date":"2026-11-03"}
+{"notice_id":"2026000557","name":"제일풍경채 광주 포에듀","region":"경기","notice_date":"2026-11-06"}
+{"notice_id":"2026000558","name":"화정1지구 아르엘","region":"울산","notice_date":"2026-11-13"}
+{"notice_id":"2026000559","name":"두산위브 트레지움 익산","region":"전북","notice_date":"2026-11-18"}
+{"notice_id":"2026000560","name":"해링턴 플레이스 문래","region":"서울","notice_date":"2026-11-13"}
+{"notice_id":"2026000563","name":"더샵 트리센트(조합원 자격상실 세대분)","region":"부산","notice_date":"2026-11-13"}
+{"notice_id":"2026000566","name":"호반써밋 초량","region":"부산","notice_date":"2026-11-13"}
+{"notice_id":"2026000568","name":"사천선인지구 S4블록(한림풀에버)","region":"경남","notice_date":"2026-11-26"}
+{"notice_id":"2026000570","name":"세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L6블록, 꽃나루마을 16단지)","region":"세종","notice_date":"2026-11-27"}
+{"notice_id":"2026000571","name":"세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L7블록, 꽃나루마을 24단지)","region":"세종","notice_date":"2026-11-27"}
+{"notice_id":"2026000572","name":"세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L8블록, 꽃나루마을 26단지)","region":"세종","notice_date":"2026-11-27"}
+{"notice_id":"2026000573","name":"세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L11블록, 꽃나루마을 28단지)","region":"세종","notice_date":"2026-11-27"}
+{"notice_id":"2026000574","name":"송도 대광로제비앙 모아엘가","region":"인천","notice_date":"2026-11-27"}
+{"notice_id":"2026000575","name":"왕숙 한신더휴 센텀(남양주 왕숙 A-17BL) 공공분양주택","region":"경기","notice_date":"2026-11-19"}
+{"notice_id":"2026000576","name":"아르뮤제자이","region":"경기","notice_date":"2026-11-12"}
+{"notice_id":"2026000585","name":"고양 한신더휴 퍼스트원","region":"경기","notice_date":"2026-11-19"}
+{"notice_id":"2026000588","name":"일광 THE S","region":"부산","notice_date":"2026-11-27"}
+{"notice_id":"2026000589","name":"트리븐 가흥","region":"경북","notice_date":"2026-11-27"}
+{"notice_id":"2026000590","name":"두산위브 시그니처 광양","region":"전남","notice_date":"2026-11-20"}
+{"notice_id":"2026000591","name":"소사 휴먼빌","region":"경기","notice_date":"2026-11-20"}
+{"notice_id":"2026000592","name":"경북도청 푸르지오 퍼스티온","region":"경북","notice_date":"2026-11-27"}
+{"notice_id":"2026000595","name":"용인반도체클러스터 라온프라이빗 파크원","region":"경기","notice_date":"2026-12-04"}
+{"notice_id":"2026000596","name":"고창 데시앙 2블록(민영)","region":"전북","notice_date":"2026-11-20"}
+{"notice_id":"2026000597","name":"고창 데시앙 3블록(공공분양)","region":"전북","notice_date":"2026-11-20"}
+{"notice_id":"2026000598","name":"고창 데시앙 2블록(공공분양)","region":"전북","notice_date":"2026-11-20"}
+{"notice_id":"2026000611","name":"병점복합타운 주복1블록 공공분양","region":"경기","notice_date":"2026-11-26"}
+{"notice_id":"2026000612","name":"용인반도체클러스터 동일하이빌 파크밸리 2단지(D1-2블록)","region":"경기","notice_date":"2026-11-27"}
+{"notice_id":"2026000617","name":"의정부법조타운지구 S3블록 공공분양주택","region":"경기","notice_date":"2026-12-04"}
+{"notice_id":"2026000618","name":"의왕역 한신더휴(조합원 취소분)","region":"경기","notice_date":"2026-12-02"}
+{"notice_id":"2026000619","name":"용인 양지 서희스타힐스 하이뷰(조합원취소분)(2회차)","region":"경기","notice_date":"2026-12-03"}
+{"notice_id":"2026000621","name":"의정부법조타운지구 S1블록 공공분양주택","region":"경기","notice_date":"2026-12-04"}
+{"notice_id":"2026820002","name":"시흥하중지구 A1블록 신혼희망타운(공공분양)(본청약)","region":"경기","notice_date":"2026-04-30"}
+{"notice_id":"2026820003","name":"인천계양 A9블록 신혼희망타운(공공분양)(본청약)","region":"인천","notice_date":"2026-04-30"}
+{"notice_id":"2026820004","name":"e편한세상 분당 퍼스트빌리지(성남낙생지구 A-1BL) 신혼희망타운(공공분양)(본청약)","region":"경기","notice_date":"2026-05-29"}
+{"notice_id":"2026820005","name":"역곡지구 하우스토리(부천역곡지구 A-2BL) 신혼희망타운(공공분양)(본청약)","region":"경기","notice_date":"2026-06-26"}
+{"notice_id":"2026820006","name":"시흥거모 A-5블록 신혼희망타운(공공분양)(본청약)","region":"경기","notice_date":"2026-08-07"}
+{"notice_id":"2026820008","name":"성남복정2 A1블록 신혼희망타운(공공분양)(본청약)","region":"경기","notice_date":"2026-08-10"}
+{"notice_id":"2026820010","name":"인천계양 A17블록 신혼희망타운(공공분양)(본청약)","region":"인천","notice_date":"2026-09-30"}
+{"notice_id":"2026820013","name":"안산신길2 A-6블록 신혼희망타운(공공분양)(본청약)","region":"경기","notice_date":"2026-10-30"}
+{"notice_id":"2026820015","name":"시흥 거모 아테라(시흥거모 A-6BL) 신혼희망타운(공공분양)(본청약)","region":"경기","notice_date":"2026-11-06"}
