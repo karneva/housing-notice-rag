@@ -1330,6 +1330,26 @@ def build_ops(config: ServingConfig) -> tuple[Any, Callable[[], None] | None]:
     )
 
 
+_BOM = "﻿"
+
+
+def normalize_env_values(env: Mapping[str, str]) -> tuple[dict[str, str], list[str]]:
+    """값 앞뒤의 BOM(U+FEFF)·공백을 걷어낸 사본과, 바뀐 변수 이름 목록을 돌려준다.
+
+    Windows PowerShell에서 `'값' | vercel env add ...`처럼 파이프로 넣으면 값 앞에 BOM이
+    붙는다. str.strip()은 BOM을 지우지 않아 숫자·선택지 검사가 실패하고, 모델 이름·주소는
+    그대로 외부로 나간다. 값은 로그에 남기지 않는다(비밀값일 수 있다).
+    """
+    out: dict[str, str] = {}
+    changed: list[str] = []
+    for name, value in env.items():
+        clean = value.strip().strip(_BOM).strip() if isinstance(value, str) else value
+        if clean != value:
+            changed.append(name)
+        out[name] = clean
+    return out, sorted(changed)
+
+
 def create_serving_app(
     env: Mapping[str, str] | None = None,
     *,
@@ -1346,7 +1366,12 @@ def create_serving_app(
         from housing_rag.llm.settings import load_env
 
         env = load_env(env_file)
-    env = dict(env)
+    env, normalized = normalize_env_values(env)
+    if normalized:
+        logger.warning(
+            "환경 변수 값 앞뒤의 BOM·공백을 걷어냈다 (값을 다시 저장할 것): %s",
+            ", ".join(normalized),
+        )
     config = ServingConfig.from_env(env)
     # 답변 생성기는 여기서 한 번 만들어(네트워크 접속 없음) 설명과 그래프가 함께 쓴다.
     settings = _llm_settings(env)[0]
