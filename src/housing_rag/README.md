@@ -1,0 +1,505 @@
+# housing-notice-rag 기술 문서
+
+청약 모집공고와 정정공고를 **버전 단위로 인용**하는 RAG 에이전트다. 질문에 맞는 원문 문구를 공고 ID·공고 버전·쪽·항목 번호와 함께 보여 주고, 경쟁률 비교와 통근 후보를 카드로 덧붙인다. 서비스 소개는 [저장소 루트 README](../../README.md)에 있다.
+
+이 문서의 모듈 경로는 이 디렉터리(`src/housing_rag/`) 기준이다. 저장소 루트에 있는 파일(`api/index.py`, `vercel.json`, `Dockerfile`, `eval/`, `tests/` 등)은 루트 기준으로 적는다.
+
+- 사이트: https://housing-notice-rag.vercel.app
+- 적재 범위 (2026-12-05, `GET /api/coverage`)
+  - 공고 원문: 328건, 공고일 2025-12-12 ~ 2026-12-04 (게시 범위 `--since 2025-12-05`, 1년)
+  - 경쟁률: 공고일 2022-01-07 ~ 2026-11-27 (`--competition-since 2022-01-01`)
+
+목차
+1. 무엇을 하는가
+2. 아키텍처
+3. 평가 먼저: 근거 검색
+4. 가드레일 평가: 자격 판정 문장 차단
+5. 문제 → 원인 → 구조적 개선
+6. 운영
+7. 실행 방법
+8. 한계와 다음 단계
+
+## 1. 무엇을 하는가
+
+| 기능 | 내용 |
+|---|---|
+| 공고 근거 | 하이브리드 검색(키워드 + pgvector)으로 원문 청크를 찾는다. 정정공고로 바뀐 항목은 새 버전 문구를 인용한다. 정정 안내 박스의 "변경전" 문구는 검색에서 뺀다 |
+| 경쟁률 비교 | 청약홈 경쟁률 API 원값을 공고 단위로 집계한다. **일반공급과 특별공급은 한 분모로 합치지 않는다.** 질문에 기간이 없으면 최근 3년을 비교하고, 표본이 적으면 유사 지역으로 넓힌다 |
+| 통근 | TAGO 버스 노선을 Neo4j 그래프로 적재하고, 단지 근처 정류장에서 갈아타지 않고 통근지까지 가는 노선을 찾는다(세종·대전·청주) |
+| 하지 않는 것 | **자격·당첨 판정.** 확인할 항목과 원문 근거까지만 안내한다. 판정 문장은 정규식과 LLM 두 단계로 막는다(4장) |
+
+응답은 카드(근거, 경쟁률, 통근)와 근거 번호가 달린 답변으로 이뤄진다. 카드마다 상태(`ok`, `needs_info`, `temporary_failure` …)가 따로 붙으므로, 도구 하나가 실패해도 나머지 카드는 그대로 나간다.
+
+### 데이터 범위를 정한 이유
+
+- **공고 원문은 1년.** 청약 제도와 공고 규칙은 해마다 바뀐다. 오래된 공고 문구를 근거로 내면 지금 규칙으로 잘못 읽힐 수 있다. Neon Free 용량(3장 '1년치 규모')도 1년치가 한계다.
+- **경쟁률은 2022년부터(약 5년).** 추세를 보려면 공고 본문보다 긴 기간이 필요하고, 행이 작아 용량 부담이 적다(로컬 경쟁률 표 전체 46,425행이 인덱스 포함 11.2 MiB).
+- 경쟁률 비교의 기본 창은 최근 3년이다(`COMPETITION_LOOKBACK_YEARS=3`). 질문에 기간이 있으면 그 기간을 쓴다.
+- 유사 지역은 지표 거리 상한 1.5(`SIMILAR_REGION_MAX_DISTANCE`, z-점수 RMS) 안에서만 고른다. 순이동은 12개월 합을 쓰고, 지역 지표는 공표 지연 45일(`PUBLICATION_LAG_DAYS`)을 두어 비교 기준일 이후에 나온 값을 쓰지 않는다.
+
+## 2. 아키텍처
+
+```mermaid
+flowchart LR
+  subgraph ingest["적재 (ingest/, store/)"]
+    A["청약홈 수집<br/>collect_applyhome"] --> B["PDF 파싱<br/>parse_pdf"]
+    B --> C["정정 박스 분석<br/>correction_notice"]
+    C --> D["청킹<br/>chunking"]
+    D --> E["게시 전 검증<br/>validation"]
+    E --> F["버전 적재 valid_from/valid_to<br/>versioning + wiring"]
+    F --> PG[("PostgreSQL + pgvector<br/>halfvec HNSW + 식 GIN 키워드 색인")]
+    K["경쟁률 API<br/>sources/competition_api"] --> K2["적재 + 교차 검증<br/>competition_load, reconcile"]
+    K2 --> PG
+    R["KOSIS 지역 지표<br/>sources/region_indicators"] --> PG
+    T["TAGO 버스 노선<br/>sources/tago"] --> T2["그래프 적재<br/>commute_load"]
+    T2 --> N4[("Neo4j")]
+  end
+
+  subgraph serve["서빙 (api/, agent/)"]
+    Q["FastAPI<br/>POST /api/ask, /api/ask/stream"] --> X["조건 추출<br/>structured output"]
+    X --> EV["근거 검색<br/>HybridNoticeSearch"]
+    X --> CP["경쟁률<br/>CompetitionService"]
+    X --> CM["통근<br/>commute_cypher"]
+    EV --> V["카드 검증<br/>버전·쪽·분모·방향"]
+    CP --> V
+    CM --> V
+    V --> AN["답변 생성<br/>OpenAI, JSON 스키마"]
+    AN --> G["판정 가드<br/>정규식 + LLM 2차"]
+    G --> SSE["SSE: card, answer_delta,<br/>answer_final, usage"]
+  end
+
+  PG -.-> EV
+  PG -.-> CP
+  N4 -.-> CM
+  MCP["MCP 서버 housing-rag-mcp<br/>도구 4개"] -.-> PG
+  MCP -.-> N4
+
+  subgraph deploy["배포"]
+    VC["Vercel<br/>api/index.py"] --- NE[("Neon Free<br/>싱가포르, 풀링 주소")]
+    VC --- AU[("Neo4j Aura Free")]
+  end
+```
+
+| 단계 | 모듈 | 요점 |
+|---|---|---|
+| 수집 | `ingest/collect_applyhome.py`, `ingest/change_detection.py` | PDF와 manifest(체크섬, 원공고/정정공고, 정정일 출처). 체크섬이 같으면 다시 처리하지 않는다 |
+| 파싱 | `ingest/parse_pdf.py` | pdfplumber. 빈 장식 표, 가짜 60열 표, 여러 줄 머리 같은 실제 PDF 문제를 규칙으로 처리한다 |
+| 정정 박스 | `ingest/correction_notice.py` | 1~2쪽(박스가 이어지면 3쪽까지)에서 박스를 찾아 청크에 구역(`correction_before/after/mixed/notice`)을 붙인다. 구조를 믿을 수 없으면 게시하지 않는다(fail-closed) |
+| 청킹 | `ingest/chunking.py` | 조항 하나가 청크 하나, 표는 행 단위 `열: 값`. 기본 800자 |
+| 검증·버전 | `ingest/validation.py`, `ingest/versioning.py`, `wiring.py` | 정정공고는 항목 단위로 부분 대체하고 멱등이다. 게시는 `serving_pointer` 한 행 교체 |
+| 검색 | `store/retrieval.py`, `store/schema.py` | 유효 버전 필터 + 선택적 키워드 질의 + HNSW를 RRF로 합친다. 지역·공급 유형 필터 |
+| 경쟁률 | `sources/competition_*.py`, `analytics/competition*.py`, `analytics/reconcile.py` | 총접수 ÷ 총공급. 공급 계열별로 나누고, 집계 결과를 원값에서 독립적으로 다시 계산해 대조한다 |
+| 지역 지표 | `sources/kosis.py`, `sources/region_indicators.py` | KOSIS 시도별 월간 인구·세대·순이동 → `region_stats`. 유사 지역 고르기에 쓴다 |
+| 통근 | `sources/tago.py`, `sources/commute_load.py`, `analytics/commute_cypher.py` | 같은 노선·같은 방향·승차 순번 < 하차 순번 |
+| 그래프 | `agent/graph.py`, `agent/conditions.py` | LangGraph. 도구별 격벽(전용 스레드 풀)과 타임아웃을 둔다 |
+| 답변 | `agent/answer.py`, `agent/judgment.py`, `agent/guard.py` | 카드만 입력으로 받는다. 근거 없는 문장·숫자·판정 문장이 있으면 카드 기반 대체 답변을 낸다 |
+| 조립·서빙 | `composition.py`, `api/app.py`, `api/ops.py`, 저장소 루트의 `api/index.py` | 같은 조립 함수를 Vercel과 로컬에서 쓴다. DB 주소가 없으면 demo 모드. 운영 장치(비용 상한, 호출 제한, 의견, 데이터 범위)는 `api/ops.py`·`store/ops.py` |
+| MCP | `mcp/server.py` | `search_notice_evidence`, `get_competition_stats`, `get_commute_options`, `get_data_version` |
+| 배포 | `deploy/load_corpus.py`, `deploy/neon_plan.py`, `deploy/publish.py`, `deploy/sizing.py`, 루트의 `vercel.json`·`Dockerfile` | 로컬 게시본을 Neon으로 증분 게시한다. 용량은 실측해서 계획한다 |
+
+모듈별 상세는 [docs/architecture.md](../../docs/architecture.md)에 있다.
+
+## 3. 평가 먼저: 근거 검색
+
+임베딩을 바꾸거나 청킹·저장 형식을 바꿀 때마다 **같은 질문과 같은 채점 규칙**으로 비교했다. 결과 파일에는 데이터셋 sha256, git 커밋, 파서·청킹 소스 해시, 검색기 설정이 함께 남는다. 하네스 설명은 [eval/README.md](../../eval/README.md)에 있다.
+
+### 데이터셋 `eval/datasets/notice_qa_v1.jsonl`
+
+- 세종 청약 공고 PDF 15건에서 만든 질문 **75개**다. 답이 있는 질문 69개, 답이 없는 질문 6개.
+- 금본 문구 116개(정답 group 86개)와 forbidden 문구 7개가 있다. forbidden 7개는 7문항에 하나씩 붙어 있고, 모두 정정 박스의 변경전 문구다.
+- 범주는 10개다: 자격 규정, 일정, 세대수, 가격, 특별공급, 제한, 정정, 공고 간 비교, 답 없음, 판정 요구.
+- 문구는 pdfplumber 원문과 글자 단위로 대조한다. `python -m housing_rag.eval.dataset --strict`로 돌리며, 현재 결과는 대조 문구 123개에 오류 0이다.
+- **금본 감사(2026-12-05)** ([eval/datasets/CHANGELOG.md](../../eval/datasets/CHANGELOG.md)): 75문항 전부를 원문 쪽과 대조했다.
+  - 문항 20개를 고쳤다.
+  - 금본 문구를 그대로 베낀 질문 4개(q032, q052, q053, q057)는 말을 바꿨다. 키워드 검색이 베낀 문구로 점수를 얻지 않게 하기 위해서다.
+  - 같은 답이 있는 다른 쪽은 대체 금본으로 추가했다.
+
+### 지표 (`eval/metrics.py`, `eval/matcher.py`)
+
+| 지표 | 정의 |
+|---|---|
+| R@10 | 상위 10개가 찾은 정답 group 수 / group 수 |
+| MRR@10 | 1 / 첫 정답 순위 |
+| forbidden@10 | forbidden이 있는 질문 중 상위 10개에 변경전 문구가 든 비율. **0이어야 한다** |
+| blocked | 금본 문서가 색인에 없어 채점하지 못한 질문 수. 순위 지표에서는 뺀다 |
+| gold reachable | 색인 전체에 금본과 맞는 청크가 있는 group 비율. 파서가 문구를 잃으면 떨어진다 |
+
+정답 판정에는 세 조건이 모두 필요하다. 같은 문서여야 하고, 청크의 쪽 범위가 금본 쪽을 덮어야 하며, 순서를 지키는 겹침 비율이 0.7 이상이어야 한다. 계획 단계에서는 0.6이었는데 0.7로 올렸다. 실제 청크로 점검해 보니 정답 청크의 최저 겹침이 0.73이었고, 0.6~0.7 구간에는 틀린 청크 2개(변경전 행 포함)가 걸렸기 때문이다.
+
+### 기준선에서 시작한 변경
+
+**(1) 서비스 적재 경로가 문서를 막던 문제.** 처음 기준선을 재 보니 게시 전 빈 표 검증에 세종 15건 중 12건이 막혀, 69문항 중 62문항이 blocked였다. 파서와 검증 규칙을 고친 뒤(5장 사례 1)에는 blocked가 0이다. 파서를 고치면서 gold reachable도 0.918에서 0.977로 올랐다. 출처는 `eval/README.md`.
+
+**(2) 임베딩 비교.** 세종 15건, 6,103청크, 공고 범위 prefilter, k=10이다. 출처는 `eval/results/embedding-compare.md`(.json)와 `eval/README.md` '임베딩 비교' 절이다.
+
+| 임베딩 | 검색 | R@10 | MRR@10 | forbidden@10 | 검색 p50 ms | 질의 임베딩 포함 p50 ms | KB/청크 |
+|---|---|---|---|---|---|---|---|
+| hashing 256 (기준선) | hybrid | 0.442 | 0.224 | 0 | 18.2 | 18.3 | 7.2 |
+| hashing 256 (기준선) | vector | 0.406 | 0.172 | 0 | 5.9 | 6.0 | 7.2 |
+| (임베딩 무관) | keyword | 0.402 | 0.171 | 0 | 14.3 | 14.3 | – |
+| text-embedding-3-small 1536 vector | hybrid | 0.543 | 0.304 | 0 | 70.2 | 346.5 | 18.2 |
+| **text-embedding-3-small 512 halfvec** | hybrid | **0.529** | **0.302** | 0 | 62.7 | 369.9 | **7.2** |
+| bge-m3 1024 halfvec | hybrid | 0.657 | 0.394 | 0 | 72.2 | 149.0 | 9.5 |
+| bge-m3 1024 halfvec | vector | **0.737** | **0.454** | 0 | 50.4 | 127.1 | 9.5 |
+
+차이는 질문 69개를 짝지어 복원 추출한 부트스트랩으로 구했다(1000회, seed 20261205, 95% 구간). 구간이 0에 닿거나 0을 걸치면 차이를 주장하지 않는다.
+
+| A − B | ΔR@10 [95% CI] | ΔMRR@10 [95% CI] |
+|---|---|---|
+| 3-small 512 halfvec hybrid − hashing hybrid | +0.087 [−0.010, +0.184] | +0.077 [+0.002, +0.160] |
+| 3-small 1536 hybrid − 3-small 512 halfvec hybrid | +0.014 [0.000, +0.043] | +0.003 [−0.027, +0.037] |
+| bge-m3 halfvec hybrid − 3-small 512 halfvec hybrid | +0.128 [+0.019, +0.232] | +0.092 [+0.019, +0.170] |
+| bge-m3 halfvec hybrid − 3-small 1536 hybrid | +0.114 [0.000, +0.227] | +0.089 [+0.020, +0.162] |
+| bge-m3 halfvec vector − 3-small 1536 vector | +0.229 [+0.094, +0.365] | +0.185 [+0.094, +0.279] |
+
+읽는 법
+- **halfvec은 품질을 잃지 않았다.** 두 모델 모두 vector와 halfvec의 순위 지표(R@k, MRR@10, nDCG@10)와 forbidden@10이 같다(abstain AUROC만 3-small 512 hybrid에서 0.743 대 0.740). 1024차원 기준으로 표 전체 크기는 92.5 MB에서 56.4 MB로 줄었다.
+- **3-small을 1536에서 512로 줄여도 잃는 것이 거의 없다.** 차이의 구간이 0에 닿는다. 저장량은 108.6 MB에서 43.2 MB(halfvec)로 줄었다.
+- **bge-m3가 더 좋다.** 같은 hybrid끼리 비교하면 512 halfvec 대비 R@10이 +0.128이고 구간이 0을 벗어난다. vector끼리는 차이가 더 크다.
+- 3-small의 hashing 대비 개선은 MRR@10으로는 확실하지만, R@10 구간은 0을 걸친다.
+- 지연을 가르는 것은 질의 임베딩이다. OpenAI는 p50 약 270~360 ms에 꼬리가 길고, bge-m3 로컬 CPU는 p50 72~88 ms다. 다만 bge-m3 서빙 경로(호스팅 API)의 지연은 재지 않았다.
+- 3-small로 세종 말뭉치를 임베딩하는 데 1.74M 토큰, $0.035가 들었다(`eval/results/embedding-ledger.json`).
+
+**결정: 배포는 `text-embedding-3-small` 512 halfvec.** 평가만 보면 bge-m3가 낫고, `eval/README.md`도 bge-m3를 권장으로 적었다. 그래도 3-small을 고른 이유는 세 가지다.
+- Vercel 번들에는 torch가 없다. 그래서 bge-m3로 질의를 임베딩하려면 다른 호스팅 공급자 계약이 필요하다.
+- 로컬에서 만든 말뭉치 벡터와 호스팅 API가 만든 질의 벡터가 같은 공간인지 따로 검증해야 한다.
+- 이미 쓰고 있는 OpenAI 키 하나로 서빙할 수 있다.
+
+대가는 hybrid 기준 R@10 −0.128, MRR@10 −0.092이고, 두 구간 모두 0을 벗어난다. 호스팅 bge-m3로 옮길 길은 열어 두었다. `EMBEDDING_PROVIDER=openai_compatible`을 쓰면 되고, 서빙은 `schema_meta`에 기록된 임베딩 출처와 맞지 않는 공간을 거절한다.
+
+**(3) 저장 줄이기.** Neon Free(1 GB)에 1년치를 넣기 위한 작업이다. 출처는 `eval/README.md` '저장 줄이기', `eval/results/storage-shrink-part1.json`, `storage-shrink-sizing.json`, `shrink-merge-compare.md`다.
+
+| 변경 | 결과 | 품질 | 대가 |
+|---|---|---|---|
+| 저장 tsvector 열 → 식 GIN 인덱스 | 청크당 7,472.5 → 4,750.4 B (−36%, hashing 256 새 적재), bge-m3 1024 halfvec 9,735.6 → 6,814.8 B (−30%) | 75문항 top-10의 청크 ID와 점수가 모두 같음 | 키워드 지연. 공고 범위가 있으면 p50 14.5 → 97.5 ms, 범위가 없으면 145.6 → 1,209.5 ms. (4)에서 해결 |
+| 1년치 예측 (3-small 512 halfvec, 8천 청크 표본, 329건·165,248청크) | 약 1,232 MB → 약 768 MB (청크당 4,774 B) | – | 이 표본 기반 예측은 30% 여유 기준(717 MB)을 넘었다. 실제 적재 뒤 실측으로 다시 계산했다(아래) |
+| 짧은 글 청크 합치기 (실험) | 6,103 → 5,988청크, 바이트 −1.0% | hybrid R@10 같음(3-small), 구간이 0을 빼는 차이 없음 | 효과가 작아 **기본 OFF** |
+
+청크를 합칠 수 있는 곳이 적었다. 200자 미만 텍스트 청크는 2,092개였지만, heading과 정정 구역까지 같은 이웃 쌍은 116개뿐이었다. 항목을 넘어 합치면 정정공고의 항목 단위 부분 대체가 깨지므로, 그 경계는 넘지 않게 했다.
+
+**(4) 선택적 키워드 질의.** 저장 tsvector를 지운 뒤 키워드 질의는 질문의 모든 토큰을 OR로 묶어 청크의 약 62%를 건드렸다. 이제 문서 빈도 표(`search_token_df`)로 흔한 토큰(df > max(0.05·N, 100))을 빼고, 남은 것 중 df가 작은 16개 가운데 2개 이상이 든 청크만 후보로 삼는다. 후보는 200개에서 자르고, 그 200개에만 `ts_rank_cd`를 매긴다. 출처는 `eval/README.md` '선택적 키워드 질의', `eval/results/selective-keyword-compare.md`, `selective-keyword-cost.md`.
+- 품질: 손실 없음. 범위 없는 서비스 경로에서 3-small hybrid R@10이 0.130 → 0.275(+0.145 [+0.058, +0.232])로 올랐다. forbidden@10은 모든 실행에서 0이다. 같은 69문항으로 고르고 평가했으므로 개선 폭은 낙관적으로 본다.
+- 비용(세종, 로컬): 걸리는 행 중앙값 3,796 → 76, keyword p50 1,186.6 → 37.0 ms.
+- 보호 장치: 키워드 질의 하나에 `statement_timeout` 3초. 넘으면 savepoint를 되돌리고 키워드 갈래만 버려 벡터 결과로 답한다. 로그에는 토큰 개수만 남긴다.
+
+### 1년치 규모: 실제 크기와 검색 지연
+
+**Neon 용량** (`eval/results/neon-plan-1y.md`, `corpus-1y-load.md`)
+
+| 항목 | 값 |
+|---|---|
+| 예산 | 717 MiB (Neon Free 1 GB의 70%) |
+| 계획 (로컬 실측) | 공고 328건, 청크 166,952개, 652.9 MiB. 청크당 3,977 B |
+| 게시 뒤 실제 Neon 크기 (2026-12-05) | **654.4 MiB** (686,235,648 B, 게시 직후 Neon에서 `pg_database_size`로 잰 값(`deploy.publish` 보고의 `target_bytes_after`), 결과 파일 없음) |
+| 남은 여유 | 약 62.6 MiB. 한 달에 22~94 MiB(중앙값 52)가 늘어나므로 새 공고 약 1달치 |
+
+- 게시 상한 계산에 쓰던 맞춤 계수(청크당 4,962 B)로는 전체 창이 802 MiB로 나와 게시 상한에 걸렸다. 위 표 (3)의 4,774 B와는 다른 표본으로 맞춘 값이다(`deploy/sizing.py` 주석). 실제 1년치를 로컬에 적재해 청크당 3,977 B를 잰 뒤 `deploy/sizing.py`의 상수를 실측값으로 바꿨다.
+- `search_token_df`는 로컬에서 증분 게시 328번 끝에 54.3 MiB로 부풀었다가 `VACUUM FULL` 뒤 8.8 MiB가 됐다(내용 같음). Neon 첫 게시는 빈 표에 넣으므로 압축된 상태로 시작한다.
+- 경쟁률은 범위 공고의 행과 공고일이 `--competition-since` 이후인 행만 옮긴다. 위 계획은 `--since`(1년)만 넣어 46,425행 중 9,459행(2.3 MiB)으로 계산했고, 실제 게시는 `--competition-since 2022-01-01`로 더 넓게 옮겼다. 실제 크기 654.4 MiB는 이것까지 포함한 값이다.
+
+**검색 지연** (`eval/results/serving-latency-1y.md`, 로컬 DB, 166,531청크, 40문항, 공고 범위 없는 서비스 경로, k=5, 질의 임베딩 호출 제외)
+
+| 모드 | warm p50 / p95 / max ms |
+|---|---|
+| keyword | 134.9 / 376.8 / 495.0 |
+| vector | 47.7 / 48.1 / 49.1 |
+| hybrid | 182.7 / 411.6 / 552.6 |
+
+- 옛 질의(모든 토큰 OR, 상한·제한 시간 없음)는 같은 규모에서 질문 하나에 9.4~12.0초 걸렸다(5장 사례 8).
+- 질의 임베딩 API는 p50 261 ms, p95 330 ms가 더 든다.
+- vector 47 ms 중 실제 실행은 1.4~3.3 ms이고 나머지는 로컬 Windows + Docker Desktop의 전송 비용이다. Neon에서의 검색 단계 지연은 따로 재지 않았다.
+
+## 4. 가드레일 평가: 자격 판정 문장 차단
+
+서비스는 판정하지 않는다. 답변 초안에 "신청 가능합니다", "당첨 안정권입니다" 같은 문장이 있으면 그 답변을 버리고 카드만으로 만든 대체 답변을 낸다. 탐지기는 정규식(`agent/judgment.py`)으로 시작했고, 측정해 보니 일반화가 되지 않아 LLM 2차 판정(`agent/guard.py`)을 붙였다. 상세 기록은 [tests/agent/data/README.md](../../tests/agent/data/README.md)에 있다.
+
+**1단계: 블라인드 세트로 정규식 튜닝.** `eligibility_judgment_blind_v1.jsonl`은 229줄이다(판정 137, 안내 92). 해시로 tune과 holdout을 나눴다.
+
+| | recall | FPR |
+|---|---|---|
+| 개선 전, holdout | 25/39 = 0.641 | 2/30 = 0.067 |
+| 개선 후, tune | 98/98 = 1.000 | 0/62 = 0.000 |
+| 개선 후, holdout | 33/39 = 0.846 | 0/30 = 0.000 |
+
+tune의 1.000은 튜닝에 쓴 데이터라 일반화 수치가 아니다. holdout도 라벨 검토 때 229줄을 모두 읽었으므로 완전히 가려진 데이터는 아니다(엄격히 보면 FPR 1/30).
+
+**2단계: 새 문장에서 무너졌다.** 리뷰어가 세트 밖의 판정 문장 35개를 새로 써 넣어 보니 16개(0.46)만 잡혔다. 이후 규칙을 바꾸기 전에 세트를 먼저 써서 sha256으로 고정하고, 한 번만 쟀다. 다만 세트를 쓴 사람이 규칙을 고친 작업자 자신이라, 남이 쓴 세트보다 약한 측정이다. 낱말·술어 목록만으로는 처음 보는 세트에서 recall이 0.56~0.70에 머물렀다. 규칙 7은 recall을 0.95로 올렸지만 FPR 0.125로 기준(0.05)을 넘었다. 출처는 `tests/agent/data/README.md` '측정 이력'.
+
+| 세트 | 적용한 규칙 | recall | FPR |
+|---|---|---|---|
+| self-v2 (60/50) | (1)~(5) | 41/60 = 0.683 | 1/50 = 0.020 |
+| self-v3 (50/50) | (1)~(6) | 28/50 = 0.560 | 3/50 = 0.060 |
+| self-v4 (40/40) | (1)~(6) | 28/40 = 0.700 | 2/40 = 0.050 |
+| self-v4 | (7) 사용자 지칭 문장은 판정으로 본다 | 38/40 = 0.950 | 5/40 = 0.125 |
+
+어휘를 늘리는 방식으로는 세트마다 처음 보는 판정 꼴이 30~45% 나왔다. 그래서 정규식을 통과한 최종 초안을 답변마다 한 번, 문장을 묶어 LLM이 분류하게 했다. 출력은 strict JSON 스키마이고 기본 동작은 fail closed다.
+
+**3단계: held-out test-v3, 한 번 측정.** `eligibility_judgment_test_v3.jsonl`은 242줄이다(판정 119, 안내 123, 안내 중 hard negative 18). 탐지기 코드와 기존 세트를 보지 않고 썼다. 출처는 `tests/agent/data/guard_eval_test_v3.md`(.json)다.
+
+| 모드 | recall | FPR | 미탐 / 오탐 |
+|---|---|---|---|
+| 정규식, 규칙 7 켬 | 0.824 | 0.049 | 21 / 6 |
+| 정규식, 규칙 7 끔 | 0.714 | 0.024 | 34 / 3 |
+| LLM 단독 | 0.992 | 0.000 | 1 / 0 |
+| 정규식(켬) + LLM | 0.992 | 0.049 | 1 / 6 |
+| **정규식(끔) + LLM** (현재 `auto` 기본) | 0.992 | 0.024 | 1 / 3 |
+
+- LLM 호출 21회(답변 하나 분량인 12문장 묶음), 실패 0. 지연 p50 3,498 ms, p95 4,358 ms.
+- 토큰은 입력 35,165(캐시 읽기 27,090), 출력 4,930이었다. 비용은 0.068 USD로, **답변 하나당 약 0.0032 USD**다.
+- 정규식만으로는 목록·요약 줄(`- 신혼부부 특공: 가능`), 권유, 우선공급 배정 문장을 놓친다.
+
+**기본값은 판단으로 골랐다.** `GUARD_REGEX_ADDRESSED_DEFAULT=auto`는 LLM 분류기가 실제로 붙으면 규칙 7을 끄고, 붙지 않으면(키 없음, 꺼짐, 조립 실패) 켠다. `/api/health`의 `guard_regex_addressed_default`에서 실제 값을 볼 수 있다.
+- 규칙 7을 끈 조합과 켠 조합은 test-v3와 dev(판정 325 / 안내 252) 모두에서 recall이 같았다. 오탐은 끈 쪽이 적거나 같았다.
+- 정규식(끔)+LLM과 LLM 단독 사이의 선택은 recall 우선 판단이다. 근거는 dev 세트의 한 문장뿐이고, 그 대가는 test-v3에서 오탐 0건 대 3건이다.
+- test-v3를 본 뒤 고른 값이므로, 선택된 조합의 0.992 / 0.024는 더 이상 held-out 수치로 보고하지 않는다. 다시 재려면 새 held-out 세트가 필요하다.
+- 오탐 하나가 나면 답변 전체가 대체 답변으로 떨어진다. 문장 12개가 독립이라고 보는 거친 상한으로는 대체 답변 비율이 약 25%다. 실제 비율은 운영 로그(`JudgmentGuard.counters`)로 따로 재야 한다.
+- 설정값이 잘못되면 조용히 정규식만으로 내려가지 않는다. 기본(closed)에서는 답변 생성을 끄고 카드로만 답한다. `GUARD_FAIL_MODE=open`이면 정규식으로 계속 답하되, 규칙 7을 강제로 켠다.
+
+## 5. 문제 → 원인 → 구조적 개선
+
+**1. 세종 15건 중 12건이 게시되지 않음**
+- 문제: 서비스 적재 경로로 기준선을 재니 69문항 중 62문항이 blocked였다.
+- 원인: 공고 PDF의 장식 선과 빈 상자가 칸이 모두 빈 표로 추출됐고(문서당 1~17개), 검증이 빈 표 하나만 있어도 문서 전체를 막았다.
+- 개선: 파서는 빈 표를 버리고, 값 칸이 없는 표는 글 블록으로 바꾼다. 검증은 빈 표를 경고로 두고, 표가 3개 이상인데 모두 비었을 때(표 추출이 통째로 깨진 문서)만 막는다. 원래 표 수는 파싱 통계로 함께 본다.
+- 결과: blocked 0.
+- 근거: `ingest/parse_pdf.py`, `ingest/validation.py` 머리말, `eval/README.md`
+
+**2. 표 청크 하나가 30만 자**
+- 문제: 표 조각 2,317개 중 505개가 800자를 넘었고, 가장 긴 것은 306,891자였다. 임베딩 입력 한도(8,192토큰)를 넘었다.
+- 원인: 한 칸에 쪽 하나 분량의 글이 든 행이 있었다.
+- 개선: 캡션과 열 제목의 반복 길이에 상한을 두었다(150/300자). 긴 행은 `열: 값` 쌍 경계에서 나누고, 이어지는 조각에는 `{행 제목} (이어서)`를 붙인다. 쪽 하나 분량의 테두리 칸은 표 앞 본문으로 돌렸다.
+- 결과: 1년치 말뭉치 165,307청크에서 최대 804자, p99 800자, 8,192토큰 초과 0.
+- 근거: `ingest/chunking.py`, `eval/results/corpus-1y-stats.md`
+
+**3. 경쟁률 분모가 두 번 잡힘**
+- 문제: 2022000696은 공고문상 190세대(일반 89 + 특별 101)인데, 섞어 더하면 238이 됐다.
+- 원인: 청약홈 API의 일반공급 세대수에는 특별공급 미달분에서 넘어온 전환 세대가 들어 있다.
+- 개선: 일반공급과 특별공급을 공급 계열로 나눠 따로 비교한다. 섞인 유형 집합을 넣으면 `ValueError`로 막아 섞인 분모를 만들 길 자체를 없앴다. 교차 검증(`reconcile.py`)은 집계 코드를 재사용하지 않고 원값에서 독립적으로 다시 계산한다. 답변 검증은 계열을 합치거나 섞은 문장(`family_combined`, `unlabeled_family_mix`)과 근거에 없는 계산값을 거른다.
+- 근거: `supply_types.py`, `analytics/competition.py`, `analytics/reconcile.py`, `agent/answer.py`
+
+**4. 정정 박스의 "변경전" 문구가 인용 가능한 채 남음**
+- 문제: 모르는 모양의 박스가 오면 박스 범위를 잘못 읽었다. 예를 들어 2026000502는 1쪽 첫 줄 '청약Home 앱 설치'를 박스 끝으로 보아, 그 아래 `◎ 기존` 공급금액 표가 일반 본문처럼 인용될 수 있었다.
+- 원인: 박스 표지를 세종 5건의 모양으로만 알고 있었다.
+- 개선:
+  - 전국 정정공고 351건의 1~3쪽에서 표지 모양을 모았다. 351건 중 118건은 '아래와 같이 정정' 문장 없이 박스만 두었다.
+  - 약한 본문 표지 뒤에 박스 표지가 더 있으면 박스가 끝나지 않은 것으로 본다.
+  - 원공고에는 표지 규칙을 쓰지 않는다. 본문의 '기존'·'변경'으로 박스를 지어내지 않기 위해서다.
+  - 구조를 믿을 수 없으면 그 문서를 게시하지 않는다(fail-closed, 이유 코드 4종).
+- 결과: 평가에서 forbidden@10은 모든 실행에서 0이다. 1년치 처리에서는 정정공고 63건 모두 박스를 찾았고, 박스 없는 정정공고는 0건이었다.
+- 근거: `ingest/correction_notice.py`, `tests/ingest/test_correction_notice_real_pdf.py`, `eval/results/corpus-1y-stats.md`
+<!-- TODO: 전국 351건 탐지 수와 원공고 1,286건 오탐 수를 결과 파일로 남기면 수치 추가 -->
+
+**5. Neon Free 1 GB를 넘는 1년치**
+- 문제: 1년치 예측이 약 1,232 MB였다.
+- 원인: 행 크기를 열별로 재 보니 저장 tsvector가 행의 약 45%(청크당 약 2.5 KB, GIN 제외)를 차지했다.
+- 개선: 열을 없애고, 같은 토큰을 만드는 IMMUTABLE 함수 위에 식 GIN 인덱스를 두었다. 함수 이름에 판(`_v1`)을 붙여, 본문이 다른 같은 이름 함수는 마이그레이션이 거부한다. 함수와 파이썬 토크나이저가 같은 결과를 내는지는 통합 테스트로 확인한다. 그다음 실제 1년치를 로컬에 적재해 청크당 바이트를 실측하고, 그 값으로 게시 범위를 정했다.
+- 결과: top-10이 그대로인 채 Neon 실제 크기 654.4 MiB(예산 717 MiB 안).
+- 대가: 키워드 지연이 늘었다. 사례 8에서 질의를 바꿔 해결했다.
+- 근거: `store/schema.py`, `eval/README.md` '저장 줄이기', `eval/results/neon-plan-1y.md`
+
+**6. 판정 탐지 정규식이 새 문장에서 일반화되지 않음**
+- 문제: 리뷰어가 새로 쓴 문장 35개 중 16개만 잡혔다(0.46).
+- 원인: 어휘와 술어 목록 방식이라, 세트마다 처음 보는 판정 꼴이 30~45% 나왔다.
+- 개선: 세트를 미리 고정하는 측정 규율(blind, self-v2~v4, held-out test-v3 한 번 측정)을 도입하고, LLM 2차 판정을 붙였다.
+- 결과: test-v3(한 번 측정)에서 recall이 정규식 단독 0.824에서 LLM을 붙인 모든 조합 0.992로 올랐다(4장). 기본 조합은 이 결과를 보고 골랐으므로, 그 조합의 수치는 held-out 추정으로 보지 않는다.
+- 근거: `tests/agent/data/README.md`
+
+**7. 클라이언트가 끊겨도 LLM 호출이 끝까지 돌며 과금됨**
+- 문제: SSE 연결이 끊긴 뒤에도 답변 생성이 계속 돌았다.
+- 원인: Starlette `StreamingResponse`는 끊김을 다음 send 실패로만 안다. LLM 추론 중에는 보낼 이벤트가 없다. 또 취소가 send 대기 중에 걸리면 생성기의 finally가 돌지 않았다.
+- 개선: `EventStreamResponse`는 `http.disconnect`를 따로 기다렸다가 생성기를 취소하고, 끝날 때 항상 `aclose()`로 닫는다. send가 15초 넘게 멈추면 끊긴 것으로 본다. 기다리기를 그만둔 LLM 호출도 자리표시 기록을 남긴다. 늦게 도착한 토큰은 사용량 요약 전이면 같은 요청 사용량에 더하고, 요약 뒤면 별도 로그(`llm_usage_late`)로 남긴다.
+- 근거: `api/app.py`, `agent/guard.py` 머리말, `tests/api/test_api_stream.py`
+
+**8. 1년치 규모에서 키워드 검색이 질문 하나에 9~12초**
+- 문제: 세종 6,103청크에서 약 1.2초이던 범위 없는 키워드 질의가 1년치 166,531청크에서는 9.4~12.0초 걸렸다. 도구 타임아웃(3초)을 넘으니 근거 카드가 실패한다.
+- 원인: 질문의 모든 토큰을 OR로 묶어 10만 행 넘게 걸렸고, 걸린 행마다 `ts_rank_cd`가 토큰 함수를 다시 계산했다(사례 5의 대가). 고친 뒤에도 질문 몇 개가 3초를 넘었는데, 원인은 서버 쪽 prepared statement였다. 남은 토큰 수가 같은 질문은 SQL 문이 같아서, 다섯 번 실행 뒤 PostgreSQL이 tsquery 값을 모르는 일반 계획으로 바꿀 수 있다. q017에서는 그 계획이 게시 배치마다 GIN 스캔을 다시 돌려 9.2초가 걸렸다(실제 값으로 세운 계획은 323 ms).
+- 개선: 문서 빈도로 드문 토큰만 골라 후보를 줄이고(3장 (4)), 키워드 질의 하나에 3초 제한을 걸어 넘으면 벡터 결과로 답한다. 키워드 질의는 `prepare=False`로 실행해 매번 실제 값으로 계획을 세운다. 문서 빈도 표는 게시와 같은 트랜잭션에서 증분으로 고친다.
+- 결과: 1년치 hybrid warm p50 182.7 ms, p95 411.6 ms, 키워드 시간 초과 0(3장 표).
+- 근거: `store/retrieval.py` '키워드 질의 고르기', `store/schema.py`, `eval/results/serving-latency-1y.md`, `eval/README.md` '선택적 키워드 질의'
+
+**9. 배포한 함수가 시작하지 못함**
+- 문제: Vercel 함수가 시작 단계에서 설정 검사에 실패했다(`HOUSING_RAG_DATABASE` 선택지, `NEO4J_TIMEOUT_S` 숫자 검사).
+- 원인: Windows PowerShell에서 `'값' | vercel env add`로 넣은 값 앞에 BOM(U+FEFF)이 붙었다. 파이썬 `str.strip()`은 BOM을 지우지 않는다.
+- 개선: 조립 입구에서 모든 환경 변수 값의 앞뒤 BOM·공백을 한 번 걷어 내고, 바뀐 변수의 이름만 경고로 남긴다(값은 남기지 않는다).
+- 근거: `composition.py`
+
+**10. 로컬에서는 통과하고 CI에서만 깨지는 테스트**
+- 문제: 통합 테스트가 CI에서만 실패했다.
+- 원인: 로컬 venv에 깔린 다른 패키지가 문제를 가렸다. `deploy/sizing.py`가 선언하지 않은 numpy를 썼고, wheel 빌드 테스트(`--no-build-isolation`)에 필요한 setuptools가 Python 3.13 venv에 없었다. 또 빈 DB에서는 임시 테이블을 처음 쓸 때 `pg_temp_N` 네임스페이스가 새로 생겨 스키마 개수 비교가 어긋났다.
+- 개선: 무작위 단위 벡터를 표준 라이브러리로 만들고, setuptools를 dev 의존성에 넣고, 개수 대신 임시 네임스페이스를 뺀 스키마 이름 목록을 비교한다. 깨끗한 venv와 빈 DB에서 다시 돌려 확인했다.
+- 결과: lint·단위, 통합(pgvector, Neo4j), 이미지 빌드 세 작업 모두 통과(커밋 0af76cf).
+- 근거: `deploy/sizing.py`, `pyproject.toml`(dev의 setuptools), 커밋 9aafeb0·0af76cf
+
+## 6. 운영
+
+**배포 구성**
+- Vercel 함수(진입점 `api/index.py`, `maxDuration` 30초). `vercel.json`의 `regions`에는 `sin1`이 적혀 있지만, 운영 로그에는 함수 리전이 `icn1`로 찍힌다.
+- Neon Free PostgreSQL(싱가포르). 서빙은 풀링 주소(`NEON_DATABASE_URL`)만 쓰고, 직접 연결 주소(`NEON_DIRECT_URL`)는 게시·DDL에만 쓴다.
+- Neo4j Aura Free(통근 그래프).
+- 운영 테이블(비용 합계, 호출 제한 창, 의견, 일별 소금)은 게시가 Neon에 만들지만 로컬에서 복사하지는 않는다.
+
+**API**
+- `POST /api/ask`: JSON으로 응답한다. 카드, 도구 호출 기록, 답변, 사용량이 들어간다.
+- `POST /api/ask/stream`: SSE로 응답한다. 이벤트 순서는 `conditions → card(준비되는 즉시) → cards_done → answer_delta… → answer_final → usage → done`이다.
+  - `answer_delta`는 검증 전 초안이다. 화면은 "검증 전 초안" 라벨을 달고 흐리게 보여 주다가, `answer_final`이 오면 검증본이나 대체 답변으로 바꾼다.
+  - 10초 동안 보낼 것이 없으면 `: keep-alive`를 보낸다.
+- `POST /api/feedback`: 답변 하나에 대한 좋아요/싫어요, 정해진 사유 코드, 화면이 그 응답에서 옮긴 카드 종류별 상태·답변 출처·모델 이름·지연(구간으로만 저장). 질문, 자유 입력, IP는 받지 않는다(`extra=forbid`).
+- `GET /api/coverage`: 화면 안내용 데이터 범위(게시 공고 수, 공고일 범위, 경쟁률 기간). 인스턴스마다 캐시한다.
+- `GET /api/health`: DB에 접속하지 않고 실제 적용된 설정을 보여 준다(`mode`, `answer_enabled`, `guard_enabled`, `guard_regex_addressed_default`, `guard_error`, `embedding_error`, `daily_llm_budget`, `shared_rate_limit` 등). 헬스 체크가 Neon을 깨우지 않게 하려는 것이다.
+- 요청 ID: `X-Request-ID` 헤더를 받아 응답 본문과 헤더에 싣는다. 없으면 uuid4를 만든다.
+
+**요청별 사용량** (`usage`, `llm/usage.py`)
+- LLM 호출마다 공급자, 모델, 단계(extract, answer, guard), 입력·캐시·출력·추론 토큰, 지연, 비용을 남긴다.
+- 합계 비용도 낸다. 단가는 코드가 아니라 `llm/prices.toml`에서 읽고, 단가를 모르면 `null`로 둔다.
+- 단계별 소요 시간(`steps`)과 `first_card_ms`, `first_token_ms`, `answer_ms`, `total_ms`가 함께 나간다.
+- 취소된 호출 때문에 비용이 실제보다 작을 수 있으면 `cost_is_lower_bound`를 표시한다.
+
+**로그**
+- 화이트리스트 필드만 남긴다: request_id, tool, duration_ms, ok, error_type, 토큰, 비용 등. 질문 원문, 가구 조건, 답변 원문, 비밀값은 남기지 않는다.
+- DB 주소는 `postgresql://***@host` 꼴로 가린다.
+- CI 스모크 테스트가 표지 문자열을 넣은 질문을 보낸 뒤, 그 문자열이 컨테이너 로그에 없는지 확인한다.
+
+**공개 운영 보호 장치** (`api/ops.py`, `store/ops.py`)
+
+| 항목 | 기본값 | 동작 |
+|---|---|---|
+| 하루 LLM 비용 상한 | `DAILY_LLM_BUDGET_USD=3.00`, 날짜는 Asia/Seoul | 오늘 합계가 상한 이상이면 LLM을 부르지 않는다. 조건 추출은 규칙 기반, 답변·판정 검사는 건너뛰고 카드만으로 답한다. 합계를 읽지 못하면 fail-closed(LLM 안 부름, 카드는 나감). 동시에 시작한 요청은 같은 합계를 보므로 소프트 상한이다 |
+| 호출 제한 | IP당 분당 10회(`RATE_LIMIT_PER_MINUTE`), 의견은 20회. 넘으면 429 + Retry-After | 1차 인스턴스 메모리 슬라이딩 창, 2차 DB 고정 창(인스턴스 사이에 나눔). 키는 HMAC-SHA256(그날 소금, IP) 앞 32자이고 원래 IP는 저장하지 않는다. IPv6는 /64로 묶는다. DB 오류면 fail-open(메모리 제한만) |
+| 답변 의견 | – | 좋아요/싫어요 + 정해진 사유 5종 + 카드 상태·답변 출처·모델 이름·지연 구간. 질문·자유 입력·IP 없음 |
+| 이용 안내 | – | 화면 위에 "자격 판정이 아니라 공고 원문 근거 안내", 청약홈 확인 권장, 데이터 범위, "질문 내용은 저장하지 않습니다"를 띄운다 |
+
+**요청 처리 보호 장치**
+
+| 항목 | 기본값 | 위치 |
+|---|---|---|
+| 질문 길이 | 1~1000자 | `api/app.py` |
+| 타임아웃 | 조건 추출 4초, 도구 3초, 요청 9초, 답변 15초. 요청 9초 + 답변 15초 = 24초로 Vercel 30초 안 | `agent/graph.py` AgentSettings, `AGENT_*` |
+| 격벽 | 도구마다 전용 스레드 풀. 꽉 차면 즉시 `overloaded`. 답변 동시 생성 상한 8 | `agent/graph.py`, `agent/answer.py` |
+| DB 풀 | 풀 대기 2초, 연결 실패 뒤 5초 동안 즉시 실패 | `composition.py` |
+| 키워드 질의 | 3초 `statement_timeout`. 넘으면 벡터 결과만 | `store/retrieval.py` |
+| 판정 검사 | 8초. 실패하면 대체 답변(closed) | `agent/guard.py` |
+| 환경 변수 | 시작할 때 값 앞뒤의 BOM·공백 제거 | `composition.py` |
+
+**지연과 비용 (실제 사이트, 2026-12-05)**
+- 실제 질문 3개를 보낸 운영 기록이다(결과 파일은 아직 없다). 데운 상태에서 전체 13.6~14.5초가 걸렸다. 카드가 먼저 스트리밍되어 첫 카드는 약 4초에 나온다. 카드가 다 나온 뒤 답변 생성(판정 검사 약 3초 포함)에 10~11초가 든다.
+- 질문 하나의 비용은 약 $0.012~0.015다. 하루 상한 $3.00이면 대략 200~250문항이다.
+- 검색 단계만의 1년치 지연은 3장 표에 있다(로컬 DB).
+- **알려진 문제: 쉬고 난 뒤 첫 질문.** Neon이 멈춘 상태에서 첫 질문이 오면 공고 검색이 도구 타임아웃 3초에 걸려 근거 카드가 `temporary_failure`가 된다. 두 번째 질문부터는 정상이다. 원인을 단계별로 재고 고치는 작업이 진행 중이다.
+
+## 7. 실행 방법
+
+Python 3.13, Windows 기준 경로다. 명령은 저장소 루트에서 실행한다. 인증키는 `.env`에만 둔다. 변수 이름과 설명은 `.env.example`에 있다.
+
+```powershell
+# 설치 (MCP 서버까지 쓰려면 .[dev,mcp])
+.venv\Scripts\python.exe -m pip install -e ".[dev]"
+copy .env.example .env   # OPENAI_API_KEY, DATA_GO_KR_SERVICE_KEY, KOSIS_API_KEY 등을 채운다
+
+# 로컬 DB (PostgreSQL+pgvector, Neo4j)
+docker compose up -d
+
+# API: 로컬 uvicorn (.env에 Neon 주소도 있으면 HOUSING_RAG_DATABASE=local로 로컬 DB를 고른다)
+.venv\Scripts\python.exe -m uvicorn housing_rag.composition:local_app --factory
+# 또는 API까지 컨테이너로 (DB는 compose의 로컬 DB로 고정)
+docker compose --profile app up -d --build
+```
+
+DB 주소가 없으면 demo 데이터로 뜬다. 응답 헤더에 `X-Data-Source: demo`가 붙는다.
+
+**테스트**
+
+```powershell
+powershell -File scripts/check.ps1                       # ruff + 단위 테스트
+.venv\Scripts\python.exe -m pytest -m integration        # docker compose up -d 후
+```
+
+- 2026-12-05 기준으로 기본 실행에 2,469개 테스트가 수집된다(`pytest --collect-only`). 이와 별도로 integration·live·slow 202개가 있다.
+- live는 유료 API를 부르고, slow는 로컬 bge-m3를 읽는다. 둘 다 기본 실행에서 빠진다.
+- CI(`.github/workflows/ci.yml`)는 lint·단위 테스트, pgvector·Neo4j 통합 테스트, 이미지 빌드·스모크를 돌린다.
+
+**데이터 수집·적재**
+
+```powershell
+# 공고 PDF 수집 (전국, 공고월 범위)
+.venv\Scripts\python.exe -m housing_rag.ingest.collect_applyhome --begin 202512 --end 202612 --out data/raw/applyhome-national
+# 공고 말뭉치를 로컬 PostgreSQL 게시본으로 (실제 임베딩, 비용 상한, 다시 돌려도 안전)
+.venv\Scripts\python.exe -m housing_rag.deploy.load_corpus --since 2025-12-05 --until 2026-12-05 --manifest data/raw/applyhome-national/manifest.jsonl --storage halfvec --cost-cap-usd 2.0
+# 경쟁률 (--all이면 전체 데이터셋) + 교차 검증
+.venv\Scripts\python.exe -m housing_rag.sources.competition_api --notices-from data/raw/applyhome-national/manifest.jsonl --load
+# 지역 지표 (KOSIS 인구·세대·순이동)
+.venv\Scripts\python.exe -m housing_rag.sources.region_indicators --load
+# 통근 노선
+.venv\Scripts\python.exe -m housing_rag.sources.tago                 # 세종·대전·청주 노선 스냅샷
+.venv\Scripts\python.exe -m housing_rag.sources.commute_load         # Neo4j 적재 (--target aura로 Aura)
+```
+
+1년치 적재(328건, 166,952청크)의 임베딩 비용은 약 $0.91, 전체 시간은 약 71분이었다(`eval/results/corpus-1y-load.md`).
+
+**평가**
+
+```powershell
+.venv\Scripts\python.exe -m housing_rag.eval.dataset --strict
+.venv\Scripts\python.exe -m housing_rag.eval.run --retriever hybrid,vector --embedder openai --embed-dim 512 --storage halfvec --name emb-openai3s-512-halfvec
+.venv\Scripts\python.exe -m housing_rag.eval.compare eval/results/emb-openai3s-512-halfvec-hybrid.json --baseline eval/results/emb-hashing256-vector-hybrid.json --out eval/results/compare.md
+.venv\Scripts\python.exe -m housing_rag.agent.guard_eval tests/agent/data/eligibility_judgment_dev_v2.jsonl --out out/guard_dev.json --live --max-cost-usd 0.50
+```
+
+test-v3는 한 번만 쓰는 held-out 세트라서 다시 돌리지 않는다. 가드를 실험할 때는 dev 세트를 쓴다.
+
+말뭉치 임베딩은 `data/cache/embeddings.sqlite`에 캐시된다. 다시 돌리면 질의 임베딩 비용(실행당 약 $0.00006)만 든다. 전체 재현 명령은 [eval/README.md](../../eval/README.md)에 있다.
+
+**MCP 서버**
+
+```powershell
+.venv\Scripts\python.exe -m pip install -e ".[mcp]"
+housing-rag-mcp                                   # stdio, .env의 DB 설정
+housing-rag-mcp --backend demo                    # DB 없이
+housing-rag-mcp --transport streamable-http --port 8765   # http://127.0.0.1:8765/mcp
+```
+
+**배포 (Vercel + Neon + Aura)**
+
+```powershell
+# 1) 적재 계획 (로컬 게시본을 읽기만 한다. 최근 몇 달이 717 MiB 안에 드는지 실측으로 계산)
+.venv\Scripts\python.exe -m housing_rag.deploy.neon_plan --name neon-plan-1y
+#    (참고) 용량 예측: 로컬 DB 임시 스키마에 합성 청크를 넣어 잰다
+.venv\Scripts\python.exe -m housing_rag.deploy.sizing --dims 512 --storages halfvec
+# 1-1) Neon 연결 점검 (NEON_DIRECT_URL의 임시 스키마에 합성 청크를 넣어 검색해 보고 지운다)
+.venv\Scripts\python.exe -m housing_rag.deploy.neon_smoke --dim 512 --storage halfvec
+# 2) 로컬 게시본을 Neon으로: 공고 1년, 경쟁률 2022년부터 (먼저 --dry-run).
+#    예상 크기가 --max-target-mb(기본 717)를 넘으면 dry-run은 경고하고 실제 게시는 거부된다
+.venv\Scripts\python.exe -m housing_rag.deploy.publish --source-env DATABASE_URL --target-env NEON_DIRECT_URL --since 2025-12-05 --competition-since 2022-01-01 --storage halfvec --dry-run
+# 3) Vercel: 프로젝트 환경 변수에 NEON_DATABASE_URL(풀링 주소), OPENAI_API_KEY, NEO4J_URI/USER/PASSWORD,
+#    EMBEDDING_DIM=512를 넣고 배포 (진입점 api/index.py, maxDuration 30초)
+vercel deploy --prod
+```
+
+- 새 서빙 코드를 먼저 배포하고 그 뒤에 publish한다. 새 코드는 옛 스키마와 새 스키마를 모두 서빙하지만, 옛 코드는 새 스키마를 서빙하지 못한다.
+- 같은 범위로 다시 게시하면 달라진 공고만 옮긴다(공고별 지문 비교). 바뀐 것이 없으면 롤백한다.
+- 증분 게시를 여러 번 한 뒤 `search_token_df`가 커지면 `VACUUM FULL search_token_df`(수 초)로 줄인다.
+- Windows PowerShell에서 `vercel env add`에 값을 파이프로 넘기면 BOM이 붙을 수 있다. 서버가 시작할 때 걷어 내지만(5장 사례 9), 넣을 때부터 피하는 편이 낫다.
+
+## 8. 한계와 다음 단계
+
+- **쉬고 난 뒤 첫 질문**: Neon이 멈춘 상태에서 첫 질문은 공고 검색이 3초 타임아웃에 걸릴 수 있다(6장). 고치는 중이다.
+- **원문이 없는 공고**
+  - LH청약플러스 공고 61건은 청약홈에 공고문 파일이 없다. 1년 창 안에 33건, 날짜를 모르는 공고가 28건이다.
+  - 글자 층이 없는 스캔본 PDF 1건(2026000235)은 OCR 없이 적재할 수 없다.
+  - 본문에 NUL 문자가 남은 3건(1,645청크)은 PostgreSQL이 행을 거부한다. 파서에서 NUL을 지우면 들어간다.
+  - 출처: `eval/results/corpus-1y-stats.md`
+- **파서가 잃는 문구**: 평가셋 2문항(q036 노부모 특공 문장, q040 다자녀 배점표 점수 열)은 색인 어디에도 금본이 없다(gold reachable 0.977).
+- **검색 범위 필터**: 평가의 공고 범위(prefilter)는 평가 전용 경로다. 서비스 검색에는 지역·공급 유형 필터만 있고, 공고를 지정하는 필터는 없다. 공고 범위를 끄면 메모리 BM25의 R@10이 0.543에서 0.232로 떨어진다. 세종 공고끼리 문구가 거의 같기 때문이다. 선택적 키워드 질의 뒤에도 범위 없는 hybrid R@10은 0.275다.
+- **평가셋 크기**: 세종 15건, 답이 있는 질문 69개, 범주당 6~9개, 답이 없는 질문 6개다. 범주별 차이와 abstain AUROC는 방향만 참고한다. 선택적 키워드 질의의 값도 같은 69문항으로 골랐다.
+- **임베딩**: 배포는 3-small 512 halfvec이다. 평가상으로는 bge-m3가 낫다(3장). 호스팅 bge-m3를 쓰려면 질의 벡터 공간을 확인하고 서빙 지연을 재야 한다.
+- **통근**: 세종·대전·청주 노선만 있다. 단지 위치는 단지 이름에 정류장 이름이 들어간 공고만 정할 수 있다. 5-1·5-2생활권 신규 단지 등은 그래프에 없다.
+- **Neon Free 용량**: 실제 654.4 MiB로 예산 717 MiB까지 약 62.6 MiB, 새 공고 약 1달치가 남았다. 게시는 `--replace` 없이는 데이터를 지우지 않으므로, 오래된 달을 지우는 롤링 창이 다음 단계다.
+- **데이터 갱신**: 수집·적재·게시는 로컬에서 손으로 돌린다. 스케줄러(Airflow)는 없다.
+- **Spark**: 파싱·청킹은 순수 함수이고 `ingest/spark_job.py`가 mapPartitions로 감싼다. 하지만 클러스터에서 돌린 적은 없다. 실제 적재는 로컬 단일 프로세스다.
+- **비용 상한**: 소프트 상한이다. 동시에 시작한 요청 수만큼 넘을 수 있고, 서버리스 함수가 응답 뒤 멈추면 늦게 도착한 사용량이 빠질 수 있다(합계는 하한).
+- **지연 측정**: 실제 사이트의 요청 단위 지연은 질문 3개뿐이고 결과 파일로 남기지 않았다. Neon에서의 검색 단계 지연도 따로 재지 않았다.
+- **판정 가드**: 대체 답변 비율의 상한 추정은 약 25%다. 실제 비율은 운영 로그로 재야 하고, 비율이 높으면 LLM 단독으로 바꾸는 것을 검토한다. 현재 기본값의 일반화 수치는 새 held-out 세트로 다시 재야 한다.
+- **5년 확장**
+  - 수집 manifest에는 이미 공고 1,637건(원공고 1,286, 정정공고 351)이 있다(로컬 `data/raw/applyhome-national/manifest.jsonl`, 저장소에는 올리지 않음).
+  - 3-small 512 halfvec으로 5년치 공고 본문을 담으면 약 3,759 MB로 예측한다(`eval/results/storage-shrink-sizing.json`, 표본 적합 기준. 실측 계수(3,977 B/청크)로 다시 내면 이보다 약 20% 작다). halfvec 256으로 줄여도 약 2,879 MB라 Neon Free(1 GB)로는 안 되고, 유료 등급이 필요하다.
+  - `deploy/publish`는 옮길 청크가 원격 기존 청크 수 이상이면 HNSW를 적재 뒤에 다시 만드는 경로를 자동으로 탄다.
+  - 경쟁률은 이미 2022년부터 서비스에 있다. 지역 지표는 KOSIS 인구·세대·순이동을 쓴다.

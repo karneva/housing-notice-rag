@@ -1,6 +1,6 @@
 # 아키텍처 상세
 
-README의 그림을 모듈 단위로 풀어 쓴 문서다. 모듈 경로는 `src/housing_rag/` 기준이다. 저장소 루트에 있는 `api/index.py`, `vercel.json`, `Dockerfile`, `.github/workflows/ci.yml`은 예외다. 설명은 각 모듈의 머리말(docstring)을 요약한 것이므로, 자세한 규칙은 해당 파일을 보면 된다.
+[기술 문서](../src/housing_rag/README.md) 2장의 그림을 모듈 단위로 풀어 쓴 문서다. 모듈 경로는 `src/housing_rag/` 기준이다. 저장소 루트에 있는 `api/index.py`, `vercel.json`, `Dockerfile`, `.github/workflows/ci.yml`은 예외다. 설명은 각 모듈의 머리말(docstring)을 요약한 것이므로, 자세한 규칙은 해당 파일을 보면 된다.
 
 ## 1. 트랙과 계약
 
@@ -148,7 +148,7 @@ START → extract_conditions ─┬─ evidence ────┐
 
 ## 8. 배포
 
-- **Vercel** (`vercel.json`): 리전 `sin1`, `maxDuration` 30초, 진입점 `api/index.py`. 번들에는 기본 의존성만 들어간다. torch, sentence-transformers, pyspark, pdfplumber, pyarrow는 extras에만 있다.
+- **Vercel** (`vercel.json`): `regions`는 `sin1`(운영 로그의 함수 리전은 `icn1`), `maxDuration` 30초, 진입점 `api/index.py`. 번들에는 기본 의존성만 들어간다. torch, sentence-transformers, pyspark, pdfplumber, pyarrow는 extras에만 있다.
 - **Neon** (관리형 PostgreSQL+pgvector): `deploy/publish.py`가 로컬 게시본의 최근 N년치를 옮긴다.
   - 원본은 REPEATABLE READ 스냅숏으로 읽는다.
   - 원격 임시 테이블로 binary COPY 한 뒤, 병합 트랜잭션 하나 안에서 upsert, (필요하면) HNSW 생성, ANALYZE, 포인터 교체를 한다.
