@@ -31,6 +31,7 @@ from housing_rag.domain import (
     CommuteResult,
     CompetitionResult,
     DocumentKind,
+    EvidenceQuery,
     QueryConditions,
 )
 from housing_rag.store.embedding import (
@@ -411,6 +412,37 @@ def test_tool_is_cold_until_a_search_succeeds_and_again_after_idle() -> None:
     assert not lazy.cold
     clock.now += 2.0  # 300초 넘게 성공한 검색이 없다: Neon compute가 멈췄을 수 있다
     assert lazy.cold
+
+
+def test_search_batch_goes_to_the_real_tool_once_and_warms_it() -> None:
+    clock = _Clock()
+    batches: list[int] = []
+
+    class _BatchTool:
+        def search(self, query: str, conditions: QueryConditions, k: int = 5) -> list:
+            raise AssertionError("search_batch가 있으면 search를 부르지 않는다")
+
+        def search_batch(self, queries: Sequence[EvidenceQuery]) -> list[list]:
+            batches.append(len(queries))
+            return [[GENERAL] for _ in queries]
+
+    lazy = comp.LazyEvidenceTool(lambda: _BatchTool(), cold_after_idle_s=300.0, clock=clock)
+    two = QueryConditions(notice_ids=("1", "2"))
+    queries = [EvidenceQuery("q", two, 4, per_notice=True), EvidenceQuery("소득", two, 5)]
+    assert lazy.search_batch(queries) == [[GENERAL], [GENERAL]]
+    assert batches == [2] and not lazy.cold
+
+    # 실제 검색기에 search_batch가 없으면 공고마다 search (domain.search_evidence_batch)
+    calls: list[tuple[str, ...]] = []
+
+    class _Plain:
+        def search(self, query: str, conditions: QueryConditions, k: int = 5) -> list:
+            calls.append(conditions.notice_ids)
+            return [GENERAL]
+
+    plain = comp.LazyEvidenceTool(lambda: _Plain(), clock=clock)
+    assert plain.search_batch(queries) == [[GENERAL, GENERAL], [GENERAL]]
+    assert calls == [("1",), ("2",), ("1", "2")]
 
 
 def test_prewarm_builds_and_runs_the_warm_search_once_while_in_flight() -> None:

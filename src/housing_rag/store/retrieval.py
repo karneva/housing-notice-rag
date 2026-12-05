@@ -86,6 +86,7 @@ from housing_rag.domain import (
     Citation,
     DocumentKind,
     Embedder,
+    EvidenceQuery,
     QueryConditions,
     ScoredChunk,
 )
@@ -276,6 +277,28 @@ def _filter_clauses(
     return clauses, params
 
 
+def per_notice_ranked_sql(rows_sql: str, order_by: str) -> str:
+    """공고마다 따로 순위를 매겨 공고당 %(limit)s개까지 (공고 안 검색을 공고 여럿에 한 번에).
+
+    rows_sql의 행을 notice_id로 나눠 order_by 순으로 번호를 매긴다(ROW_NUMBER). order_by는 id로
+    끝나 동점이 없으므로, 공고 하나로 거른 질의의 'ORDER BY order_by LIMIT k'와 같은 행·같은
+    순서다. 결과는 notice_id, 공고 안 순위 순 (notice_rank 열이 붙는다).
+    """
+    return f"""
+SELECT * FROM (
+    SELECT ranked_rows.*,
+        row_number() OVER (PARTITION BY notice_id ORDER BY {order_by}) AS notice_rank
+    FROM ({rows_sql}) ranked_rows
+) per_notice
+WHERE notice_rank <= %(limit)s
+ORDER BY notice_id, notice_rank"""
+
+
+def _check_per_notice(per_notice: bool, filters: MetadataFilters | None) -> None:
+    if per_notice and (filters is None or not filters.scoped):
+        raise ValueError("per_notice는 공고 안 검색(notice_ids)에서만 쓴다")
+
+
 def _check_common(k: int, filter_mode: str, overfetch: int) -> None:
     if k <= 0:
         raise ValueError("k는 양수여야 한다")
@@ -295,13 +318,17 @@ def build_vector_query(
     current_only: bool = True,
     supply_type_mapper: SupplyTypeMapper | None = None,
     storage: EmbeddingStorage = DEFAULT_EMBEDDING_STORAGE,
+    per_notice: bool = False,
 ) -> tuple[str, dict[str, Any]]:
     """코사인 거리 ANN 질의. score = 1 - cosine_distance.
 
     공급 유형 필터는 supply_type_mapper(기본: 기본 별칭표)로 넓힌다. 모르는 이름은 ToolNeedsInfo.
     storage: chunks.embedding 저장 형식. 질의 벡터를 이 형식으로 캐스팅해 HNSW 인덱스를 탄다.
+    per_notice: 공고 안 검색(filters.scoped)에서 공고마다 따로 k개씩 (per_notice_ranked_sql).
+        공고 하나만 걸러 찾은 질의를 공고마다 돌린 것과 같은 행·같은 순서다.
     """
     _check_common(k, filter_mode, overfetch)
+    _check_per_notice(per_notice, filters)
     qvec = f"%(qvec)s::{check_storage(storage)}"
     clauses, params = _filter_clauses(
         filters or MetadataFilters(),
@@ -315,13 +342,19 @@ def build_vector_query(
         # 공고 안 검색: 공고 하나의 청크는 수백 개라 정확한 거리 계산이 싸다. HNSW 인덱스는
         # ef_search개 후보 안에서만 거르므로 좁은 필터에서는 k개를 못 채운다. MATERIALIZED로
         # 인덱스 순서 스캔을 막고(공고 ID로 거른 뒤) 거리 순으로 정렬한다. filter_mode와 무관하다.
-        sql = f"""
+        scan = f"""
 WITH scoped AS MATERIALIZED (
     SELECT {_RESULT_COLUMNS},
         c.embedding <=> {qvec} AS distance
     FROM chunks c{_SCOPE_JOINS}
     WHERE {where}
-)
+)"""
+        if per_notice:
+            sql = scan + per_notice_ranked_sql(
+                "SELECT *, 1 - distance AS score FROM scoped", "distance, id"
+            )
+        else:
+            sql = f"""{scan}
 SELECT *, 1 - distance AS score
 FROM scoped
 ORDER BY distance, id
@@ -631,14 +664,19 @@ def _tsv(alias: str | None, keyword_source: KeywordSource) -> str:
     return keyword_tsvector_sql(alias)
 
 
-def _proxy_sql(alias: str | None, count: int) -> str:
+def _proxy_doc_sql(alias: str | None) -> str:
+    prefix = f"{alias}." if alias else ""
+    return f"lower({prefix}heading || ' ' || {prefix}text)"
+
+
+def _proxy_sql(alias: str | None, count: int, doc: str | None = None) -> str:
     """후보 상한 근사 순위: 고른 토큰이 본문(소문자)에 부분 문자열로 들어 있으면 그 idf를 더한다.
 
     토큰 함수보다 훨씬 싸다(정규화·tsvector 없이 strpos). 바이그램은 단어 경계를 보지 않으므로
-    근사다. 파라미터: kw_tok_i, kw_w_i.
+    근사다. 파라미터: kw_tok_i, kw_w_i. doc: 소문자 본문 식(기본 _proxy_doc_sql(alias), 토큰마다
+    다시 계산된다).
     """
-    prefix = f"{alias}." if alias else ""
-    doc = f"lower({prefix}heading || ' ' || {prefix}text)"
+    doc = doc or _proxy_doc_sql(alias)
     terms = [
         f"CASE WHEN strpos({doc}, %(kw_tok_{i})s) > 0 THEN %(kw_w_{i})s::float8 ELSE 0 END"
         for i in range(count)
@@ -663,6 +701,7 @@ def build_keyword_query(
     supply_type_mapper: SupplyTypeMapper | None = None,
     keyword_source: KeywordSource = "expression",
     plan: KeywordPlan | None = None,
+    per_notice: bool = False,
 ) -> tuple[str, dict[str, Any]]:
     """tsvector 키워드 질의 (ts_rank_cd 순위). 토큰이 없으면 ValueError.
 
@@ -673,8 +712,12 @@ def build_keyword_query(
     plan: plan_keyword_query의 계획. None이거나 strategy='all'이면 옛 질의(질문의 모든 토큰
     OR, 상한 없음). 'selective'면 고른 토큰으로 GIN을 거르고 후보를 candidate_cap개로 자른 뒤
     rank_tokens로 순위를 매긴다(모듈 설명 '키워드 질의'). 건너뛴 계획은 ValueError.
+    per_notice: 공고마다 따로 k개씩 (build_vector_query와 같다). 'scoped' 계획에서만 쓴다.
     """
     _check_common(k, filter_mode, overfetch)
+    _check_per_notice(per_notice, filters)
+    if per_notice and (plan is None or plan.strategy != "scoped"):
+        raise ValueError("per_notice 키워드 질의는 scoped 계획에서만 쓴다")
     if keyword_source not in KEYWORD_SOURCES:
         raise ValueError(f"keyword_source: {keyword_source!r}")
     if filters is not None and filters.scoped:
@@ -692,6 +735,7 @@ def build_keyword_query(
             filters=filters,
             current_only=current_only,
             supply_type_mapper=supply_type_mapper,
+            per_notice=per_notice,
         )
     if plan is None or plan.strategy == "all":
         tsquery = to_tsquery_text(query_text) if plan is None else " | ".join(plan.match_tokens)
@@ -777,11 +821,18 @@ def _scoped_keyword_query(
     filters: MetadataFilters,
     current_only: bool,
     supply_type_mapper: SupplyTypeMapper | None,
+    per_notice: bool = False,
 ) -> tuple[str, dict[str, Any]]:
     """공고 안 키워드 질의: 그 공고의 현재 청크마다 든 토큰의 idf 합(부분 문자열 일치)으로 순위.
 
     tsvector·GIN을 쓰지 않는다. 공고 ID 필터가 청크를 수백 개로 줄이므로 strpos 몇십 번이면
-    된다(공고 ID 인덱스). 점수 0(토큰이 하나도 없는 청크)은 뺀다.
+    된다(공고 ID 인덱스). 점수 0(토큰이 하나도 없는 청크)은 뺀다. per_notice면 공고마다 k개씩.
+
+    비용: 소문자 본문(lower(heading || ' ' || text))은 청크마다 한 번만 만든다(OFFSET 0 하위
+    질의). 식 그대로 토큰마다 쓰면 압축 저장(TOAST)된 본문을 토큰 수만큼 풀고, 플래너가 'score > 0'
+    을 안쪽으로 내려 점수를 두 번 계산했다(공고 4개·토큰 8개 로컬 160 ms). 점수는 좁은 행(id,
+    공고, 점수)으로 MATERIALIZED에 한 번 매기고, 결과 열은 고른 행만 다시 읽는다. 점수 식과 더하는
+    순서는 같으므로 점수·순위는 바뀌지 않는다.
     """
     if not plan.match_tokens:
         raise ValueError("scoped 계획에 토큰이 없다")
@@ -793,16 +844,27 @@ def _scoped_keyword_query(
         params[f"kw_tok_{i}"] = token
         params[f"kw_w_{i}"] = float(weight)
     where = "\n      AND ".join(clauses)
-    sql = f"""
-SELECT * FROM (
-    SELECT {_RESULT_COLUMNS},
-        {_proxy_sql("c", len(plan.match_tokens))} AS score
-    FROM chunks c{_SCOPE_JOINS}
+    score = _proxy_sql(None, len(plan.match_tokens), doc="kw.doc")
+    scored = f"""
+WITH scored AS MATERIALIZED (
+    SELECT c.id, c.notice_id,
+        (SELECT {score}
+           FROM (SELECT {_proxy_doc_sql("c")} AS doc OFFSET 0) kw) AS score
+    FROM chunks c{_PUBLISH_JOINS}
     WHERE {where}
-) scored
-WHERE score > 0
-ORDER BY score DESC, id
-LIMIT %(limit)s"""
+)"""
+    if per_notice:
+        top = per_notice_ranked_sql("SELECT * FROM scored WHERE score > 0", "score DESC, id")
+        extra, order = ", top.notice_rank", "c.notice_id, top.notice_rank"
+    else:
+        top = "SELECT * FROM scored WHERE score > 0 ORDER BY score DESC, id LIMIT %(limit)s"
+        extra, order = "", "top.score DESC, c.id"
+    sql = f"""{scored}, top AS ({top})
+SELECT {_RESULT_COLUMNS},
+    top.score{extra}
+FROM top
+JOIN chunks c ON c.id = top.id{_SCOPE_JOINS}
+ORDER BY {order}"""
     return sql, params
 
 
@@ -923,6 +985,34 @@ def _row_to_scored(row: dict[str, Any], score: float, source: str) -> ScoredChun
     )
 
 
+def _fuse(
+    arms: Sequence[Sequence[dict[str, Any]]], k: int, rrf_k: int
+) -> list[tuple[dict[str, Any], float]]:
+    """갈래(벡터·키워드)마다의 행 순위를 합쳐 상위 k개 (행, 점수).
+
+    갈래가 하나면 그 순위와 원래 점수 그대로, 둘이면 RRF(rrf_k). 같은 청크가 두 갈래에 있으면
+    먼저 온 갈래(벡터)의 행을 쓴다.
+    """
+    rankings: list[list[str]] = []
+    rows_by_id: dict[str, dict[str, Any]] = {}
+    raw_scores: dict[str, float] = {}
+    for rows in arms:
+        ranking = []
+        for row in rows:
+            row_id = str(row["id"])
+            ranking.append(row_id)
+            rows_by_id.setdefault(row_id, row)
+            raw_scores.setdefault(row_id, float(row["score"]))
+        rankings.append(ranking)
+    if not rankings:
+        return []
+    if len(rankings) == 1:
+        ordered = [(row_id, raw_scores[row_id]) for row_id in rankings[0]]
+    else:
+        ordered = rrf_fuse(rankings, k=rrf_k)
+    return [(rows_by_id[row_id], score) for row_id, score in ordered[:k]]
+
+
 @dataclass(frozen=True)
 class VersionedHit:
     """검색 결과 한 건과 그 버전 정보.
@@ -1016,12 +1106,31 @@ class HybridNoticeSearch:
 
     def search(self, query: str, conditions: QueryConditions, k: int = 5) -> list[Citation]:
         """인용 목록. 각 인용은 CorrectionAwareCitation(구역·정정 안내 박스·정정 이력 포함)."""
+        return self.search_batch([EvidenceQuery(query, conditions, k)])[0]
+
+    def search_batch(self, queries: Sequence[EvidenceQuery]) -> list[list[Citation]]:
+        """여러 검색을 한 번에 (domain.BatchNoticeEvidenceTool): 질의 임베딩 요청 한 번(서로
+        다른 질의 글을 한 요청에), DB 연결 하나·트랜잭션 하나. 결과는 queries 순서이고 각각
+        search와 같다.
+
+        per_notice 질의(공고 여럿)는 공고마다 따로 순위를 매기는 질의 한 벌(벡터·키워드 각 한 번,
+        per_notice_ranked_sql)로 찾는다. 공고마다 search를 부른 것과 같은 인용·같은 순서다.
+        """
         history: dict[str, tuple[DocumentCorrectionNote, ...]] = {}
-        rows = self._search_rows(query, conditions, k, history=history)
+        ranked = self._search_many(queries, history=history)
         # 공고 안 검색은 답할 문구가 표 뒷부분에 있는 경우가 많아(표 직렬화는 열 제목이 앞에 온다)
         # 청크 전체에 가깝게 싣는다. 청크는 최대 약 800자다.
-        limit = self.scoped_quote_chars if conditions.notice_ids else self.max_quote_chars
-        return [self._to_citation(row, history, limit) for row, _ in rows]
+        return [
+            [
+                self._to_citation(
+                    row,
+                    history,
+                    self.scoped_quote_chars if q.conditions.notice_ids else self.max_quote_chars,
+                )
+                for row, _ in rows
+            ]
+            for q, rows in zip(queries, ranked, strict=True)
+        ]
 
     def search_scored(
         self, query: str, conditions: QueryConditions, k: int = 5
@@ -1050,89 +1159,73 @@ class HybridNoticeSearch:
     # -- 내부 ---------------------------------------------------------------
 
     def _search_rows(
+        self, query: str, conditions: QueryConditions, k: int
+    ) -> list[tuple[dict[str, Any], float]]:
+        return self._search_many([EvidenceQuery(query, conditions, k)])[0]
+
+    def _search_many(
         self,
-        query: str,
-        conditions: QueryConditions,
-        k: int,
+        queries: Sequence[EvidenceQuery],
         *,
         history: dict[str, tuple[DocumentCorrectionNote, ...]] | None = None,
-    ) -> list[tuple[dict[str, Any], float]]:
-        """history를 주면 결과에 든 공고의 게시된 정정 이력을 같은 트랜잭션에서 채운다."""
-        filters = MetadataFilters.from_conditions(conditions)
+    ) -> list[list[tuple[dict[str, Any], float]]]:
+        """질의마다 (행, 점수) 목록. history를 주면 결과에 든 공고의 게시된 정정 이력을 같은
+        트랜잭션에서 한 번에 채운다."""
+        filters = [MetadataFilters.from_conditions(q.conditions) for q in queries]
         # 모르는 공급 유형이면 임베딩·DB 호출 전에 되묻는다 (ToolNeedsInfo).
-        match_evidence_labels(filters.supply_types, self._supply_type_mapper)
-        candidate_k = max(k, self.candidate_k)
-        common = dict(
-            k=candidate_k,
-            filters=filters,
-            filter_mode=self.filter_mode,
-            overfetch=self.overfetch,
-            current_only=self.current_only,
-            supply_type_mapper=self._supply_type_mapper,
-        )
+        for f in filters:
+            match_evidence_labels(f.supply_types, self._supply_type_mapper)
         use_vector = self.mode in ("hybrid", "vector")
         use_keyword = self.mode in ("hybrid", "keyword")
+        results: list[list[tuple[dict[str, Any], float]]] = [[] for _ in queries]
 
-        embedding = self._embedder.embed([query])[0] if use_vector else None
-        if not use_vector and not query_tokens(query):
-            self.report_keyword(KeywordReport(plan_keyword_query(query, None, None), "skipped"))
-            return []
-
-        rankings: list[list[str]] = []
-        rows_by_id: dict[str, dict[str, Any]] = {}
-        raw_scores: dict[str, float] = {}
-
-        def add_ranking(rows: Sequence[dict[str, Any]]) -> None:
-            ranking = []
-            for row in rows:
-                row_id = str(row["id"])
-                ranking.append(row_id)
-                rows_by_id.setdefault(row_id, row)
-                raw_scores.setdefault(row_id, float(row["score"]))
-            rankings.append(ranking)
+        todo = []
+        for i, q in enumerate(queries):
+            if not use_vector and not query_tokens(q.query):  # 키워드만인데 토큰이 없다
+                self.report_keyword(
+                    KeywordReport(plan_keyword_query(q.query, None, None), "skipped")
+                )
+            else:
+                todo.append(i)
+        if not todo:
+            return results
+        vectors: dict[str, list[float]] = {}
+        if use_vector:
+            texts = list(dict.fromkeys(queries[i].query for i in todo))
+            vectors = dict(zip(texts, self._embedder.embed(texts), strict=True))
 
         with (
             self._conn_factory() as conn,
             conn.transaction(),
             conn.cursor(row_factory=dict_row) as cur,
         ):
-            vector_query = None
-            if embedding is not None:
-                storage = self._resolve_storage(cur)
-                vector_query = build_vector_query(embedding, storage=storage, **common)
-            keyword_query, plan = None, None
+            storage = self._resolve_storage(cur) if use_vector else None
+            plans: list[KeywordPlan | None] = [None] * len(queries)
             if use_keyword:
-                plan = self.plan_keyword(cur, query, scoped=filters.scoped)
-                if plan.skipped:
+                planned = self.plan_keywords(
+                    cur, [(queries[i].query, filters[i].scoped) for i in todo]
+                )
+                for i, plan in zip(todo, planned, strict=True):
+                    plans[i] = plan
+            for i in todo:
+                q = queries[i]
+                plan = plans[i]
+                if plan is not None and plan.skipped:
                     self.report_keyword(KeywordReport(plan, "skipped"))
-                else:
-                    source = self.resolve_keyword_source(cur)
-                    keyword_query = build_keyword_query(
-                        query, keyword_source=source, plan=plan, **common
-                    )
-            # SET LOCAL은 이 트랜잭션 안에서만 유효하다.
-            if vector_query is not None:
-                limit = vector_candidate_limit(candidate_k, self.filter_mode, self.overfetch)
-                cur.execute(ef_search_statement(effective_ef_search(self.ef_search, limit)))
-                if self.iterative_scan != "off":
-                    cur.execute(iterative_scan_statement(self.iterative_scan))
-                cur.execute(*vector_query)
-                add_ranking(cur.fetchall())
-            if keyword_query is not None and plan is not None:
-                keyword_rows = self.run_keyword(conn, cur, *keyword_query, plan=plan)
-                if keyword_rows is not None:
-                    add_ranking(keyword_rows)
-            if not rankings:
-                return []
-
-            if len(rankings) == 1:
-                ordered = [(row_id, raw_scores[row_id]) for row_id in rankings[0]]
-            else:
-                rrf_k = self.scoped_rrf_k if filters.scoped else self.rrf_k
-                ordered = rrf_fuse(rankings, k=rrf_k)
-            results = [(rows_by_id[row_id], score) for row_id, score in ordered[:k]]
-            if history is not None and results:
-                notice_ids = sorted({str(row["notice_id"]) for row, _ in results})
+                    plan = None
+                results[i] = self._ranked_rows(
+                    conn,
+                    cur,
+                    q.query,
+                    filters[i],
+                    q.k,
+                    per_notice=q.per_notice,
+                    embedding=vectors.get(q.query) if use_vector else None,
+                    storage=storage,
+                    plan=plan,
+                )
+            notice_ids = sorted({str(row["notice_id"]) for rows in results for row, _ in rows})
+            if history is not None and notice_ids:
                 cur.execute(PUBLISHED_CORRECTION_NOTES_SQL, {"notice_ids": notice_ids})
                 grouped: dict[str, list[DocumentCorrectionNote]] = {}
                 for note_row in cur.fetchall():
@@ -1141,31 +1234,123 @@ class HybridNoticeSearch:
                 history.update({nid: tuple(notes) for nid, notes in grouped.items()})
         return results
 
+    def _ranked_rows(
+        self,
+        conn: Any,
+        cur: Any,
+        query: str,
+        filters: MetadataFilters,
+        k: int,
+        *,
+        per_notice: bool,
+        embedding: Sequence[float] | None,
+        storage: EmbeddingStorage | None,
+        plan: KeywordPlan | None,
+    ) -> list[tuple[dict[str, Any], float]]:
+        """검색 하나의 벡터·키워드 갈래를 돌려 RRF로 합친다 (plan=None이면 키워드 갈래 없음).
+
+        per_notice이고 공고가 여럿이면 갈래마다 공고별 순위 질의 한 번(per_notice_ranked_sql)을
+        돌리고, 공고마다 따로 합쳐 공고당 k개를 notice_ids 순서로 잇는다. 키워드 계획이
+        'scoped'가 아니면(문서 빈도 표가 없는 옛 DB) 공고마다 차례로 찾는다(같은 연결·같은 벡터).
+        """
+        notices = filters.notice_ids
+        partition = per_notice and len(notices) > 1
+        if partition and plan is not None and plan.strategy != "scoped":
+            return [
+                hit
+                for nid in notices
+                for hit in self._ranked_rows(
+                    conn,
+                    cur,
+                    query,
+                    MetadataFilters(notice_ids=(nid,)),
+                    k,
+                    per_notice=False,
+                    embedding=embedding,
+                    storage=storage,
+                    plan=plan,
+                )
+            ]
+        candidate_k = max(k, self.candidate_k)
+        common = dict(
+            k=candidate_k,
+            filters=filters,
+            filter_mode=self.filter_mode,
+            overfetch=self.overfetch,
+            current_only=self.current_only,
+            supply_type_mapper=self._supply_type_mapper,
+            per_notice=partition,
+        )
+        arms: list[list[dict[str, Any]]] = []
+        if embedding is not None:
+            vector_query = build_vector_query(
+                embedding, storage=storage or DEFAULT_EMBEDDING_STORAGE, **common
+            )
+            # SET LOCAL은 이 트랜잭션 안에서만 유효하다. 공고 안 검색은 인덱스를 쓰지 않는 정확한
+            # 거리 계산(build_vector_query)이라 HNSW 설정이 필요 없다(왕복 한 번 덜).
+            if not filters.scoped:
+                limit = vector_candidate_limit(candidate_k, self.filter_mode, self.overfetch)
+                cur.execute(ef_search_statement(effective_ef_search(self.ef_search, limit)))
+                if self.iterative_scan != "off":
+                    cur.execute(iterative_scan_statement(self.iterative_scan))
+            cur.execute(*vector_query)
+            arms.append(list(cur.fetchall()))
+        if plan is not None:
+            source = self.resolve_keyword_source(cur)
+            keyword_query = build_keyword_query(query, keyword_source=source, plan=plan, **common)
+            keyword_rows = self.run_keyword(conn, cur, *keyword_query, plan=plan)
+            if keyword_rows is not None:
+                arms.append(keyword_rows)
+        rrf_k = self.scoped_rrf_k if filters.scoped else self.rrf_k
+        if not partition:
+            return _fuse(arms, k, rrf_k)
+        return [
+            hit
+            for nid in notices
+            for hit in _fuse(
+                [[row for row in arm if str(row["notice_id"]) == nid] for arm in arms], k, rrf_k
+            )
+        ]
+
     def plan_keyword(self, cur: Any, query: str, *, scoped: bool = False) -> KeywordPlan:
         """키워드 질의 계획 (같은 트랜잭션의 커서로 문서 빈도를 읽는다).
 
         문서 빈도 표가 없거나(마이그레이션 전 DB) 통계 행이 없으면 옛 질의('all')로 돈다.
         표가 보이면 기억한다. scoped(공고 안 검색)면 plan_scoped_keyword_query.
         """
+        return self.plan_keywords(cur, [(query, scoped)])[0]
+
+    def plan_keywords(self, cur: Any, items: Sequence[tuple[str, bool]]) -> list[KeywordPlan]:
+        """(질의, scoped) 여럿의 계획을 문서 빈도 조회 한 번으로 (plan_keyword 설명)."""
         options = self.keyword_options
-        tokens = query_tokens(query)
+        tokens = list(dict.fromkeys(t for query, _ in items for t in query_tokens(query)))
+
+        def fallback() -> list[KeywordPlan]:
+            return [plan_keyword_query(query, None, None, options) for query, _ in items]
+
         if not tokens or options.strategy == "all":
-            return plan_keyword_query(query, None, None, options)
+            return fallback()
         if not self._token_df_present:
             cur.execute(TOKEN_DF_PRESENT_SQL)
             row = next(iter(cur.fetchall()), None)
             present = bool(row and (row["present"] if isinstance(row, dict) else row[0]))
             if not present:
-                return plan_keyword_query(query, None, None, options)
+                return fallback()
             self._token_df_present = True
         cur.execute(TOKEN_DF_LOOKUP_SQL, {"tokens": tokens})
         looked_up = token_df_from_rows(cur.fetchall())
         if looked_up is None:
-            return plan_keyword_query(query, None, None, options)
+            return fallback()
         df, n_docs = looked_up
-        if scoped:
-            return plan_scoped_keyword_query(query, df, n_docs)
-        return plan_keyword_query(query, df, n_docs, options)
+        plans = []
+        for query, scoped in items:
+            if not query_tokens(query):
+                plans.append(plan_keyword_query(query, None, None, options))
+            elif scoped:
+                plans.append(plan_scoped_keyword_query(query, df, n_docs))
+            else:
+                plans.append(plan_keyword_query(query, df, n_docs, options))
+        return plans
 
     def run_keyword(
         self, conn: Any, cur: Any, sql: str, params: dict[str, Any], *, plan: KeywordPlan

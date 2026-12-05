@@ -83,7 +83,7 @@ import logging
 import re
 import threading
 import time
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, ExitStack, contextmanager, nullcontext, suppress
 from dataclasses import dataclass, field
 from datetime import date
@@ -96,9 +96,11 @@ from housing_rag.domain import (
     CompetitionResult,
     CompetitionTool,
     DataVersionTool,
+    EvidenceQuery,
     NoticeEvidenceTool,
     QueryConditions,
     ToolNeedsInfo,
+    search_evidence_batch,
 )
 
 if TYPE_CHECKING:
@@ -1008,6 +1010,23 @@ class LazyEvidenceTool:
         if cold:  # 질문 문구는 남기지 않는다
             took_ms = (time.perf_counter() - started) * 1000
             logger.info("notice evidence search (cold) ok in %.0f ms", took_ms)
+        return result
+
+    def search_batch(self, queries: Sequence[EvidenceQuery]) -> list[list[Citation]]:
+        """domain.BatchNoticeEvidenceTool: 검색 여럿을 한 번에(임베딩 요청 한 번, 연결 하나).
+        실제 검색기에 search_batch가 없으면 search를 차례로 부른다(domain.search_evidence_batch).
+        cold·데우기 기록은 search와 같다."""
+        cold = self.cold
+        started = time.perf_counter()
+        result = search_evidence_batch(self._get(), queries)
+        self._last_ok = self._last_warm = self._clock()
+        if cold:  # 질문 문구는 남기지 않는다
+            took_ms = (time.perf_counter() - started) * 1000
+            logger.info(
+                "notice evidence search batch (cold, %d queries) ok in %.0f ms",
+                len(queries),
+                took_ms,
+            )
         return result
 
 

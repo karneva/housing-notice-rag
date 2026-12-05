@@ -44,9 +44,11 @@ from housing_rag.agent.conditions import (
 )
 from housing_rag.agent.fakes import FakeCommuteTool, FakeCompetitionTool, FakeDataVersionTool
 from housing_rag.agent.graph import (
+    EVIDENCE,
     NOTICE_AMBIGUOUS,
     SCOPED_SINGLE_K,
     SCOPED_TOTAL_K,
+    TOOL_EVIDENCE,
     TOOL_RESOLVER,
     AgentSettings,
     AskGraph,
@@ -64,10 +66,13 @@ from housing_rag.domain import (
     CommuteResult,
     CompetitionResult,
     DocumentKind,
+    EvidenceQuery,
     NoticeCandidate,
     NoticeReference,
     NoticeReferenceStatus,
     QueryConditions,
+    ToolNeedsInfo,
+    search_evidence_batch,
 )
 
 FAST = AgentSettings(tool_timeout_s=0.3, extractor_timeout_s=0.3, request_budget_s=3.0)
@@ -204,15 +209,96 @@ async def test_resolved_notice_scopes_search_and_strips_the_name() -> None:
     assert resolver_call.ok
 
 
-async def test_several_notices_are_searched_one_by_one() -> None:
+async def test_several_notices_fall_back_to_one_search_per_notice() -> None:
+    # search_batch가 없는 도구(가짜 등)는 search_evidence_batch가 공고마다 search를 부른다
     ref = NoticeReference(NoticeReferenceStatus.RESOLVED, (L6, L7), search_text="중복청약 되나요")
     evidence = RecordingEvidence()
     result = await make_graph(FakeResolver(ref), evidence).run("엘 수자인 L6 L7 중복청약 되나요")
 
-    scoped = sorted(c.notice_ids for _, c, _ in evidence.calls)
+    scoped = [c.notice_ids for _, c, _ in evidence.calls]
     assert scoped == [("2026000570",), ("2026000571",)]
     assert all(k == scoped_k(5, 2) for _, _, k in evidence.calls)
     assert {e.notice_id for e in _checklist(result).evidence} == {"2026000570", "2026000571"}
+
+
+class BatchEvidence(RecordingEvidence):
+    """search_batch가 있는 근거 도구 (HybridNoticeSearch처럼). 호출마다 질의 목록을 남긴다."""
+
+    def __init__(self, error: Exception | None = None) -> None:
+        super().__init__()
+        self.batches: list[list[EvidenceQuery]] = []
+        self.error = error
+
+    def search_batch(self, queries: Any) -> list[list[Citation]]:
+        self.batches.append(list(queries))
+        if self.error is not None:
+            raise self.error
+        return [
+            [
+                _citation(nid, f"{nid} {'소득 증빙' if i else '중복청약'} 문구")
+                for nid in q.conditions.notice_ids
+            ]
+            for i, q in enumerate(queries)
+        ]
+
+
+async def test_several_notices_and_income_proof_are_one_tool_call() -> None:
+    # 공고 둘 + 가구 조건(소득·증빙): 도구 호출 한 번 = 임베딩 요청 한 번, DB 연결 하나
+    ref = NoticeReference(NoticeReferenceStatus.RESOLVED, (L6, L7), search_text="소득 기준")
+    evidence = BatchEvidence()
+    graph = make_graph(FakeResolver(ref), evidence)
+    result = await graph.run("맞벌이인데 엘 수자인 L6 L7 신혼부부 특별공급 소득 기준")
+
+    assert evidence.calls == []  # search는 부르지 않는다
+    [batch] = evidence.batches
+    general, income = batch
+    assert general.per_notice and general.k == scoped_k(5, 2)
+    assert general.conditions.notice_ids == ("2026000570", "2026000571")
+    assert not income.per_notice and income.k == 5
+    assert income.conditions.notice_ids == general.conditions.notice_ids
+    assert "소득" in income.query and "증빙" in income.query
+
+    evidence_calls = [t for t in result.tools_called if t.tool.startswith("notice_evidence")]
+    assert [t.tool for t in evidence_calls] == [TOOL_EVIDENCE] and evidence_calls[0].ok
+    card = _checklist(result)
+    assert card.status is CardStatus.OK
+    assert {e.notice_id for e in card.evidence} == {"2026000570", "2026000571"}
+    assert graph.bulkheads[EVIDENCE].in_flight == 0
+
+
+async def test_scoped_batch_failure_is_a_temporary_failure() -> None:
+    ref = NoticeReference(NoticeReferenceStatus.RESOLVED, (L6, L7), search_text="소득 기준")
+    evidence = BatchEvidence(error=RuntimeError("pool timeout"))
+    result = await make_graph(FakeResolver(ref), evidence).run(
+        "맞벌이인데 엘 수자인 L6 L7 소득 기준"
+    )
+    card = _checklist(result)
+    assert card.status is CardStatus.TEMPORARY_FAILURE and card.error_type == "RuntimeError"
+
+
+async def test_scoped_batch_needs_info_asks_back_once() -> None:
+    ref = NoticeReference(NoticeReferenceStatus.RESOLVED, (L6,), search_text="소득 기준")
+    evidence = BatchEvidence(error=ToolNeedsInfo("어느 공급 유형인가요?"))
+    result = await make_graph(FakeResolver(ref), evidence).run("맞벌이인데 엘 수자인 L6 소득 기준")
+    card = _checklist(result)
+    assert card.status is CardStatus.NEEDS_INFO and card.message == "어느 공급 유형인가요?"
+
+
+def test_search_evidence_batch_fallback_matches_the_contract() -> None:
+    evidence = RecordingEvidence()
+    scoped = QueryConditions(notice_ids=("2026000570", "2026000571", "2026000570"))
+    per_notice, whole = search_evidence_batch(
+        evidence,
+        [EvidenceQuery("q", scoped, 3, per_notice=True), EvidenceQuery("q", scoped, 5)],
+    )
+    # 공고마다(중복 제거, 순서 유지) 한 번 + 전체 한 번
+    assert [c.notice_ids for _, c, _ in evidence.calls] == [
+        ("2026000570",),
+        ("2026000571",),
+        scoped.notice_ids,
+    ]
+    assert [c.notice_id for c in per_notice] == ["2026000570", "2026000571"]
+    assert len(whole) == 3
 
 
 async def test_not_indexed_notice_is_said_plainly_without_searching() -> None:

@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from housing_rag.domain import QueryConditions
+from housing_rag.domain import EvidenceQuery, QueryConditions
 from housing_rag.store.retrieval import (
     SCOPED_KEYWORD_MAX_TOKENS,
     HybridNoticeSearch,
@@ -201,3 +201,130 @@ def test_hybrid_search_inside_a_notice_uses_scoped_keyword_and_long_quotes() -> 
     unscoped = search.search("발코니 확장비", QueryConditions(), k=3)
     assert not any("strpos(" in sql and "WHERE score > 0" in sql for sql in conn.executed)
     assert all(len(c.quote) == 401 for c in unscoped)
+
+
+# --- 공고 여럿을 한 번에 (search_batch, per_notice) ----------------------------------
+
+L6, L7 = "2026000570", "2026000571"
+
+
+class _BatchConn(_Conn):
+    """공고별 순위 질의(PARTITION BY)에는 두 공고의 행을, 공고 하나·전체 질의에는 L6 행을 준다."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.opened = 0
+
+    def row_in(self, notice_id: str, row_id: str, score: float) -> dict[str, Any]:
+        return {**self.row(row_id, score), "notice_id": notice_id}
+
+    def cursor(self, row_factory: Any = None) -> _Cursor:
+        return _BatchCursor(self)
+
+
+class _BatchCursor(_Cursor):
+    def execute(self, sql: str, params: Any = None, prepare: Any = None) -> None:
+        super().execute(sql, params, prepare)
+        if "PARTITION BY notice_id" not in sql:
+            return
+        c: _BatchConn = self.conn  # type: ignore[assignment]
+        if "strpos(" in sql:  # 키워드: 공고마다 순위대로 (notice_id, 공고 안 순위 순)
+            self._rows = [
+                c.row_in(L6, "k6", 2.0),
+                c.row_in(L6, "both6", 1.0),
+                c.row_in(L7, "k7", 2.0),
+            ]
+        else:  # 벡터
+            self._rows = [
+                c.row_in(L6, "v6", 0.9),
+                c.row_in(L6, "both6", 0.8),
+                c.row_in(L6, "v6b", 0.7),
+                c.row_in(L7, "v7", 0.9),
+            ]
+
+
+class _CountingEmbedder(_Embedder):
+    def __init__(self) -> None:
+        self.calls: list[list[str]] = []
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        self.calls.append(list(texts))
+        return super().embed(texts)
+
+
+def test_search_batch_uses_one_embedding_request_and_one_connection() -> None:
+    conn = _BatchConn()
+    embedder = _CountingEmbedder()
+
+    def factory() -> _BatchConn:
+        conn.opened += 1
+        return conn
+
+    search = HybridNoticeSearch(
+        factory, embedder, embedding_storage="vector", keyword_source="expression"
+    )
+    scoped = QueryConditions(notice_ids=(L6, L7), household_situations=("맞벌이",))
+    general, income = search.search_batch(
+        [
+            EvidenceQuery("중복청약 되나요", scoped, k=2, per_notice=True),
+            EvidenceQuery("맞벌이 소득 산정 증빙 서류", scoped, k=5),
+        ]
+    )
+
+    assert embedder.calls == [["중복청약 되나요", "맞벌이 소득 산정 증빙 서류"]]  # 요청 한 번
+    assert conn.opened == 1  # 연결 하나
+    partitioned = [sql for sql in conn.executed if "PARTITION BY notice_id" in sql]
+    assert len(partitioned) == 2  # 공고 둘을 벡터·키워드 질의 한 번씩으로
+    # 문서 빈도 조회는 두 질의를 합쳐 한 번, 정정 이력도 한 번
+    assert sum("tokens_function" in sql for sql in conn.executed) == 1
+    assert sum("correction_notes" in sql for sql in conn.executed) == 1
+    # 공고 안 검색은 인덱스를 쓰지 않으므로 HNSW 설정을 보내지 않는다
+    assert not any("hnsw.ef_search" in sql for sql in conn.executed)
+
+    # 공고마다 따로 RRF(k=5): L6은 두 갈래에 다 있는 both6이 맨 앞, 공고당 2개, L6 → L7 순서
+    assert [(c.notice_id, c.item_no) for c in general] == [
+        (L6, "both6"),
+        (L6, "v6"),
+        (L7, "v7"),
+        (L7, "k7"),
+    ]
+    # 소득·증빙은 공고 전체에서 한 순위 (공고별 순위 질의를 쓰지 않는다)
+    assert [c.item_no for c in income][0] == "both"
+    assert all(len(c.quote) == 1001 for c in general + income)  # 공고 안 검색 인용 길이
+
+
+def test_single_search_is_a_batch_of_one() -> None:
+    conn = _BatchConn()
+    embedder = _CountingEmbedder()
+    search = HybridNoticeSearch(
+        lambda: conn, embedder, embedding_storage="vector", keyword_source="expression"
+    )
+    # 공고 하나는 per_notice여도 예전 질의(LIMIT) 그대로
+    [cits] = search.search_batch(
+        [EvidenceQuery("발코니", QueryConditions(notice_ids=(L6,)), 3, True)]
+    )
+    assert not any("PARTITION BY" in sql for sql in conn.executed)
+    assert [c.item_no for c in cits][0] == "both"
+    assert embedder.calls == [["발코니"]]
+
+    conn.executed.clear()
+    search.search("발코니", QueryConditions(region="세종"), k=3)  # 전체 검색은 HNSW 설정 그대로
+    assert any("hnsw.ef_search" in sql for sql in conn.executed)
+
+
+def test_per_notice_queries_rank_inside_each_notice() -> None:
+    two = MetadataFilters(notice_ids=(L6, L7))
+    sql, params = build_vector_query([0.1, 0.2], k=20, filters=two, per_notice=True)
+    assert "PARTITION BY notice_id ORDER BY distance, id" in sql
+    assert "notice_rank <= %(limit)s" in sql and params["limit"] == 20
+    assert "valid_to_version IS NULL" in sql
+
+    plan = plan_scoped_keyword_query("발코니 확장비", {"발코니": 5, "확장비": 2}, n_docs=100)
+    sql, _ = build_keyword_query("발코니 확장비", k=20, filters=two, plan=plan, per_notice=True)
+    assert "PARTITION BY notice_id ORDER BY score DESC, id" in sql and "WHERE score > 0" in sql
+
+    with pytest.raises(ValueError, match="per_notice"):
+        build_vector_query([0.1], k=5, filters=MetadataFilters(region="세종"), per_notice=True)
+    legacy = KeywordPlan("all", ("발코니",), match_tokens=("발코니",), rank_tokens=("발코니",))
+    with pytest.raises(ValueError, match="scoped"):
+        build_keyword_query("발코니", k=5, filters=two, plan=legacy, per_notice=True)

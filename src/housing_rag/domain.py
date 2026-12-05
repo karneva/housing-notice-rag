@@ -13,7 +13,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from enum import StrEnum
 from typing import Protocol
@@ -361,6 +361,57 @@ class NoticeEvidenceTool(Protocol):
     """유효 버전 범위의 공고 근거를 찾는다."""
 
     def search(self, query: str, conditions: QueryConditions, k: int = 5) -> list[Citation]: ...
+
+
+@dataclass(frozen=True)
+class EvidenceQuery:
+    """근거 검색 한 건 (search_evidence_batch).
+
+    per_notice: 참이고 conditions.notice_ids가 여럿이면 공고마다 따로 순위를 매겨 공고당 k개씩
+    notice_ids 순서(중복 제거)로 이어 붙인다. 결과는
+        [c for n in notice_ids for c in search(query, replace(conditions, notice_ids=(n,)), k)]
+    와 같다(한 공고가 근거를 독차지하지 않게). 거짓이거나 공고가 하나 이하면 search(query,
+    conditions, k)와 같다.
+    """
+
+    query: str
+    conditions: QueryConditions
+    k: int = 5
+    per_notice: bool = False
+
+
+class BatchNoticeEvidenceTool(NoticeEvidenceTool, Protocol):
+    """여러 검색을 한 번에: 질의 임베딩 요청 한 번, DB 연결 하나
+    (store.retrieval.HybridNoticeSearch).
+
+    결과는 queries와 같은 순서이고, 각 결과는 EvidenceQuery 설명의 search 결과와 같다.
+    """
+
+    def search_batch(self, queries: Sequence[EvidenceQuery]) -> list[list[Citation]]: ...
+
+
+def search_evidence_batch(
+    tool: NoticeEvidenceTool, queries: Sequence[EvidenceQuery]
+) -> list[list[Citation]]:
+    """도구에 search_batch가 있으면 그것을, 없으면(가짜 도구 등) search를 차례로 불러 같은 결과를
+    만든다 (EvidenceQuery 설명의 정의 그대로)."""
+    batch = getattr(tool, "search_batch", None)
+    if callable(batch):
+        return batch(queries)
+    results: list[list[Citation]] = []
+    for q in queries:
+        notices = tuple(dict.fromkeys(q.conditions.notice_ids))
+        if q.per_notice and len(notices) > 1:
+            results.append(
+                [
+                    c
+                    for n in notices
+                    for c in tool.search(q.query, replace(q.conditions, notice_ids=(n,)), q.k)
+                ]
+            )
+        else:
+            results.append(tool.search(q.query, q.conditions, q.k))
+    return results
 
 
 class NoticeResolver(Protocol):

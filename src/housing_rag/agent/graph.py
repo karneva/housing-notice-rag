@@ -102,6 +102,7 @@ from housing_rag.domain import (
     CompetitionTool,
     DataVersionTool,
     DocumentKind,
+    EvidenceQuery,
     NoticeCandidate,
     NoticeCounts,
     NoticeEvidenceTool,
@@ -110,6 +111,7 @@ from housing_rag.domain import (
     NoticeResolver,
     QueryConditions,
     ToolNeedsInfo,
+    search_evidence_batch,
 )
 from housing_rag.ingest.correction_notice import (
     SECTION_LABELS,
@@ -819,7 +821,14 @@ class AskGraph:
         self._data_version = data_version
         self._fallback_extractor = RuleBasedExtractor()
         workers = self._settings.tool_max_concurrency
-        # 도구별 격벽. 공고 근거는 요청당 최대 2번(일반 + 소득·증빙) 호출하므로 두 배로 둔다.
+        # 도구별 격벽. 공고 근거는 요청당 최대 2번 호출하므로 두 배로 둔다: 공고를 정하지 않은
+        # 질문은 일반 + 소득·증빙 2번, 질문한 공고 안 검색은 공고 수·소득·증빙과 상관없이
+        # search_evidence_batch 1번이다(_evidence_branch).
+        # DB 연결(서빙 풀 PG_POOL_MAX_SIZE, 기본 4)은 도구 호출 하나가 하나를 빌린다. 분기가 도는
+        # 동안 한 요청이 동시에 쥐는 연결은 많아야 공고 근거 2 + 경쟁률 1 + 데이터 기준일 1 = 4
+        # (공고 안 검색이면 3). 공고 근거가 차가우면 뒤 스레드 데우기(prewarm)가 하나 더 쓸 수
+        # 있다. 이름 해석(PostgresNoticeResolver)은 조건 추출 단계에서 끝나고 공고 목록을
+        # 기억해 두므로 분기와 겹치지 않는다.
         self.bulkheads: dict[str, Bulkhead] = {
             TOOL_EXTRACTOR: Bulkhead(TOOL_EXTRACTOR, workers),
             TOOL_RESOLVER: Bulkhead(TOOL_RESOLVER, workers),
@@ -1227,27 +1236,46 @@ class AskGraph:
         scoped_notices = conditions.notice_ids
         if scoped_notices:
             # 질문한 공고 안에서 질문 글(단지 이름을 뺀 것)로 찾는다. 공고가 여럿이면 공고마다
-            # 나눠 찾아 한 공고가 근거를 독차지하지 않게 한다.
-            query = scoped_query(ref, conditions)
-            per_notice = scoped_k(k, len(scoped_notices))
-            general_calls = [
-                search(TOOL_EVIDENCE, query, replace(conditions, notice_ids=(nid,)), per_notice)
-                for nid in scoped_notices
+            # 따로 순위를 매겨(per_notice) 한 공고가 근거를 독차지하지 않게 한다. 소득·증빙
+            # 검색까지 도구 호출 한 번(search_evidence_batch): 임베딩 요청 한 번, DB 연결 하나.
+            # 공고마다 따로 부르면 공고 4개 + 소득·증빙이면 연결 5개·임베딩 5번이라 서빙 풀
+            # (PG_POOL_MAX_SIZE 4)을 혼자 넘겼다.
+            queries = [
+                EvidenceQuery(
+                    scoped_query(ref, conditions),
+                    conditions,
+                    scoped_k(k, len(scoped_notices)),
+                    per_notice=True,
+                )
             ]
-        else:
-            general_calls = [search(TOOL_EVIDENCE, general_query(conditions), conditions, k)]
-        calls = list(general_calls)
-        if conditions.household_situations:
-            calls.append(
-                search(TOOL_EVIDENCE_INCOME, income_proof_query(conditions), conditions, k)
+            if conditions.household_situations:
+                queries.append(EvidenceQuery(income_proof_query(conditions), conditions, k))
+            value, record = await call_tool(
+                TOOL_EVIDENCE,
+                bulkhead,
+                search_evidence_batch,
+                self._evidence,
+                queries,
+                timeout_s=timeout,
             )
-        results = await asyncio.gather(*calls)
-        records = [r for _, r in results]
-        n_general = len(general_calls)
+            if record.ok:
+                results = [(found, record) for found in value]
+            else:  # 값은 None 또는 ToolNeedsInfo (되묻기는 한 번만 센다)
+                results = [(value, record)] + [(None, record)] * (len(queries) - 1)
+            records = [record]
+        else:
+            calls = [search(TOOL_EVIDENCE, general_query(conditions), conditions, k)]
+            if conditions.household_situations:
+                calls.append(
+                    search(TOOL_EVIDENCE_INCOME, income_proof_query(conditions), conditions, k)
+                )
+            results = list(await asyncio.gather(*calls))
+            records = [r for _, r in results]
 
         # 실패한 호출의 값(None 또는 ToolNeedsInfo)은 근거로 쓰지 않는다.
-        general = [c for value, r in results[:n_general] if r.ok for c in (value or [])]
-        income = [c for value, r in results[n_general:] if r.ok for c in (value or [])]
+        # results[0]은 일반 근거, results[1](있으면)은 소득·증빙 근거.
+        general = [c for value, r in results[:1] if r.ok for c in (value or [])]
+        income = [c for value, r in results[1:] if r.ok for c in (value or [])]
         names = (
             {c.notice_id: c.name for c in ref.candidates}
             if ref is not None and scoped_notices

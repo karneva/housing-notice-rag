@@ -14,7 +14,9 @@ docker compose up -d postgres
 
 from __future__ import annotations
 
+from collections import Counter
 from contextlib import nullcontext
+from dataclasses import replace
 from datetime import date, datetime
 
 import pytest
@@ -27,6 +29,7 @@ from housing_rag.domain import (
     Chunk,
     ChunkVersion,
     DocumentKind,
+    EvidenceQuery,
     NoticeReferenceStatus,
     QueryConditions,
     SourceDocument,
@@ -35,7 +38,7 @@ from housing_rag.ingest.correction_notice import META_SECTION
 from housing_rag.store import repository as repo
 from housing_rag.store.embedding import HashingEmbedder
 from housing_rag.store.notice_catalog import CatalogRow, PostgresNoticeResolver
-from housing_rag.store.retrieval import HybridNoticeSearch
+from housing_rag.store.retrieval import HybridNoticeSearch, KeywordOptions
 
 pytestmark = pytest.mark.integration
 
@@ -214,3 +217,106 @@ def test_resolver_reads_notice_ids_and_block_codes_against_published_notices(loa
 def test_unpublished_notice_has_no_scoped_results(loaded):
     search = HybridNoticeSearch(lambda: nullcontext(loaded), EMBEDDER)
     assert search.search("발코니", QueryConditions(notice_ids=("N3",)), k=5) == []
+
+
+# --- 공고 여럿을 한 번에 (search_batch, per_notice) ----------------------------------
+
+
+class _CountingConn:
+    def __init__(self, conn) -> None:
+        self.conn = conn
+        self.opened = 0
+
+    def __call__(self):
+        self.opened += 1
+        return nullcontext(self.conn)
+
+
+class _CountingEmbedder:
+    dimension = DIM
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def embed(self, texts):
+        self.calls += 1
+        return EMBEDDER.embed(texts)
+
+
+SERIES = ("N1", "N2", L6_ID, "N3")  # N3은 게시하지 않은 배치뿐이라 결과가 없다
+
+
+@pytest.mark.parametrize("mode", ["hybrid", "vector", "keyword"])
+@pytest.mark.parametrize("per_notice_k", [1, 2, 3])
+def test_per_notice_batch_equals_one_search_per_notice(loaded, mode, per_notice_k):
+    conns, embedder = _CountingConn(loaded), _CountingEmbedder()
+    search = HybridNoticeSearch(conns, embedder, mode=mode)
+    conditions = QueryConditions(notice_ids=SERIES, household_situations=("맞벌이",))
+    question = "발코니 확장비용 중도금 대출 이자 계약체결 장소 추가선택품목"
+    income_query = "맞벌이 소득 산정 증빙 서류"
+
+    general, income = search.search_batch(
+        [
+            EvidenceQuery(question, conditions, per_notice_k, per_notice=True),
+            EvidenceQuery(income_query, conditions, 5),
+        ]
+    )
+    assert conns.opened == 1  # 연결 하나
+    assert embedder.calls == (0 if mode == "keyword" else 1)  # 임베딩 요청 한 번
+    if mode != "vector":  # 키워드 갈래도 공고별 순위 질의 한 번 ('scoped' 계획)
+        with loaded.cursor() as cur:
+            assert search.plan_keyword(cur, question, scoped=True).strategy == "scoped"
+
+    # 공고마다 따로 부른 옛 방식과 같은 인용·같은 순서
+    one_by_one = [
+        c
+        for nid in SERIES
+        for c in search.search(question, replace(conditions, notice_ids=(nid,)), per_notice_k)
+    ]
+    assert general == one_by_one
+    assert income == search.search(income_query, conditions, 5)
+
+    counts = Counter(c.notice_id for c in general)
+    assert set(counts) <= {"N1", "N2", L6_ID}  # 게시하지 않은 N3은 없다
+    assert counts["N1"] == per_notice_k  # 공고당 상한 (N1은 인용할 청크가 넉넉하다)
+    assert all(n <= per_notice_k for n in counts.values())
+    assert counts["N2"] == 1 and counts[L6_ID] == 1  # 청크가 하나뿐인 공고도 빠지지 않는다
+    # 공고 순서: notice_ids 순서대로 이어 붙인다
+    order = [c.notice_id for c in general]
+    assert order == sorted(order, key=SERIES.index)
+    # 정정 안내 박스 변경전(x)과 대체된 옛 버전 문구는 나오지 않는다
+    assert "x" not in {c.item_no for c in general}
+    assert all("구버전" not in c.quote for c in general + income)
+
+
+def test_per_notice_batch_quotes_up_to_1000_chars_and_current_versions(loaded):
+    search = HybridNoticeSearch(lambda: nullcontext(loaded), EMBEDDER)
+    conditions = QueryConditions(notice_ids=("N1", "N2"))
+    [option] = search.search_batch(
+        [EvidenceQuery("추가선택품목 시스템에어컨", conditions, 4, per_notice=True)]
+    )
+    quote = next(c.quote for c in option if c.item_no == "o")
+    assert 400 < len(quote) <= 1001  # 공고 안 검색 인용 상한(1000자 + 말줄임표)
+
+    [loan] = search.search_batch(
+        [EvidenceQuery("중도금 대출 이자 후불제 문구", conditions, 4, per_notice=True)]
+    )
+    current = [c for c in loan if c.item_no == "v"]
+    assert [c.quote for c in current] == ["중도금 대출 이자 후불제 현재 문구"]
+    assert current[0].valid_from_version == 2
+
+
+def test_per_notice_batch_without_scoped_plan_searches_notice_by_notice(loaded):
+    # 문서 빈도 표가 없는 옛 DB처럼 'all' 계획이면 같은 연결에서 공고마다 찾는다
+    conns = _CountingConn(loaded)
+    search = HybridNoticeSearch(conns, EMBEDDER, keyword_options=KeywordOptions(strategy="all"))
+    conditions = QueryConditions(notice_ids=SERIES)
+    question = "발코니 확장비용 계약체결 장소"
+    [batch] = search.search_batch([EvidenceQuery(question, conditions, 2, per_notice=True)])
+    assert conns.opened == 1
+    one_by_one = [
+        c
+        for nid in SERIES
+        for c in search.search(question, replace(conditions, notice_ids=(nid,)), 2)
+    ]
+    assert batch == one_by_one and batch
