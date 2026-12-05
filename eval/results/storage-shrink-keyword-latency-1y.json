@@ -1,0 +1,435 @@
+{
+ "generated_at": "2026-12-05",
+ "purpose": "Unscoped keyword/hybrid latency projection for the one-year corpus, expression-index shape (store/schema.py chunk_search_tokens_v1).",
+ "method": {
+  "sejong": "Fresh local schema (PG 17 + pgvector, hashing 256 vector, current load path), VACUUM ANALYZE. For each of 75 eval questions with keyword tokens: count(*) of chunks matching the OR-of-tokens tsquery (unscoped), and median of 3 timed runs (after 1 warm-up) of store.retrieval.build_keyword_query(question, k=20) without notice scope. Schema dropped afterwards.",
+  "national_1y": "No DB. Chunks of the 329 national documents with base_date in [2025-12-05, 2026-12-05) via deploy.sizing.load_corpus_chunks; token set per chunk = store.tokenize.tokenize(heading + ' ' + text) (same tokens as chunk_search_tokens_v1). Fraction of chunks sharing at least one token with each question's tsquery.",
+  "projection": "matched rows = 1y stored chunks (165,307) x match fraction; latency = matched rows x ms per matched row. Single backend, no parallel workers; local machine was shared and busy."
+ },
+ "sejong": {
+  "schema_chunks": 6103,
+  "questions": 75,
+  "matched_p50": 3802,
+  "matched_fraction_p50": 0.623,
+  "ms_p50": 1066.5,
+  "ms_per_matched_row_ratio_of_medians": 0.2805,
+  "ms_per_matched_row_ols_slope": 0.2531,
+  "ols_intercept_ms": 93.7
+ },
+ "sejong_rows": [
+  {
+   "id": "q001",
+   "matched": 5233,
+   "ms": 710.8
+  },
+  {
+   "id": "q002",
+   "matched": 5359,
+   "ms": 1455.0
+  },
+  {
+   "id": "q003",
+   "matched": 4819,
+   "ms": 1323.6
+  },
+  {
+   "id": "q004",
+   "matched": 5571,
+   "ms": 1495.4
+  },
+  {
+   "id": "q005",
+   "matched": 3982,
+   "ms": 1092.3
+  },
+  {
+   "id": "q006",
+   "matched": 5479,
+   "ms": 1468.2
+  },
+  {
+   "id": "q007",
+   "matched": 3226,
+   "ms": 908.8
+  },
+  {
+   "id": "q008",
+   "matched": 4795,
+   "ms": 1299.9
+  },
+  {
+   "id": "q009",
+   "matched": 3798,
+   "ms": 1071.4
+  },
+  {
+   "id": "q010",
+   "matched": 3126,
+   "ms": 818.2
+  },
+  {
+   "id": "q011",
+   "matched": 2769,
+   "ms": 823.7
+  },
+  {
+   "id": "q012",
+   "matched": 3562,
+   "ms": 1017.8
+  },
+  {
+   "id": "q013",
+   "matched": 3626,
+   "ms": 986.3
+  },
+  {
+   "id": "q014",
+   "matched": 4519,
+   "ms": 1205.0
+  },
+  {
+   "id": "q015",
+   "matched": 4568,
+   "ms": 1163.0
+  },
+  {
+   "id": "q016",
+   "matched": 4780,
+   "ms": 1244.2
+  },
+  {
+   "id": "q017",
+   "matched": 3486,
+   "ms": 1126.9
+  },
+  {
+   "id": "q018",
+   "matched": 3632,
+   "ms": 1039.8
+  },
+  {
+   "id": "q019",
+   "matched": 2829,
+   "ms": 847.3
+  },
+  {
+   "id": "q020",
+   "matched": 5486,
+   "ms": 1439.3
+  },
+  {
+   "id": "q021",
+   "matched": 5580,
+   "ms": 1522.8
+  },
+  {
+   "id": "q022",
+   "matched": 4221,
+   "ms": 1149.2
+  },
+  {
+   "id": "q023",
+   "matched": 4253,
+   "ms": 1070.6
+  },
+  {
+   "id": "q024",
+   "matched": 4574,
+   "ms": 1222.7
+  },
+  {
+   "id": "q025",
+   "matched": 3781,
+   "ms": 1019.2
+  },
+  {
+   "id": "q026",
+   "matched": 5030,
+   "ms": 1319.9
+  },
+  {
+   "id": "q027",
+   "matched": 3349,
+   "ms": 999.5
+  },
+  {
+   "id": "q028",
+   "matched": 3584,
+   "ms": 1029.9
+  },
+  {
+   "id": "q029",
+   "matched": 3258,
+   "ms": 940.3
+  },
+  {
+   "id": "q030",
+   "matched": 3832,
+   "ms": 1058.8
+  },
+  {
+   "id": "q031",
+   "matched": 3615,
+   "ms": 1065.7
+  },
+  {
+   "id": "q032",
+   "matched": 2882,
+   "ms": 902.2
+  },
+  {
+   "id": "q033",
+   "matched": 4874,
+   "ms": 1262.8
+  },
+  {
+   "id": "q034",
+   "matched": 2391,
+   "ms": 699.7
+  },
+  {
+   "id": "q035",
+   "matched": 3148,
+   "ms": 867.8
+  },
+  {
+   "id": "q036",
+   "matched": 3425,
+   "ms": 1088.0
+  },
+  {
+   "id": "q037",
+   "matched": 4553,
+   "ms": 1270.4
+  },
+  {
+   "id": "q038",
+   "matched": 4787,
+   "ms": 1277.0
+  },
+  {
+   "id": "q039",
+   "matched": 5048,
+   "ms": 1361.2
+  },
+  {
+   "id": "q040",
+   "matched": 4390,
+   "ms": 1313.9
+  },
+  {
+   "id": "q041",
+   "matched": 2834,
+   "ms": 812.6
+  },
+  {
+   "id": "q042",
+   "matched": 1893,
+   "ms": 543.9
+  },
+  {
+   "id": "q043",
+   "matched": 2233,
+   "ms": 597.5
+  },
+  {
+   "id": "q044",
+   "matched": 5268,
+   "ms": 1378.4
+  },
+  {
+   "id": "q045",
+   "matched": 2630,
+   "ms": 761.0
+  },
+  {
+   "id": "q046",
+   "matched": 2459,
+   "ms": 683.1
+  },
+  {
+   "id": "q047",
+   "matched": 3471,
+   "ms": 897.2
+  },
+  {
+   "id": "q048",
+   "matched": 4152,
+   "ms": 1076.8
+  },
+  {
+   "id": "q049",
+   "matched": 3862,
+   "ms": 1087.4
+  },
+  {
+   "id": "q050",
+   "matched": 3802,
+   "ms": 964.1
+  },
+  {
+   "id": "q051",
+   "matched": 4405,
+   "ms": 1254.8
+  },
+  {
+   "id": "q052",
+   "matched": 1504,
+   "ms": 472.4
+  },
+  {
+   "id": "q053",
+   "matched": 3637,
+   "ms": 1066.5
+  },
+  {
+   "id": "q054",
+   "matched": 3202,
+   "ms": 919.5
+  },
+  {
+   "id": "q055",
+   "matched": 1212,
+   "ms": 351.0
+  },
+  {
+   "id": "q056",
+   "matched": 3302,
+   "ms": 988.2
+  },
+  {
+   "id": "q057",
+   "matched": 5294,
+   "ms": 1477.1
+  },
+  {
+   "id": "q058",
+   "matched": 2681,
+   "ms": 792.3
+  },
+  {
+   "id": "q059",
+   "matched": 3653,
+   "ms": 1037.2
+  },
+  {
+   "id": "q060",
+   "matched": 3472,
+   "ms": 949.5
+  },
+  {
+   "id": "q061",
+   "matched": 3447,
+   "ms": 1030.1
+  },
+  {
+   "id": "q062",
+   "matched": 4965,
+   "ms": 1293.8
+  },
+  {
+   "id": "q063",
+   "matched": 3324,
+   "ms": 942.0
+  },
+  {
+   "id": "q064",
+   "matched": 3325,
+   "ms": 860.2
+  },
+  {
+   "id": "q065",
+   "matched": 4085,
+   "ms": 1182.2
+  },
+  {
+   "id": "q066",
+   "matched": 3847,
+   "ms": 1012.0
+  },
+  {
+   "id": "q067",
+   "matched": 3110,
+   "ms": 855.6
+  },
+  {
+   "id": "q068",
+   "matched": 1531,
+   "ms": 419.1
+  },
+  {
+   "id": "q069",
+   "matched": 4834,
+   "ms": 1351.7
+  },
+  {
+   "id": "q070",
+   "matched": 5288,
+   "ms": 1583.4
+  },
+  {
+   "id": "q071",
+   "matched": 4233,
+   "ms": 1274.4
+  },
+  {
+   "id": "q072",
+   "matched": 5276,
+   "ms": 1690.4
+  },
+  {
+   "id": "q073",
+   "matched": 4562,
+   "ms": 1343.0
+  },
+  {
+   "id": "q074",
+   "matched": 4886,
+   "ms": 1441.3
+  },
+  {
+   "id": "q075",
+   "matched": 5570,
+   "ms": 1697.3
+  }
+ ],
+ "sejong_ab_cost1000": {
+  "note": "Interleaved A/B from the storage-shrink change (eval/README.md), same 6,103-chunk corpus.",
+  "column_unscoped_p50_ms": 145.6,
+  "expression_unscoped_p50_ms": 1209.5,
+  "column_ms_per_matched_row": 0.0383,
+  "expression_ms_per_matched_row": 0.3181
+ },
+ "national_1y_match": {
+  "window_chunks": 166952,
+  "window_documents": 329,
+  "questions": 75,
+  "match_fraction": {
+   "p25": 0.542,
+   "p50": 0.62,
+   "p75": 0.797,
+   "max": 0.925,
+   "min": 0.193,
+   "mean": 0.64
+  },
+  "matched_rows_p50": 103540
+ },
+ "projection_1y": {
+  "stored_chunks": 165307,
+  "matched_rows_p50": 102490,
+  "matched_rows_p75": 131750,
+  "ms_per_matched_row_range": [
+   0.2531,
+   0.3181
+  ],
+  "expression_unscoped_p50_s": [
+   25.9,
+   32.6
+  ],
+  "expression_unscoped_p75_s": [
+   33.3,
+   41.9
+  ],
+  "stored_column_unscoped_p50_s": 3.9
+ }
+}

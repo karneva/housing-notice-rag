@@ -1,0 +1,419 @@
+{
+  "generated_at": "2026-12-05T03:50:01+00:00",
+  "window": {
+    "since": "2025-12-05",
+    "until": "2026-12-05"
+  },
+  "manifest": "data/raw/applyhome-national/manifest.jsonl",
+  "run_name": "load-1y-openai3s512h",
+  "embedder": "openai:text-embedding-3-small dim=512 concurrency=2 cache=data\\cache\\embeddings.sqlite",
+  "storage": "halfvec",
+  "cost_cap_usd": 2.0,
+  "selection": {
+    "documents": 329,
+    "notices": 329,
+    "originals": 266,
+    "corrections": 63,
+    "corrections_without_target": 63,
+    "missing_files": 0
+  },
+  "prepared": {
+    "documents_passed": 328,
+    "chunks": 166952,
+    "distinct_texts": 107121,
+    "pre_load_quarantine": {
+      "applyhome-2026000235-1852153-9": "validation:zero_chunks"
+    }
+  },
+  "warm": {
+    "distinct_texts": 107121,
+    "missing_before": 97777,
+    "estimate_usd": 0.920076,
+    "seconds": 3439.2
+  },
+  "load": {
+    "published_now": 328,
+    "already_published": 0,
+    "quarantined": {
+      "applyhome-2026000235-1852153-9": "validation: zero_chunks"
+    },
+    "quarantine_reasons": {
+      "validation: zero_chunks": 1
+    },
+    "chunks_written_now": 166952,
+    "reissues_now": 63,
+    "seconds": 699.0
+  },
+  "hnsw_build_seconds": 23.2,
+  "vacuum_seconds": 113.3,
+  "storage_report": {
+    "tables": {
+      "chunk_closures": {
+        "total": 16384,
+        "heap": 0,
+        "toast": 8192,
+        "indexes": 8192,
+        "est_rows": 0
+      },
+      "chunks": {
+        "total": 664166400,
+        "heap": 278544384,
+        "toast": 112713728,
+        "indexes": 272801792,
+        "est_rows": 166967
+      },
+      "competition_records": {
+        "total": 11780096,
+        "heap": 5300224,
+        "toast": 8192,
+        "indexes": 6438912,
+        "est_rows": 46425
+      },
+      "correction_notes": {
+        "total": 106496,
+        "heap": 32768,
+        "toast": 8192,
+        "indexes": 32768,
+        "est_rows": 63
+      },
+      "documents": {
+        "total": 229376,
+        "heap": 122880,
+        "toast": 8192,
+        "indexes": 65536,
+        "est_rows": 328
+      },
+      "ingest_batches": {
+        "total": 155648,
+        "heap": 57344,
+        "toast": 8192,
+        "indexes": 57344,
+        "est_rows": 328
+      },
+      "notice_versions": {
+        "total": 131072,
+        "heap": 57344,
+        "toast": 8192,
+        "indexes": 32768,
+        "est_rows": 328
+      },
+      "notices": {
+        "total": 98304,
+        "heap": 24576,
+        "toast": 8192,
+        "indexes": 32768,
+        "est_rows": 328
+      },
+      "region_stats": {
+        "total": 409600,
+        "heap": 204800,
+        "toast": 8192,
+        "indexes": 163840,
+        "est_rows": 2985
+      },
+      "schema_meta": {
+        "total": 65536,
+        "heap": 8192,
+        "toast": 8192,
+        "indexes": 16384,
+        "est_rows": 4
+      },
+      "search_token_df": {
+        "total": 56893440,
+        "heap": 44982272,
+        "toast": 8192,
+        "indexes": 11862016,
+        "est_rows": 115205
+      },
+      "search_token_stats": {
+        "total": 65536,
+        "heap": 8192,
+        "toast": 8192,
+        "indexes": 16384,
+        "est_rows": 1
+      },
+      "serving_pointer": {
+        "total": 65536,
+        "heap": 8192,
+        "toast": 8192,
+        "indexes": 16384,
+        "est_rows": 1
+      }
+    },
+    "chunks_indexes": {
+      "chunks_batch_idx": 1736704,
+      "chunks_embedding_hnsw": 150478848,
+      "chunks_key_version_uniq": 16859136,
+      "chunks_notice_current_idx": 1810432,
+      "chunks_pkey": 3776512,
+      "chunks_search_tokens_expr_gin": 98099200
+    },
+    "corpus_tables_total_bytes": 721993728,
+    "chunks": {
+      "rows": 166952,
+      "total_bytes": 664166400,
+      "heap_bytes": 278544384,
+      "toast_bytes": 112713728,
+      "indexes_bytes": 272801792,
+      "gin_keyword_bytes": 98099200,
+      "hnsw_bytes": 150478848,
+      "other_index_bytes": 24223744
+    },
+    "bytes_per_chunk": {
+      "corpus_tables_total": 4324.6,
+      "chunks_total": 3978.2,
+      "heap": 1668.4,
+      "toast": 675.1,
+      "gin": 587.6,
+      "hnsw": 901.3
+    },
+    "counts": {
+      "rows": 166952,
+      "published_rows": 166952,
+      "current_rows": 166952,
+      "published_notices": 328,
+      "published_documents": 328,
+      "by_month": [
+        {
+          "month": "2025-12",
+          "chunks": 10218,
+          "notices": 23,
+          "row_bytes": 22033860
+        },
+        {
+          "month": "2026-01",
+          "chunks": 5769,
+          "notices": 11,
+          "row_bytes": 12464440
+        },
+        {
+          "month": "2026-02",
+          "chunks": 6458,
+          "notices": 16,
+          "row_bytes": 13860320
+        },
+        {
+          "month": "2026-03",
+          "chunks": 14971,
+          "notices": 32,
+          "row_bytes": 31999324
+        },
+        {
+          "month": "2026-04",
+          "chunks": 24498,
+          "notices": 48,
+          "row_bytes": 53057372
+        },
+        {
+          "month": "2026-05",
+          "chunks": 13603,
+          "notices": 26,
+          "row_bytes": 29489184
+        },
+        {
+          "month": "2026-06",
+          "chunks": 14424,
+          "notices": 30,
+          "row_bytes": 31206576
+        },
+        {
+          "month": "2026-07",
+          "chunks": 12286,
+          "notices": 24,
+          "row_bytes": 26273680
+        },
+        {
+          "month": "2026-08",
+          "chunks": 9153,
+          "notices": 17,
+          "row_bytes": 19972908
+        },
+        {
+          "month": "2026-09",
+          "chunks": 12889,
+          "notices": 24,
+          "row_bytes": 27741056
+        },
+        {
+          "month": "2026-10",
+          "chunks": 22261,
+          "notices": 40,
+          "row_bytes": 47904964
+        },
+        {
+          "month": "2026-11",
+          "chunks": 18562,
+          "notices": 33,
+          "row_bytes": 39880248
+        },
+        {
+          "month": "2026-12",
+          "chunks": 1860,
+          "notices": 4,
+          "row_bytes": 3999856
+        }
+      ],
+      "documents_by_kind": {
+        "correction": {
+          "documents": 63,
+          "chunks": 32830
+        },
+        "original": {
+          "documents": 265,
+          "chunks": 134122
+        }
+      }
+    },
+    "external_tables": {
+      "competition_records": {
+        "total": 11780096,
+        "heap": 5300224,
+        "toast": 8192,
+        "indexes": 6438912,
+        "est_rows": 46425
+      },
+      "region_stats": {
+        "total": 409600,
+        "heap": 204800,
+        "toast": 8192,
+        "indexes": 163840,
+        "est_rows": 2985
+      }
+    },
+    "neon_projection": {
+      "budget_mb": 717,
+      "bytes_per_chunk": 4324.6,
+      "fixed_bytes": 19841551,
+      "fixed_parts": {
+        "empty_database_template1": 7651855,
+        "external_tables_now": 12189696,
+        "competition_history_assumed_mb": 10.0
+      },
+      "months": [
+        {
+          "months": 1,
+          "from_month": "2026-12",
+          "chunks": 1860,
+          "projected_mb": 26.6,
+          "fits": true
+        },
+        {
+          "months": 2,
+          "from_month": "2026-11",
+          "chunks": 20422,
+          "projected_mb": 103.1,
+          "fits": true
+        },
+        {
+          "months": 3,
+          "from_month": "2026-10",
+          "chunks": 42683,
+          "projected_mb": 195.0,
+          "fits": true
+        },
+        {
+          "months": 4,
+          "from_month": "2026-09",
+          "chunks": 55572,
+          "projected_mb": 248.1,
+          "fits": true
+        },
+        {
+          "months": 5,
+          "from_month": "2026-08",
+          "chunks": 64725,
+          "projected_mb": 285.9,
+          "fits": true
+        },
+        {
+          "months": 6,
+          "from_month": "2026-07",
+          "chunks": 77011,
+          "projected_mb": 336.5,
+          "fits": true
+        },
+        {
+          "months": 7,
+          "from_month": "2026-06",
+          "chunks": 91435,
+          "projected_mb": 396.0,
+          "fits": true
+        },
+        {
+          "months": 8,
+          "from_month": "2026-05",
+          "chunks": 105038,
+          "projected_mb": 452.1,
+          "fits": true
+        },
+        {
+          "months": 9,
+          "from_month": "2026-04",
+          "chunks": 129536,
+          "projected_mb": 553.2,
+          "fits": true
+        },
+        {
+          "months": 10,
+          "from_month": "2026-03",
+          "chunks": 144507,
+          "projected_mb": 614.9,
+          "fits": true
+        },
+        {
+          "months": 11,
+          "from_month": "2026-02",
+          "chunks": 150965,
+          "projected_mb": 641.5,
+          "fits": true
+        },
+        {
+          "months": 12,
+          "from_month": "2026-01",
+          "chunks": 156734,
+          "projected_mb": 665.3,
+          "fits": true
+        },
+        {
+          "months": 13,
+          "from_month": "2025-12",
+          "chunks": 166952,
+          "projected_mb": 707.5,
+          "fits": true
+        }
+      ]
+    }
+  },
+  "external_tables_row_counts": {
+    "before": {
+      "competition_records": 46425,
+      "region_stats": 2985
+    },
+    "after": {
+      "competition_records": 46425,
+      "region_stats": 2985
+    }
+  },
+  "embedding_usage": {
+    "calls": 371,
+    "failed": 0,
+    "input_tokens": 45433243,
+    "cost_usd": 0.908665,
+    "latency_ms_total": 486512.2
+  },
+  "seconds": 4283.5,
+  "ledger": {
+    "texts_embedded": 107433,
+    "input_tokens": 49807955,
+    "cost_usd": 0.99616,
+    "embed_seconds": 527.0,
+    "ledger_runs": 5
+  },
+  "cache_stats": {
+    "hits": 166952,
+    "misses": 97777,
+    "writes": 97777,
+    "batches": 371,
+    "failed_batches": 0
+  }
+}

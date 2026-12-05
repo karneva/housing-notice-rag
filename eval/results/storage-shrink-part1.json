@@ -1,0 +1,538 @@
+{
+ "task": "storage-shrink part 1: stored search_tokens tsvector -> expression GIN index over chunk_search_tokens_v1(heading, text)",
+ "corpus": "Sejong 15 notices (data/raw/applyhome/manifest.jsonl), 6,103 chunks, dataset notice_qa_v1 (75 questions)",
+ "machine_note": "local Docker PostgreSQL 17 + pgvector, shared and busy machine (other workflows running); latency is relative, compare A/B only",
+ "in_place_migration": {
+  "hashing": {
+   "method": "before code loads schema (--keep); after code runs apply_migrations on the same schema; top-10 compared before VACUUM FULL (HNSW unchanged); keyword top-10 re-checked after VACUUM FULL",
+   "corpus_sha256_same": true,
+   "keyword_top10": {
+    "items": 75,
+    "id_lists_differ": 0,
+    "id_score_differ": 0
+   },
+   "hybrid_top10": {
+    "items": 75,
+    "id_lists_differ": 0,
+    "id_score_differ": 0
+   },
+   "keyword_top10_same_after_vacuum_full": true,
+   "before": {
+    "label": "before2-hashing",
+    "embedder": "hashing",
+    "load_seconds": 8.8,
+    "loaded": 15,
+    "skipped": {},
+    "chunking_fingerprint": "fee2a40532a73ba6-11295207c4487353",
+    "parser_fingerprint": "8e8078b92af9387f",
+    "schema": "shrink_c4b3b7bc21",
+    "sizes_after_vacuum": {
+     "chunks": 6103,
+     "pg_total_relation_size": 45604864,
+     "pg_relation_size": 9805824,
+     "toast_total": 21340160,
+     "pg_indexes_size": 14426112,
+     "indexes": {
+      "chunks_pkey": 155648,
+      "chunks_key_version_uniq": 630784,
+      "chunks_notice_current_idx": 73728,
+      "chunks_batch_idx": 81920,
+      "chunks_search_tokens_gin": 8019968,
+      "chunks_embedding_hnsw": 5439488
+     },
+     "bytes_per_chunk_total": 7472.5,
+     "bytes_per_chunk_heap_toast": 5108.8,
+     "columns": [
+      "id",
+      "chunk_key",
+      "notice_id",
+      "document_id",
+      "page",
+      "item_no",
+      "kind",
+      "heading",
+      "text",
+      "content_hash",
+      "metadata",
+      "valid_from_version",
+      "valid_to_version",
+      "batch_id",
+      "embedding",
+      "search_tokens",
+      "end_page",
+      "closed_by_document_id"
+     ]
+    },
+    "corpus_sha256": "db95835850d2b735248355c2487a2c91c666d7dc34b47dd25436f8cc75809c33",
+    "query_vectors_computed": 0,
+    "latency_ms": {
+     "keyword_scoped": {
+      "n": 150,
+      "p50": 17.62,
+      "p95": 160.33,
+      "mean": 36.07
+     },
+     "keyword_unscoped": {
+      "n": 150,
+      "p50": 167.13,
+      "p95": 388.68,
+      "mean": 191.29
+     }
+    }
+   },
+   "migrated": {
+    "label": "migrated2-hashing",
+    "embedder": "hashing",
+    "migrate_seconds": 2.004,
+    "schema": "shrink_c4b3b7bc21",
+    "sizes_after_vacuum": {
+     "chunks": 6103,
+     "pg_total_relation_size": 42770432,
+     "pg_relation_size": 9805824,
+     "toast_total": 21340160,
+     "pg_indexes_size": 11591680,
+     "indexes": {
+      "chunks_pkey": 155648,
+      "chunks_key_version_uniq": 630784,
+      "chunks_notice_current_idx": 73728,
+      "chunks_batch_idx": 81920,
+      "chunks_embedding_hnsw": 5439488,
+      "chunks_search_tokens_expr_gin": 5210112
+     },
+     "bytes_per_chunk_total": 7008.1,
+     "bytes_per_chunk_heap_toast": 5108.8,
+     "columns": [
+      "id",
+      "chunk_key",
+      "notice_id",
+      "document_id",
+      "page",
+      "item_no",
+      "kind",
+      "heading",
+      "text",
+      "content_hash",
+      "metadata",
+      "valid_from_version",
+      "valid_to_version",
+      "batch_id",
+      "embedding",
+      "end_page",
+      "closed_by_document_id"
+     ]
+    },
+    "corpus_sha256": "db95835850d2b735248355c2487a2c91c666d7dc34b47dd25436f8cc75809c33",
+    "query_vectors_computed": 0,
+    "latency_ms": {
+     "keyword_scoped": {
+      "n": 150,
+      "p50": 105.93,
+      "p95": 1276.53,
+      "mean": 252.79
+     },
+     "keyword_unscoped": {
+      "n": 150,
+      "p50": 1145.68,
+      "p95": 1723.79,
+      "mean": 1178.86
+     }
+    },
+    "sizes_after_vacuum_full": {
+     "chunks": 6103,
+     "pg_total_relation_size": 26296320,
+     "pg_relation_size": 10461184,
+     "toast_total": 4431872,
+     "pg_indexes_size": 11403264,
+     "indexes": {
+      "chunks_pkey": 155648,
+      "chunks_key_version_uniq": 442368,
+      "chunks_notice_current_idx": 65536,
+      "chunks_batch_idx": 65536,
+      "chunks_embedding_hnsw": 5439488,
+      "chunks_search_tokens_expr_gin": 5234688
+     },
+     "bytes_per_chunk_total": 4308.8,
+     "bytes_per_chunk_heap_toast": 2440.3,
+     "columns": [
+      "id",
+      "chunk_key",
+      "notice_id",
+      "document_id",
+      "page",
+      "item_no",
+      "kind",
+      "heading",
+      "text",
+      "content_hash",
+      "metadata",
+      "valid_from_version",
+      "valid_to_version",
+      "batch_id",
+      "embedding",
+      "end_page",
+      "closed_by_document_id"
+     ]
+    },
+    "keyword_top10_after_vacuum_full_same": true
+   }
+  },
+  "bgem3": {
+   "method": "before code loads schema (--keep); after code runs apply_migrations on the same schema; top-10 compared before VACUUM FULL (HNSW unchanged); keyword top-10 re-checked after VACUUM FULL",
+   "corpus_sha256_same": true,
+   "keyword_top10": {
+    "items": 75,
+    "id_lists_differ": 0,
+    "id_score_differ": 0
+   },
+   "hybrid_top10": {
+    "items": 75,
+    "id_lists_differ": 0,
+    "id_score_differ": 0
+   },
+   "keyword_top10_same_after_vacuum_full": true,
+   "before": {
+    "label": "before2-bgem3",
+    "embedder": "local",
+    "load_seconds": 13.2,
+    "loaded": 15,
+    "skipped": {},
+    "chunking_fingerprint": "fee2a40532a73ba6-11295207c4487353",
+    "parser_fingerprint": "8e8078b92af9387f",
+    "corpus_cache": {
+     "hits": 6103,
+     "misses": 0
+    },
+    "schema": "shrink_a84cc6943c",
+    "sizes_after_vacuum": {
+     "chunks": 6103,
+     "pg_total_relation_size": 59416576,
+     "pg_relation_size": 8814592,
+     "toast_total": 30646272,
+     "pg_indexes_size": 19922944,
+     "indexes": {
+      "chunks_pkey": 155648,
+      "chunks_key_version_uniq": 630784,
+      "chunks_notice_current_idx": 73728,
+      "chunks_batch_idx": 81920,
+      "chunks_search_tokens_gin": 7954432,
+      "chunks_embedding_hnsw": 11001856
+     },
+     "bytes_per_chunk_total": 9735.6,
+     "bytes_per_chunk_heap_toast": 6471.2,
+     "columns": [
+      "id",
+      "chunk_key",
+      "notice_id",
+      "document_id",
+      "page",
+      "item_no",
+      "kind",
+      "heading",
+      "text",
+      "content_hash",
+      "metadata",
+      "valid_from_version",
+      "valid_to_version",
+      "batch_id",
+      "embedding",
+      "search_tokens",
+      "end_page",
+      "closed_by_document_id"
+     ]
+    },
+    "corpus_sha256": "db95835850d2b735248355c2487a2c91c666d7dc34b47dd25436f8cc75809c33",
+    "query_vectors_computed": 0,
+    "latency_ms": {
+     "keyword_scoped": {
+      "n": 150,
+      "p50": 15.97,
+      "p95": 155.03,
+      "mean": 33.38
+     },
+     "keyword_unscoped": {
+      "n": 150,
+      "p50": 147.8,
+      "p95": 302.8,
+      "mean": 163.59
+     }
+    }
+   },
+   "migrated": {
+    "label": "migrated2-bgem3",
+    "embedder": "local",
+    "migrate_seconds": 1.69,
+    "schema": "shrink_a84cc6943c",
+    "sizes_after_vacuum": {
+     "chunks": 6103,
+     "pg_total_relation_size": 56606720,
+     "pg_relation_size": 8814592,
+     "toast_total": 30646272,
+     "pg_indexes_size": 17113088,
+     "indexes": {
+      "chunks_search_tokens_expr_gin": 5169152,
+      "chunks_pkey": 155648,
+      "chunks_key_version_uniq": 630784,
+      "chunks_notice_current_idx": 73728,
+      "chunks_batch_idx": 81920,
+      "chunks_embedding_hnsw": 11001856
+     },
+     "bytes_per_chunk_total": 9275.2,
+     "bytes_per_chunk_heap_toast": 6471.2,
+     "columns": [
+      "id",
+      "chunk_key",
+      "notice_id",
+      "document_id",
+      "page",
+      "item_no",
+      "kind",
+      "heading",
+      "text",
+      "content_hash",
+      "metadata",
+      "valid_from_version",
+      "valid_to_version",
+      "batch_id",
+      "embedding",
+      "end_page",
+      "closed_by_document_id"
+     ]
+    },
+    "corpus_sha256": "db95835850d2b735248355c2487a2c91c666d7dc34b47dd25436f8cc75809c33",
+    "query_vectors_computed": 0,
+    "latency_ms": {
+     "keyword_scoped": {
+      "n": 150,
+      "p50": 112.28,
+      "p95": 1254.11,
+      "mean": 260.03
+     },
+     "keyword_unscoped": {
+      "n": 150,
+      "p50": 1171.53,
+      "p95": 1781.52,
+      "mean": 1219.46
+     }
+    },
+    "sizes_after_vacuum_full": {
+     "chunks": 6103,
+     "pg_total_relation_size": 41590784,
+     "pg_relation_size": 7766016,
+     "toast_total": 16965632,
+     "pg_indexes_size": 16859136,
+     "indexes": {
+      "chunks_search_tokens_expr_gin": 5128192,
+      "chunks_pkey": 155648,
+      "chunks_key_version_uniq": 442368,
+      "chunks_notice_current_idx": 65536,
+      "chunks_batch_idx": 65536,
+      "chunks_embedding_hnsw": 11001856
+     },
+     "bytes_per_chunk_total": 6814.8,
+     "bytes_per_chunk_heap_toast": 4052.4,
+     "columns": [
+      "id",
+      "chunk_key",
+      "notice_id",
+      "document_id",
+      "page",
+      "item_no",
+      "kind",
+      "heading",
+      "text",
+      "content_hash",
+      "metadata",
+      "valid_from_version",
+      "valid_to_version",
+      "batch_id",
+      "embedding",
+      "end_page",
+      "closed_by_document_id"
+     ]
+    },
+    "keyword_top10_after_vacuum_full_same": true
+   }
+  }
+ },
+ "fresh_load": {
+  "hashing": {
+   "note": "separate loads into new schemas with before/after code; keyword top-10 identical; hybrid differs only because each load builds its own HNSW graph (see in_place_migration for the exact hybrid proof)",
+   "keyword_top10": {
+    "items": 75,
+    "id_lists_differ": 0,
+    "id_score_differ": 0
+   },
+   "hybrid_top10": {
+    "items": 75,
+    "id_lists_differ": 11,
+    "id_score_differ": 12
+   },
+   "before": {
+    "label": "before-hashing",
+    "embedder": "hashing",
+    "load_seconds": 19.5,
+    "loaded": 15,
+    "skipped": {},
+    "chunking_fingerprint": "fee2a40532a73ba6-11295207c4487353",
+    "parser_fingerprint": "8e8078b92af9387f",
+    "schema": "shrink_91c1e86745",
+    "sizes_after_vacuum": {
+     "chunks": 6103,
+     "pg_total_relation_size": 45604864,
+     "pg_relation_size": 9805824,
+     "toast_total": 21340160,
+     "pg_indexes_size": 14426112,
+     "indexes": {
+      "chunks_pkey": 155648,
+      "chunks_key_version_uniq": 630784,
+      "chunks_notice_current_idx": 73728,
+      "chunks_batch_idx": 81920,
+      "chunks_search_tokens_gin": 8019968,
+      "chunks_embedding_hnsw": 5439488
+     },
+     "bytes_per_chunk_total": 7472.5,
+     "bytes_per_chunk_heap_toast": 5108.8,
+     "columns": [
+      "id",
+      "chunk_key",
+      "notice_id",
+      "document_id",
+      "page",
+      "item_no",
+      "kind",
+      "heading",
+      "text",
+      "content_hash",
+      "metadata",
+      "valid_from_version",
+      "valid_to_version",
+      "batch_id",
+      "embedding",
+      "search_tokens",
+      "end_page",
+      "closed_by_document_id"
+     ]
+    },
+    "corpus_sha256": "db95835850d2b735248355c2487a2c91c666d7dc34b47dd25436f8cc75809c33",
+    "query_vectors_computed": 75,
+    "latency_ms": {
+     "keyword_scoped": {
+      "n": 375,
+      "p50": 42.28,
+      "p95": 446.04,
+      "mean": 93.72
+     },
+     "keyword_unscoped": {
+      "n": 375,
+      "p50": 443.19,
+      "p95": 952.07,
+      "mean": 474.9
+     }
+    }
+   },
+   "after": {
+    "label": "after-hashing",
+    "embedder": "hashing",
+    "load_seconds": 8.8,
+    "loaded": 15,
+    "skipped": {},
+    "chunking_fingerprint": "fee2a40532a73ba6-11295207c4487353",
+    "parser_fingerprint": "8e8078b92af9387f",
+    "schema": "shrink_5b9f032e9e",
+    "sizes_after_vacuum": {
+     "chunks": 6103,
+     "pg_total_relation_size": 28991488,
+     "pg_relation_size": 10100736,
+     "toast_total": 4456448,
+     "pg_indexes_size": 14401536,
+     "indexes": {
+      "chunks_pkey": 155648,
+      "chunks_key_version_uniq": 630784,
+      "chunks_notice_current_idx": 73728,
+      "chunks_batch_idx": 81920,
+      "chunks_search_tokens_expr_gin": 7995392,
+      "chunks_embedding_hnsw": 5439488
+     },
+     "bytes_per_chunk_total": 4750.4,
+     "bytes_per_chunk_heap_toast": 2390.6,
+     "columns": [
+      "id",
+      "chunk_key",
+      "notice_id",
+      "document_id",
+      "page",
+      "item_no",
+      "kind",
+      "heading",
+      "text",
+      "content_hash",
+      "metadata",
+      "valid_from_version",
+      "valid_to_version",
+      "batch_id",
+      "embedding",
+      "end_page",
+      "closed_by_document_id"
+     ]
+    },
+    "corpus_sha256": "db95835850d2b735248355c2487a2c91c666d7dc34b47dd25436f8cc75809c33",
+    "query_vectors_computed": 0,
+    "latency_ms": {
+     "keyword_scoped": {
+      "n": 375,
+      "p50": 106.96,
+      "p95": 1100.08,
+      "mean": 242.18
+     },
+     "keyword_unscoped": {
+      "n": 375,
+      "p50": 1236.34,
+      "p95": 1816.77,
+      "mean": 1241.89
+     }
+    }
+   }
+  }
+ },
+ "keyword_latency_ab": {
+  "a_schema": "shrink_91c1e86745",
+  "b_schema": "shrink_5b9f032e9e",
+  "rounds": 3,
+  "queries": 138,
+  "result_mismatches": [],
+  "plans_b": {
+   "scoped: Seq Scan > Index Scan[chunks_notice_current_idx] > Index Scan[ingest_batches_pkey] > Index Scan[documents_pkey] > Index Scan[notices_pkey]": 26,
+   "unscoped: Bitmap Heap Scan > Bitmap Index Scan[chunks_search_tokens_expr_gin] > Index Scan[serving_pointer_pkey] > Bitmap Heap Scan > Bitmap Index Scan[ingest_batches_publish_seq_key] > Index Scan[documents_pkey] > Index Scan[notices_pkey]": 69,
+   "unscoped: Seq Scan > Index Scan[serving_pointer_pkey] > Bitmap Heap Scan > Bitmap Index Scan[ingest_batches_publish_seq_key] > Index Scan[documents_pkey] > Index Scan[notices_pkey]": 5,
+   "scoped: Index Scan[chunks_notice_current_idx] > Index Scan[ingest_batches_pkey] > Index Scan[serving_pointer_pkey] > Index Scan[documents_pkey] > Index Scan[notices_pkey]": 11,
+   "scoped: Index Scan[serving_pointer_pkey] > Bitmap Heap Scan > Bitmap Index Scan[chunks_notice_current_idx] > Bitmap Index Scan[chunks_search_tokens_expr_gin] > Index Scan[ingest_batches_pkey] > Index Scan[documents_pkey] > Index Scan[notices_pkey]": 26,
+   "unscoped: Index Scan[serving_pointer_pkey] > Bitmap Heap Scan > Bitmap Index Scan[chunks_search_tokens_expr_gin] > Index Scan[ingest_batches_pkey] > Index Scan[documents_pkey] > Index Scan[notices_pkey]": 1
+  },
+  "latency_ms": {
+   "A-scoped": {
+    "n": 189,
+    "p50": 14.5,
+    "p95": 32.38,
+    "mean": 15.94
+   },
+   "A-unscoped": {
+    "n": 225,
+    "p50": 145.6,
+    "p95": 324.89,
+    "mean": 166.34
+   },
+   "B-scoped": {
+    "n": 189,
+    "p50": 97.47,
+    "p95": 165.03,
+    "mean": 94.88
+   },
+   "B-unscoped": {
+    "n": 225,
+    "p50": 1209.47,
+    "p95": 1746.67,
+    "mean": 1203.66
+   }
+  }
+ }
+}

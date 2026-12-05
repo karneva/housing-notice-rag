@@ -1,0 +1,248 @@
+{
+  "measured_at": "2026-12-05T03:00:08.601402+00:00",
+  "corpus": {
+    "documents": 339,
+    "chunks": 170271,
+    "chunks_per_document": 502.27433628318585,
+    "median_chunks_per_document": 513,
+    "mean_text_chars": 395.8177787174563
+  },
+  "measurements": [
+    {
+      "storage": "vector",
+      "dim": 256,
+      "rows": 8000,
+      "heap_bytes": 13434880,
+      "toast_bytes": 5218304,
+      "hnsw_bytes": 10936320,
+      "gin_bytes": 7585792,
+      "btree_bytes": 1015808,
+      "hnsw_build_seconds": 1.727,
+      "load_seconds": 4.425,
+      "column_bytes": {
+        "embedding": 1030.4,
+        "text": 529.8,
+        "heading": 148.8,
+        "metadata": 205.4
+      },
+      "bytes_per_chunk": 4773.888
+    },
+    {
+      "storage": "vector",
+      "dim": 512,
+      "rows": 8000,
+      "heap_bytes": 10633216,
+      "toast_bytes": 22257664,
+      "hnsw_bytes": 21856256,
+      "gin_bytes": 7471104,
+      "btree_bytes": 1015808,
+      "hnsw_build_seconds": 3.503,
+      "load_seconds": 5.2,
+      "column_bytes": {
+        "embedding": 2052.0,
+        "text": 671.9,
+        "heading": 151.0,
+        "metadata": 205.4
+      },
+      "bytes_per_chunk": 7904.256
+    },
+    {
+      "storage": "vector",
+      "dim": 1024,
+      "rows": 8000,
+      "heap_bytes": 10633216,
+      "toast_bytes": 44294144,
+      "hnsw_bytes": 65544192,
+      "gin_bytes": 7471104,
+      "btree_bytes": 1015808,
+      "hnsw_build_seconds": 5.238,
+      "load_seconds": 7.307,
+      "column_bytes": {
+        "embedding": 4100.0,
+        "text": 671.9,
+        "heading": 151.0,
+        "metadata": 205.4
+      },
+      "bytes_per_chunk": 16119.808
+    },
+    {
+      "storage": "vector",
+      "dim": 1536,
+      "rows": 8000,
+      "heap_bytes": 10633216,
+      "toast_bytes": 66314240,
+      "hnsw_bytes": 65544192,
+      "gin_bytes": 7471104,
+      "btree_bytes": 1015808,
+      "hnsw_build_seconds": 8.874,
+      "load_seconds": 9.881,
+      "column_bytes": {
+        "embedding": 6148.0,
+        "text": 671.9,
+        "heading": 151.0,
+        "metadata": 205.4
+      },
+      "bytes_per_chunk": 18872.32
+    },
+    {
+      "storage": "halfvec",
+      "dim": 256,
+      "rows": 8000,
+      "heap_bytes": 12263424,
+      "toast_bytes": 1736704,
+      "hnsw_bytes": 6668288,
+      "gin_bytes": 7536640,
+      "btree_bytes": 1007616,
+      "hnsw_build_seconds": 1.548,
+      "load_seconds": 3.944,
+      "column_bytes": {
+        "embedding": 520.0,
+        "text": 530.3,
+        "heading": 148.9,
+        "metadata": 205.4
+      },
+      "bytes_per_chunk": 3651.584
+    },
+    {
+      "storage": "halfvec",
+      "dim": 512,
+      "rows": 8000,
+      "heap_bytes": 13434880,
+      "toast_bytes": 5218304,
+      "hnsw_bytes": 10936320,
+      "gin_bytes": 7585792,
+      "btree_bytes": 1015808,
+      "hnsw_build_seconds": 2.427,
+      "load_seconds": 5.28,
+      "column_bytes": {
+        "embedding": 1030.4,
+        "text": 529.8,
+        "heading": 148.8,
+        "metadata": 205.4
+      },
+      "bytes_per_chunk": 4773.888
+    },
+    {
+      "storage": "halfvec",
+      "dim": 1024,
+      "rows": 8000,
+      "heap_bytes": 10633216,
+      "toast_bytes": 22257664,
+      "hnsw_bytes": 21856256,
+      "gin_bytes": 7471104,
+      "btree_bytes": 1015808,
+      "hnsw_build_seconds": 4.233,
+      "load_seconds": 7.184,
+      "column_bytes": {
+        "embedding": 2052.0,
+        "text": 671.9,
+        "heading": 151.0,
+        "metadata": 205.4
+      },
+      "bytes_per_chunk": 7904.256
+    },
+    {
+      "storage": "halfvec",
+      "dim": 1536,
+      "rows": 8000,
+      "heap_bytes": 10633216,
+      "toast_bytes": 33177600,
+      "hnsw_bytes": 32776192,
+      "gin_bytes": 7471104,
+      "btree_bytes": 1015808,
+      "hnsw_build_seconds": 6.786,
+      "load_seconds": 9.75,
+      "column_bytes": {
+        "embedding": 3076.0,
+        "text": 671.9,
+        "heading": 151.0,
+        "metadata": 205.4
+      },
+      "bytes_per_chunk": 10634.24
+    }
+  ],
+  "projections": [
+    {
+      "storage": "vector",
+      "dim": 256,
+      "bytes_per_chunk": 4773.888,
+      "mb_1y": 768.3314184008573,
+      "mb_5y": 3759.3633189124726,
+      "fits_1y": false,
+      "fits_5y": false
+    },
+    {
+      "storage": "vector",
+      "dim": 512,
+      "bytes_per_chunk": 7904.256,
+      "mb_1y": 1261.6555595530283,
+      "mb_5y": 6213.9883008763145,
+      "fits_1y": false,
+      "fits_5y": false
+    },
+    {
+      "storage": "vector",
+      "dim": 1024,
+      "bytes_per_chunk": 16119.808,
+      "mb_1y": 2556.369195295216,
+      "mb_5y": 12656.074081149753,
+      "fits_1y": false,
+      "fits_5y": false
+    },
+    {
+      "storage": "vector",
+      "dim": 1536,
+      "bytes_per_chunk": 18872.32,
+      "mb_1y": 2990.145868967782,
+      "mb_5y": 14814.409688450636,
+      "fits_1y": false,
+      "fits_5y": false
+    },
+    {
+      "storage": "halfvec",
+      "dim": 256,
+      "bytes_per_chunk": 3651.584,
+      "mb_1y": 591.4641437188883,
+      "mb_5y": 2879.3276695070517,
+      "fits_1y": true,
+      "fits_5y": false
+    },
+    {
+      "storage": "halfvec",
+      "dim": 512,
+      "bytes_per_chunk": 4773.888,
+      "mb_1y": 768.3314184008573,
+      "mb_5y": 3759.3633189124726,
+      "fits_1y": false,
+      "fits_5y": false
+    },
+    {
+      "storage": "halfvec",
+      "dim": 1024,
+      "bytes_per_chunk": 7904.256,
+      "mb_1y": 1261.6555595530283,
+      "mb_5y": 6213.9883008763145,
+      "fits_1y": false,
+      "fits_5y": false
+    },
+    {
+      "storage": "halfvec",
+      "dim": 1536,
+      "bytes_per_chunk": 10634.24,
+      "mb_1y": 1691.8819777119052,
+      "mb_5y": 8354.658959010301,
+      "fits_1y": false,
+      "fits_5y": false
+    }
+  ],
+  "fit": {
+    "halfvec": [
+      2116.3,
+      5.559
+    ],
+    "vector": [
+      2362.1,
+      11.485
+    ]
+  }
+}

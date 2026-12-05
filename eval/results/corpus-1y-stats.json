@@ -1,0 +1,402 @@
+{
+  "generated_at": "2026-12-05T01:53:53+00:00",
+  "window": {
+    "since": "2025-12-05",
+    "until": "2026-12-05"
+  },
+  "manifest": "data/raw/applyhome-national/manifest.jsonl",
+  "parser_fingerprint": "8e8078b92af9387f",
+  "chunking_fingerprint": "441ea02443bb4410-11295207c4487353",
+  "chunking": {
+    "max_chars": 800,
+    "overlap_chars": 100
+  },
+  "selection": {
+    "counts": {
+      "documents": 329,
+      "notices": 329,
+      "originals": 266,
+      "corrections": 63,
+      "corrections_without_target": 63,
+      "missing_files": 0
+    },
+    "missing_files": [],
+    "no_attachment": {
+      "listed_total": 61,
+      "in_window": 33,
+      "outside_window": 0,
+      "date_unknown": 28,
+      "in_window_ids": [
+        "2025000625",
+        "2025000642",
+        "2025000643",
+        "2025000644",
+        "2025000646",
+        "2025000649",
+        "2025000659",
+        "2025820019",
+        "2025820020",
+        "2026000128",
+        "2026000135",
+        "2026000142",
+        "2026000193",
+        "2026000230",
+        "2026000313",
+        "2026000320",
+        "2026000409",
+        "2026000414",
+        "2026000416",
+        "2026000531",
+        "2026000533",
+        "2026000611",
+        "2026000617",
+        "2026000621",
+        "2026820002",
+        "2026820003",
+        "2026820004",
+        "2026820005",
+        "2026820006",
+        "2026820008",
+        "2026820010",
+        "2026820013",
+        "2026820015"
+      ],
+      "list_snapshot_rows_in_window": 362,
+      "list_snapshot_in_window_without_file_or_lh_mark": []
+    }
+  },
+  "parse": {
+    "cache_hits": 329,
+    "parsed": 0,
+    "errors": {},
+    "seconds_sum": 1.2,
+    "errors_count": 0
+  },
+  "outcomes": {
+    "processed": 329,
+    "passed": 325,
+    "quarantined": 4,
+    "passed_by_kind": {
+      "correction": 63,
+      "original": 262
+    },
+    "quarantine_reasons": {
+      "store:nul_byte_in_text": 3,
+      "validation:zero_chunks": 1
+    },
+    "quarantined_documents": [
+      {
+        "document_id": "applyhome-2026000033-1747196-2",
+        "kind": "original",
+        "reasons": [
+          "store:nul_byte_in_text"
+        ]
+      },
+      {
+        "document_id": "applyhome-2026000235-1852153-9",
+        "kind": "original",
+        "reasons": [
+          "validation:zero_chunks"
+        ]
+      },
+      {
+        "document_id": "applyhome-2026000388-1954055-3",
+        "kind": "original",
+        "reasons": [
+          "store:nul_byte_in_text"
+        ]
+      },
+      {
+        "document_id": "applyhome-2026000595-2044045-2",
+        "kind": "original",
+        "reasons": [
+          "store:nul_byte_in_text"
+        ]
+      }
+    ],
+    "correction_box": {
+      "documents_with_box": 63,
+      "by_kind": {
+        "correction": 63
+      },
+      "corrections_without_box": 0,
+      "with_entries": 16,
+      "entries_total": 37,
+      "date_in_box": 29,
+      "problems": {}
+    }
+  },
+  "chunks_passed": {
+    "chunks": 165307,
+    "by_kind": {
+      "table": 65080,
+      "text": 100227
+    },
+    "table_chunks_with_caption_header": 63945,
+    "by_section": {
+      "body": 164824,
+      "correction_after": 4,
+      "correction_before": 3,
+      "correction_mixed": 418,
+      "correction_notice": 58
+    },
+    "non_citable_box_chunks": 421,
+    "length_chars": {
+      "count": 165307,
+      "min": 1,
+      "p10": 48.0,
+      "p25": 109.0,
+      "median": 374.0,
+      "mean": 396.1,
+      "p75": 689.0,
+      "p90": 781.0,
+      "p99": 800.0,
+      "max": 804,
+      "sum": 65472753,
+      "buckets": {
+        "0-99": 38165,
+        "100-199": 23830,
+        "200-399": 22968,
+        "400-599": 24909,
+        "600-799": 49671,
+        "800-999": 5764,
+        "1000-1499": 0,
+        "1500-1999": 0,
+        ">=2000": 0
+      }
+    },
+    "duplicates": {
+      "within_notice_duplicate_rows": 3937,
+      "within_notice_duplicate_ratio": 0.0238,
+      "rows_whose_text_appears_in_other_notices": 73345,
+      "cross_notice_row_ratio": 0.4437,
+      "texts_shared_by_two_or_more_notices": 12878,
+      "redundant_rows_total": 61084,
+      "redundant_row_ratio": 0.3695
+    },
+    "distinct_texts": 104223
+  },
+  "chunks_all_processed": {
+    "chunks": 166952,
+    "by_section": {
+      "body": 166469,
+      "correction_notice": 58,
+      "correction_mixed": 418,
+      "correction_after": 4,
+      "correction_before": 3
+    }
+  },
+  "chunks_per_notice": 508.6369230769231,
+  "tokens": {
+    "openai": {
+      "method": "chars/1.6 estimate (tiktoken not installed)",
+      "texts": 104223,
+      "chars": 51704122,
+      "tokens": 32359348,
+      "mean_tokens": 310.5,
+      "max_tokens": 503,
+      "texts_over_openai_input_limit": 0,
+      "calibrated_tokens": 49012518,
+      "calibrated_texts_over_openai_input_limit": 0,
+      "calibration": "chars/1.056 (embedding-ledger.json text-embedding-3-small: 1,742,037 billed tokens for the Sejong eval corpus (4,013 texts, 1,839,809 chars) = 1.056 chars/token)"
+    },
+    "bge_m3": {
+      "method": "BAAI/bge-m3 tokenizer (local cache, special tokens included)",
+      "texts": 104223,
+      "tokens": 30192530,
+      "mean_tokens": 289.7,
+      "max_tokens": 691,
+      "texts_over_8192": 0
+    }
+  },
+  "embedding_cost": {
+    "openai_text_embedding_3_small": {
+      "input_tokens": 32359348,
+      "usd_per_million": 0.02,
+      "usd": 0.6472,
+      "input_tokens_calibrated": 49012518,
+      "usd_calibrated": 0.9803,
+      "note": "prices.toml standard tier; no cached-input price for embeddings"
+    },
+    "hosted_bge_m3": {
+      "input_tokens": 30192530,
+      "usd_per_million": null,
+      "usd": null,
+      "note": "price unknown: the user must check it at signup; cost = tokens x price / 1e6"
+    },
+    "local_bge_m3_cpu": {
+      "texts": 104223,
+      "texts_per_second": 1.46,
+      "seconds": 71386,
+      "hours": 19.83,
+      "hours_length_adjusted": 21.46,
+      "usd": 0.0,
+      "note": "measured rate on this machine (8 CPU threads, batch 8) on texts averaging 458.4 chars; length-adjusted = scaled by mean chars"
+    }
+  },
+  "storage": [
+    {
+      "label": "hashing-256-vector",
+      "storage": "vector",
+      "dim": 256,
+      "rows": 165307,
+      "source": "measured (stored shape from baseline run)",
+      "measured_schema_shape": "expression_index",
+      "bytes_per_chunk_stored_tsvector": 7247.1,
+      "mb_stored_tsvector": 1158.5,
+      "tsvector_column_bytes_per_chunk": 2432.1,
+      "bytes_per_chunk_expression_index": 4538.8,
+      "mb_expression_index": 731.5,
+      "fixed_mb": 16.0,
+      "fit_bytes_per_chunk": 7992.7,
+      "measurement": {
+        "storage": "vector",
+        "dim": 256,
+        "rows": 40000,
+        "heap_bytes": 66723840,
+        "toast_bytes": 26091520,
+        "hnsw_bytes": 54640640,
+        "gin_bytes": 28852224,
+        "btree_bytes": 5242880,
+        "hnsw_build_seconds": 19.252,
+        "load_seconds": 26.647,
+        "column_bytes": {
+          "embedding": 1030.4,
+          "text": 530.8,
+          "heading": 149.9,
+          "metadata": 205.6
+        }
+      },
+      "baseline_measurement": {
+        "storage": "vector",
+        "dim": 256,
+        "rows": 40000,
+        "heap_bytes": 65118208,
+        "toast_bytes": 136060928,
+        "hnsw_bytes": 54648832,
+        "gin_bytes": 28827648,
+        "btree_bytes": 5226496,
+        "hnsw_build_seconds": 14.865,
+        "load_seconds": 22.182,
+        "column_bytes": {
+          "embedding": 1029.5,
+          "search_tokens": 2432.1,
+          "text": 526.6,
+          "heading": 149.6,
+          "metadata": 205.6
+        }
+      }
+    },
+    {
+      "label": "openai-3-small-512-halfvec",
+      "storage": "halfvec",
+      "dim": 512,
+      "rows": 165307,
+      "source": "measured (stored shape from baseline run)",
+      "measured_schema_shape": "expression_index",
+      "bytes_per_chunk_stored_tsvector": 7246.4,
+      "mb_stored_tsvector": 1158.4,
+      "tsvector_column_bytes_per_chunk": 2432.1,
+      "bytes_per_chunk_expression_index": 4539.0,
+      "mb_expression_index": 731.6,
+      "fixed_mb": 16.0,
+      "fit_bytes_per_chunk": 7717.2,
+      "measurement": {
+        "storage": "halfvec",
+        "dim": 512,
+        "rows": 40000,
+        "heap_bytes": 66723840,
+        "toast_bytes": 26091520,
+        "hnsw_bytes": 54640640,
+        "gin_bytes": 28860416,
+        "btree_bytes": 5242880,
+        "hnsw_build_seconds": 22.78,
+        "load_seconds": 33.196,
+        "column_bytes": {
+          "embedding": 1030.4,
+          "text": 530.8,
+          "heading": 149.9,
+          "metadata": 205.6
+        }
+      },
+      "baseline_measurement": {
+        "storage": "halfvec",
+        "dim": 512,
+        "rows": 40000,
+        "heap_bytes": 65093632,
+        "toast_bytes": 136060928,
+        "hnsw_bytes": 54648832,
+        "gin_bytes": 28827648,
+        "btree_bytes": 5226496,
+        "hnsw_build_seconds": 20.838,
+        "load_seconds": 27.044,
+        "column_bytes": {
+          "embedding": 1029.5,
+          "search_tokens": 2432.1,
+          "text": 526.6,
+          "heading": 149.6,
+          "metadata": 205.6
+        }
+      }
+    },
+    {
+      "label": "bge-m3-1024-halfvec",
+      "storage": "halfvec",
+      "dim": 1024,
+      "rows": 165307,
+      "source": "measured (stored shape from baseline run)",
+      "measured_schema_shape": "expression_index",
+      "bytes_per_chunk_stored_tsvector": 9936.3,
+      "mb_stored_tsvector": 1582.4,
+      "tsvector_column_bytes_per_chunk": 2432.3,
+      "bytes_per_chunk_expression_index": 7669.1,
+      "mb_expression_index": 1225.0,
+      "fixed_mb": 16.0,
+      "fit_bytes_per_chunk": 10214.8,
+      "measurement": {
+        "storage": "halfvec",
+        "dim": 1024,
+        "rows": 40000,
+        "heap_bytes": 52871168,
+        "toast_bytes": 111108096,
+        "hnsw_bytes": 109240320,
+        "gin_bytes": 28237824,
+        "btree_bytes": 5308416,
+        "hnsw_build_seconds": 40.839,
+        "load_seconds": 46.754,
+        "column_bytes": {
+          "embedding": 2052.0,
+          "text": 668.9,
+          "heading": 152.3,
+          "metadata": 205.6
+        }
+      },
+      "baseline_measurement": {
+        "storage": "halfvec",
+        "dim": 1024,
+        "rows": 40000,
+        "heap_bytes": 57073664,
+        "toast_bytes": 197459968,
+        "hnsw_bytes": 109240320,
+        "gin_bytes": 28434432,
+        "btree_bytes": 5242880,
+        "hnsw_build_seconds": 34.938,
+        "load_seconds": 43.278,
+        "column_bytes": {
+          "embedding": 2052.0,
+          "search_tokens": 2432.3,
+          "text": 536.0,
+          "heading": 150.1,
+          "metadata": 205.6
+        }
+      }
+    }
+  ],
+  "notes": [
+    "2025000417(문수데시앙2단지, 모집공고일 2025-09-05)의 깨진 PDF는 창 시작 3개월 전이라 다시 받지 않았다. 수집기는 manifest에 있는 첨부 번호를 건너뛰므로 --notices 2025000417만으로는 다시 받지 않는다(그 manifest 행·PDF를 치운 뒤 --notices로 받아야 한다).",
+    "LH 공고 날짜와 창 안 공고 수는 collect_applyhome.iter_notices로 202512~202612 목록을 읽기 전용으로 받은 스냅숏(37쪽, 1초 간격)으로 맞췄다: data/raw/applyhome-national/list-snapshot-202512-202612.jsonl. 날짜 모름 28건은 이 목록(2025-12-01 이후)에 없으므로 창 밖이다.",
+    "격리 validation:zero_chunks 1건(applyhome-2026000235-1852153-9)은 글자 층이 없는 스캔본 PDF(23쪽, 1쪽 글자 0개)다. OCR 없이는 적재할 수 없다.",
+    "격리 store:nul_byte_in_text 3건(applyhome-2026000033-1747196-2, applyhome-2026000388-1954055-3, applyhome-2026000595-2044045-2)은 청크 하나씩 본문에 NUL 문자가 남아 있다. 검증은 통과하지만 PostgreSQL이 행을 거부하므로(DataError) 지금 적재 경로에서는 임베딩을 계산한 뒤 upsert에서 실패한다. 파서나 적재 전에 NUL을 지우면 이 3건(청크 1,645개)도 들어간다.",
+    "저장 용량: 작업 중에 store.schema가 저장 tsvector 열(search_tokens)을 없애고 SQL 토큰 함수 식 GIN으로 바뀌었다(다른 작업). 저장 tsvector 모양은 바뀌기 전 실행에서, 식 인덱스 모양은 바뀐 스키마로 같은 40,000행 표본을 다시 재서 둘 다 실측이다."
+  ]
+}
