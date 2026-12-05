@@ -20,3 +20,11 @@ data/quarantine/
 # AI 에이전트 관련 문서
 .claude/
 CLAUDE.md
+# 임베딩 캐시(SQLite, 해시·벡터만)
+data/cache/
+
+.vercel
+.env*
+
+# 테스트가 만든 임베딩 캐시
+tests/data/cache/

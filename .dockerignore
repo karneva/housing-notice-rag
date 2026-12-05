@@ -1,0 +1,8 @@
+# 허용 목록: 이미지에는 패키지 빌드에 필요한 파일만 보낸다.
+# .env(인증키), data/(수집 원본), .venv, .git, 테스트·평가 산출물은 빌드 컨텍스트에 넣지 않는다.
+*
+!pyproject.toml
+!src/
+**/__pycache__
+**/*.py[cod]
+src/*.egg-info

@@ -1,0 +1,193 @@
+# CI: 린트·단위 테스트, 통합 테스트(PostgreSQL+pgvector, Neo4j), API 이미지 빌드.
+# 비밀값은 쓰지 않는다. live(유료 API)·slow(로컬 모델) 테스트는 돌리지 않는다.
+# DB 계정은 docker-compose.yml / .env.example의 로컬 개발 기본값이다(인증키 아님).
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# 명시한 bash는 -eo pipefail로 돈다 (pytest | tee의 실패가 묻히지 않는다).
+defaults:
+  run:
+    shell: bash
+
+env:
+  PYTHON_VERSION: "3.13"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  FORCE_COLOR: "1"
+
+jobs:
+  lint-test:
+    name: lint + unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install
+        run: python -m pip install -e ".[dev,mcp]"
+
+      - name: Ruff
+        run: python -m ruff check .
+
+      # 기본 마커(addopts): integration·live·slow 제외. data/raw가 없으면 실제 PDF 테스트는 건너뛴다.
+      - name: Unit tests
+        run: python -m pytest -q -rs
+
+  integration:
+    name: integration tests (pgvector, neo4j)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: housing
+          POSTGRES_PASSWORD: housing
+          POSTGRES_DB: housing
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U housing -d housing"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+      neo4j:
+        image: neo4j:5
+        env:
+          NEO4J_AUTH: neo4j/housing-dev-pw
+        ports:
+          - 7687:7687
+    env:
+      DATABASE_URL: postgresql://housing:housing@localhost:5432/housing
+      NEO4J_URI: bolt://localhost:7687
+      NEO4J_USER: neo4j
+      NEO4J_PASSWORD: housing-dev-pw
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install
+        run: python -m pip install -e ".[dev,mcp]"
+
+      # Neo4j 서비스 컨테이너는 health 옵션 없이 띄우고 여기서 볼트 연결이 될 때까지 기다린다.
+      - name: Wait for databases
+        run: |
+          python - <<'PY'
+          import os, time
+          import psycopg
+          from neo4j import GraphDatabase
+
+          deadline = time.monotonic() + 180
+          auth = (os.environ["NEO4J_USER"], os.environ["NEO4J_PASSWORD"])
+          pending = {"postgres", "neo4j"}
+          while pending:
+              try:
+                  if "postgres" in pending:
+                      psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=3).close()
+                      pending.discard("postgres")
+                  with GraphDatabase.driver(os.environ["NEO4J_URI"], auth=auth) as driver:
+                      driver.verify_connectivity()
+                  pending.discard("neo4j")
+              except Exception as exc:
+                  if time.monotonic() > deadline:
+                      raise SystemExit(f"not ready: {sorted(pending)} ({type(exc).__name__})")
+                  time.sleep(3)
+          print("databases ready")
+          PY
+
+      # 통합 테스트는 DB 연결 실패·모듈 없음(importorskip)이면 skip한다. CI에서는 모든 skip을
+      # 실패로 보고, 저장소에 없는 로컬 수집 데이터(data/raw, gitignore) 때문인 skip만 허용한다.
+      # -m은 addopts의 마커 식을 대체하므로 live·slow 제외를 다시 적는다.
+      - name: Integration tests
+        run: |
+          python -m pytest -m "integration and not live and not slow" -q -rs --color=no \
+            | tee pytest-integration.log
+          allowed='로컬 데이터 없음|no collected manifest|no national manifest|원본 PDF|manifest의 PDF가 없다'
+          if grep -E '^SKIPPED' pytest-integration.log | grep -vE "$allowed"; then
+            echo "::error::integration tests were skipped for a reason other than missing local data"
+            exit 1
+          fi
+
+  docker-build:
+    name: docker build (API image)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: housing-rag-api:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # 런타임 이미지: 비root, API import 가능, 적재·테스트 전용 패키지 없음, 단가표 포함
+      - name: Inspect image
+        run: |
+          docker image ls housing-rag-api:ci
+          docker run --rm housing-rag-api:ci python -c "
+          import importlib.util as u, os
+          import housing_rag.api.app
+          import housing_rag.composition
+          from housing_rag.llm.usage import DEFAULT_PRICES_PATH
+          assert os.getuid() != 0, 'runs as root'
+          heavy = [m for m in ('pdfplumber', 'pyarrow', 'pyspark', 'torch', 'sentence_transformers', 'pytest') if u.find_spec(m)]
+          assert not heavy, heavy
+          assert DEFAULT_PRICES_PATH.is_file(), DEFAULT_PRICES_PATH
+          print('image ok')
+          "
+
+      # 기본 CMD로 실제로 떠서 응답하는지 본다 (import만 보는 위 단계로는 진입점 오타를 못 잡는다).
+      # 비밀값·DB 없이 띄우므로 demo 모드. 질문 원문이 컨테이너 로그에 남지 않는지도 본다.
+      - name: Smoke run (default CMD)
+        run: |
+          docker run -d --name api-smoke -p 8000:8000 housing-rag-api:ci
+          trap 'docker rm -f api-smoke >/dev/null' EXIT
+          for _ in $(seq 1 30); do
+            if curl -fs http://127.0.0.1:8000/api/health -o health.json; then break; fi
+            if [ "$(docker inspect -f '{{.State.Running}}' api-smoke)" != "true" ]; then
+              docker logs api-smoke; echo "::error::container exited"; exit 1
+            fi
+            sleep 1
+          done
+          python3 -c "import json; h = json.load(open('health.json')); assert h['status'] == 'ok', h; print(h)"
+          marker="smoke-question-marker-$RANDOM"
+          # 본문은 ASCII JSON(한글은 \uXXXX)으로 만든다: 셸 인코딩과 무관하게 같은 바이트가 간다.
+          python3 -c 'import json, sys; print(json.dumps({"question": "세종 신혼부부 특별공급 확인 항목 " + sys.argv[1]}))' \
+            "$marker" > ask-body.json
+          code=$(curl -sS -o ask.json -w '%{http_code}' -H 'Content-Type: application/json' \
+            -H 'X-Request-ID: ci-smoke-1' -D ask.headers --data-binary @ask-body.json \
+            http://127.0.0.1:8000/api/ask)
+          test "$code" = "200" || { cat ask.json; docker logs api-smoke; exit 1; }
+          grep -i '^x-request-id: ci-smoke-1' ask.headers
+          if docker logs api-smoke 2>&1 | grep -F "$marker"; then
+            echo "::error::question text found in container logs"; exit 1
+          fi
+          docker logs api-smoke 2>&1 | tail -n 20

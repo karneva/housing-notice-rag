@@ -9,6 +9,12 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    # app의 depends_on(service_healthy)용. DB 동작은 바꾸지 않는다.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U housing -d housing"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
   neo4j:
     image: neo4j:5
@@ -19,6 +25,37 @@ services:
       - "7687:7687"
     volumes:
       - neo4jdata:/data
+
+  # API. profile 'app'이라 `docker compose up -d`는 DB만 띄운다.
+  #   docker compose --profile app up -d --build
+  # 인증키는 .env에서 실행 시에만 읽는다(이미지에 넣지 않는다).
+  # DB는 항상 로컬(DATABASE_URL)이다. composition.select_database가 읽는 HOUSING_RAG_DATABASE를
+  # local로 고정하고, Neon 주소는 빈 값으로 덮는다(environment가 env_file보다 우선한다).
+  # 그래서 .env에 NEON_DATABASE_URL이 있어도 compose 안에서는 쓰이지 않는다. Neon 서빙은 Vercel
+  # 배포(또는 compose 밖 uvicorn)로 확인한다.
+  # 다른 로컬 DB를 쓰려면 APP_DATABASE_URL로 DATABASE_URL을 덮는다.
+  app:
+    profiles: ["app"]
+    build: .
+    image: housing-rag-api:local
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: "8000"
+      HOUSING_RAG_DATABASE: local
+      NEON_DATABASE_URL: ""
+      NEON_DIRECT_URL: ""
+      DATABASE_URL: ${APP_DATABASE_URL:-postgresql://housing:housing@postgres:5432/housing}
+      NEO4J_URI: ${APP_NEO4J_URI:-bolt://neo4j:7687}
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      neo4j:
+        condition: service_started
+    restart: unless-stopped
 
 volumes:
   pgdata:

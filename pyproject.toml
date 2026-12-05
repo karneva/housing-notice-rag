@@ -5,22 +5,37 @@ description = "청약 모집·정정공고 대용량 RAG 에이전트"
 requires-python = ">=3.12"
 dependencies = [
     "pydantic>=2.8",
-    "psycopg[binary]>=3.2",
+    # pool: 서빙 연결 풀(psycopg_pool, 순수 파이썬). housing_rag.composition
+    "psycopg[binary,pool]>=3.2",
+    # composition이 psycopg_pool을 직접 import하므로 extra에만 기대지 않고 직접 선언한다.
+    "psycopg-pool>=3.2",
     "pgvector>=0.3",
     "neo4j>=5.20",
+    # Aura(neo4j+s://) 인증서를 Mozilla 루트 묶음으로 검증한다. Windows 기본 저장소는 Aura 체인을
+    # 거부한다(analytics/neo4j_conn.py). 지금은 httpx를 거쳐 들어오지만 직접 쓰므로 선언한다.
+    "certifi>=2024.2.2",
     "langgraph>=0.2",
     "anthropic>=0.70",
+    "openai>=1.50",
     "fastapi>=0.115",
     "uvicorn>=0.30",
     "httpx>=0.27",
-    "pdfplumber>=0.11",
-    "pyarrow>=16",
     "python-dotenv>=1.0",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.6"]
+# 적재(PDF 파싱·Parquet) 전용. API 이미지(Dockerfile)는 기본 의존성만 설치한다.
+# 코드에서는 쓰는 함수 안에서만 import한다 → API import 경로에 들어가지 않는다.
+ingest = ["pdfplumber>=0.11", "pyarrow>=16"]
+dev = ["housing-rag[ingest]", "pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.6"]
 spark = ["pyspark>=3.5"]
+# 로컬 임베딩 비교용 (bge-m3). 배포 번들에는 넣지 않는다.
+local-embed = ["sentence-transformers>=3.0"]
+# MCP 서버 (housing-rag-mcp). 공식 Python SDK 2.x API(mcp.server.mcpserver.MCPServer)를 쓴다.
+mcp = ["mcp>=2.3,<3"]
+
+[project.scripts]
+housing-rag-mcp = "housing_rag.mcp.server:main"
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -29,14 +44,26 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+# 비편집 설치(wheel, Docker 이미지)에도 단가표(llm/usage.py DEFAULT_PRICES_PATH)와 화면
+# 정적 파일(api/app.py _static_response: GET /, /static/*)이 들어가게 한다.
+[tool.setuptools.package-data]
+housing_rag = ["llm/*.toml", "api/static/*"]
+
+# Vercel Python 함수 진입점 (vercel.json의 functions 키와 같은 파일). 배포 번들은 위의 기본
+# 의존성만 설치한다: torch·sentence-transformers·pyspark·pdfplumber·pyarrow는 extras에만 있다.
+[tool.vercel]
+entrypoint = "api.index:app"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 markers = [
     "integration: 실제 PostgreSQL/Neo4j가 필요한 테스트 (docker compose up 후 실행)",
+    "live: 실제 유료 API(OpenAI 등)를 부르는 테스트. 키가 있어야 하며 기본 실행에서 제외 (-m live)",
+    "slow: 실제 로컬 모델(bge-m3 등)을 읽는 느린 테스트. .[local-embed]와 HF 캐시 필요, 기본 실행에서 제외 (-m slow)",
 ]
-addopts = "-m 'not integration' --import-mode=importlib"
+addopts = "-m 'not integration and not live and not slow' --import-mode=importlib"
 
 [tool.ruff]
 line-length = 100
@@ -45,3 +72,7 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.ruff.lint.isort]
+# src/housing_rag/mcp 패키지 이름과 같아 ruff가 공식 SDK(mcp)를 first-party로 오인하지 않게 한다.
+known-third-party = ["mcp"]

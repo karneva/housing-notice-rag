@@ -1,0 +1,11 @@
+# 허용 목록: 배포 업로드에는 서빙에 필요한 파일만 보낸다.
+# .env(인증키), data/(수집 원본 약 2GB), .venv, tests, eval, 계획서 문서는 올리지 않는다.
+/*
+!api
+!src
+!pyproject.toml
+!vercel.json
+!.python-version
+**/__pycache__
+**/*.py[cod]
+src/*.egg-info
