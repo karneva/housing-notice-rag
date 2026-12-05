@@ -43,6 +43,8 @@ h3 { font-size: 1rem; margin: 16px 0 4px; }
 
 .skip { position: absolute; left: -9999px; }
 .skip:focus { left: 8px; top: 8px; background: var(--card); padding: 8px; z-index: 10; }
+/* display를 준 요소(.feedback 등)도 hidden 속성이면 숨긴다. */
+[hidden] { display: none !important; }
 .visually-hidden {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);
   white-space: nowrap;
