@@ -16,6 +16,9 @@
 - 통근을 요청했는데 통근지가 없으면 통근 카드만 NEEDS_INFO로 두고 나머지는 답한다.
 - 도구마다 전체 요청 한도보다 짧은 타임아웃을 둔다. 타임아웃·예외는 그 카드만
   TEMPORARY_FAILURE가 되고, 실패 상태도 검증 단계로 그대로 넘어간다.
+- 공고 근거 도구가 차가우면(선택 속성 cold) 그 분기만 남은 요청 예산 안에서 제한 시간을 늘리고
+  (AgentSettings.evidence_cold_timeout_s), 요청 시작 때 도구의 선택 메서드 prewarm()을 불러
+  조건 추출과 겹쳐 데운다(composition.LazyEvidenceTool).
 - 도구마다 전용 스레드 풀(격벽, Bulkhead)을 둔다. 멈춘 Neo4j 호출이 스레드를 붙잡아도
   공고 근거·경쟁률 도구의 스레드는 줄지 않는다.
 - 검증은 코드로 한다: 인용 버전·페이지, 경쟁률 분자·분모 일관성, 경로 방향(승차 < 하차).
@@ -144,12 +147,21 @@ class AgentSettings:
     답변 생성(선택)은 카드가 모두 나온 뒤 따로 answer_timeout_s 안에서 돈다. 카드 예산과 별개라
     답변이 늦어도 카드는 이미 나가 있다. JSON 응답(/api/ask)의 최악 지연은
     request_budget_s + answer_timeout_s(기본 9 + 15 = 24초)로 Vercel maxDuration(30초) 안이다.
+
+    evidence_cold_timeout_s: 공고 근거 도구가 '차가울' 때(도구의 cold 속성이 참: 인스턴스의 첫
+    검색이거나 오래 쉰 뒤) 그 분기만 tool_timeout_s 대신
+        max(tool_timeout_s, min(evidence_cold_timeout_s, 남은 요청 예산 - budget_margin_s))
+    를 쓴다. 남은 예산 안이므로 요청 전체 한도는 그대로고, 줄어드는 일은 없다. 기본 4.5초 근거:
+    질의 임베딩 마감 2.0초(EMBEDDING_DEADLINE_S, composition) + Neon이 막 깨어난 뒤의 빈 캐시 검색
+    (Vercel 실측 0.85초, 로컬 콜드 compute 첫 검색은 왕복 지연을 빼고 약 0.85~1.3초) + 연결 여유.
+    웜 상태의 검색(임베딩 0.3초 + DB 0.15초)은 tool_timeout_s를 그대로 쓴다.
     """
 
     tool_timeout_s: float = 3.0
     extractor_timeout_s: float = 4.0
     request_budget_s: float = 9.0
     budget_margin_s: float = 1.0
+    evidence_cold_timeout_s: float = 4.5
     tool_max_concurrency: int = 8  # 도구별 전용 스레드 수 (격벽 크기)
     evidence_k: int = 5
     answer_timeout_s: float = 15.0  # 답변 생성 전체(첫 토막부터 끝까지) 한도
@@ -161,6 +173,7 @@ class AgentSettings:
             "extractor_timeout_s",
             "request_budget_s",
             "answer_timeout_s",
+            "evidence_cold_timeout_s",
         ):
             if getattr(self, name) <= 0:
                 raise ValueError(f"{name}는 0보다 커야 합니다")
@@ -285,6 +298,7 @@ def _merge_branches(
 class AskState(TypedDict, total=False):
     question: str
     overrides: dict[str, Any] | None
+    budget_deadline: float  # 카드 예산이 끝나는 time.monotonic() 시각 (없으면 늘리지 않는다)
     conditions: QueryConditions
     branches: Annotated[dict[str, BranchOutcome], _merge_branches]
     validated: dict[str, BranchOutcome]
@@ -835,11 +849,15 @@ class AskGraph:
             return round((time.perf_counter() - started) * 1000, 1)
 
         marks: dict[str, float] = {}
+        self._prewarm_evidence()
         # 데이터 기준일은 그래프와 동시에 읽는다 → 임계 경로(추출 → 도구)에 더하지 않는다.
         as_of_task = asyncio.create_task(self._load_data_as_of())
+        budget_deadline = time.monotonic() + self._settings.request_budget_s
         try:
             async with asyncio.timeout(self._settings.request_budget_s):
-                state = await self._stream_cards(question, overrides, emit, marks, elapsed)
+                state = await self._stream_cards(
+                    question, overrides, emit, marks, elapsed, budget_deadline
+                )
                 data_as_of, as_of_record = await as_of_task
         except TimeoutError as exc:
             raise RequestBudgetExceeded from exc
@@ -901,6 +919,7 @@ class AskGraph:
         emit: Callable[[AskEvent], None],
         marks: dict[str, float],
         elapsed: Callable[[], float],
+        budget_deadline: float,
     ) -> dict[str, Any]:
         """그래프를 updates 모드로 돌리며 조건·카드를 바로 내보낸다.
 
@@ -912,7 +931,8 @@ class AskGraph:
         tools_called: list[ToolCallRecord] = []
         cards: list[Card] | None = None
         async for update in self.graph.astream(
-            {"question": question, "overrides": overrides}, stream_mode="updates"
+            {"question": question, "overrides": overrides, "budget_deadline": budget_deadline},
+            stream_mode="updates",
         ):
             for node, delta in update.items():
                 if not delta:
@@ -1024,10 +1044,37 @@ class AskGraph:
 
     # --- 2. 병렬 분기 -------------------------------------------------------
 
+    def _prewarm_evidence(self) -> None:
+        """요청 시작 알림. 공고 근거 도구에 prewarm()이 있으면 부른다(뒤 스레드로 돌고 바로
+        돌아와야 한다). 조건 추출(LLM, 2~4초) 동안 DB를 깨우고 임베딩 연결·인덱스 상위 페이지를
+        데운다. 실패해도 요청은 계속한다.
+
+        조건 추출 결과를 기다리지 않고 요청 시작에 부른다: 공고 근거 분기는 route_branches가 모든
+        질문에서 고르므로(경쟁률만 묻는 질문 포함) 데운 것이 헛되지 않고, 결과를 기다리면 추출과
+        겹치는 시간을 잃는다. 언제 실제로 데울지(차가울 때만, 성공한 데우기 뒤 다시 하지 않음)는
+        도구가 정한다(composition.LazyEvidenceTool.prewarm)."""
+        prewarm = getattr(self._evidence, "prewarm", None)
+        if callable(prewarm):
+            with suppress(Exception):
+                prewarm()
+
+    def evidence_timeout(self, state: AskState) -> float:
+        """공고 근거 분기의 제한 시간. 도구가 차가우면(cold) 남은 요청 예산 안에서 늘린다.
+
+        도구의 선택 속성 cold(bool)를 읽는다. 없거나 거짓이면 tool_timeout_s 그대로다.
+        AgentSettings.evidence_cold_timeout_s 설명 참고.
+        """
+        base = self._settings.tool_timeout_s
+        deadline = state.get("budget_deadline")
+        if deadline is None or not getattr(self._evidence, "cold", False):
+            return base
+        remaining = deadline - time.monotonic() - self._settings.budget_margin_s
+        return max(base, min(self._settings.evidence_cold_timeout_s, remaining))
+
     async def _evidence_branch(self, state: AskState) -> dict[str, Any]:
         conditions = state["conditions"]
         k = self._settings.evidence_k
-        timeout = self._settings.tool_timeout_s
+        timeout = self.evidence_timeout(state)
         bulkhead = self.bulkheads[EVIDENCE]
 
         calls = [

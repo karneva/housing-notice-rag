@@ -40,9 +40,26 @@ DB 주소 고르기 (HOUSING_RAG_DATABASE)
 
 지연 생성과 캐시
 - import와 create_serving_app()은 네트워크에 접속하지 않는다. 그래프는 첫 요청 때
-  api.app.create_app이 한 번 만들고(프로세스 단위 캐시), 그때 풀을 열고 뒤에서 미리 연결과
-  임베더를 준비한다(조건 추출 LLM 호출과 겹친다).
+  api.app.create_app이 한 번 만들고(프로세스 단위 캐시), 그때 풀을 연다.
 - 임베더·검색기는 첫 검색 때 만든다. 만들다 실패하면 그 카드만 실패하고 다음 요청에서 다시 시도한다.
+
+첫 검색 (콜드 스타트, 2026-12-05 배포 사이트 실측)
+- 새 인스턴스의 첫 질문에서 공고 근거가 3초 도구 제한에 걸렸다. 질의 임베딩이 3.72초 걸렸고(웜은
+  0.3초), Neon compute가 막 깨어난 뒤의 빈 캐시 검색은 0.85초였다(웜은 0.15초).
+- 질의 임베딩은 HedgedEmbedder로 마감(EMBEDDING_DEADLINE_S, 기본 2초)을 두고, 첫 요청이
+  EMBEDDING_HEDGE_AFTER_S(기본 0.8초) 안에 답하지 않으면 하나를 더 보내 먼저 온 답을 쓴다.
+- 공고 근거 도구가 차가우면(LazyEvidenceTool.cold: 이 인스턴스의 첫 검색이거나
+  EVIDENCE_COLD_AFTER_IDLE_S 동안 성공한 검색이 없음) 그 분기만 남은 요청 예산 안에서 제한 시간을
+  늘린다(AGENT_EVIDENCE_COLD_TIMEOUT_S, agent.graph.AgentSettings).
+- 차가운 도구는 요청이 시작될 때 뒤 스레드에서 데운다(조건 추출 LLM 호출과 겹친다): 검색기 만들기
+  (풀 연결, schema_meta 확인) + 고정 질의 검색 한 번(EVIDENCE_WARMUP_SEARCH, 임베딩 연결과
+  인덱스 상위 페이지). 데우기 실패는 로그만 남고, 검색은 데우기 검색을 기다리지 않는다. 공고 근거
+  분기는 모든 질문에서 돌므로(agent.graph.route_branches) 요청 시작에 데워도 헛일이 아니다. 데우기가
+  성공하면 cold_after_idle_s 동안 다시 데우지 않는다(검색이 계속 실패해도).
+- 쉰 시간은 벽시계(time.time)로 잰다. 얼려진 서버리스 인스턴스에서 time.monotonic이 흐르지 않을
+  수 있다.
+- 주기적으로 깨우는 핑은 두지 않는다: Neon Free compute 시간 한도를 빨리 쓰고, 질문마다 다른
+  인덱스 페이지의 빈 캐시는 핑으로 없어지지 않는다.
 
 운영 장치 (api.ops, store.ops)
 - 하루 LLM 비용 상한(DAILY_LLM_BUDGET_USD, 기본 3.00, 0·off = 끔), 인스턴스 사이에 나누는 호출
@@ -288,6 +305,46 @@ def _pool_timeout(env: Mapping[str, str], tool_timeout_s: float) -> float:
     return value
 
 
+# 질의 임베딩 마감·겹쳐 보내기 (store.embedding.HedgedEmbedder). 실측(2026-12-05): 웜 0.31~0.34초,
+# 새 인스턴스 첫 호출 0.54·0.56·1.8·3.72초, 로컬 p95 2.2초. 마감 2초면 3초 도구 제한에서 DB에
+# 1초(웜 0.15초, 막 깨어난 compute 0.85초)가 남는다. 0.8초는 웜 꼬리(가끔 0.47~0.85초)보다 길게
+# 잡아 겹쳐 보내기가 드물게만 일어나게 한 값이다.
+DEFAULT_EMBEDDING_DEADLINE_S = 2.0
+DEFAULT_EMBEDDING_HEDGE_AFTER_S = 0.8
+# 이만큼 성공한 검색이 없으면 다시 '차갑다'고 본다. Neon Free는 약 5분 쉬면 compute를 멈추고
+# (깨우기 약 1초, 버퍼 캐시는 빈 상태로 시작), OpenAI 연결(keep-alive 5초)도 그 전에 닫힌다.
+DEFAULT_EVIDENCE_COLD_AFTER_IDLE_S = 300.0
+
+
+def _embedding_deadline(env: Mapping[str, str], tool_timeout_s: float) -> float:
+    """질의 임베딩 마감. 도구 제한 시간보다 짧아야 DB 검색할 시간이 남는다.
+
+    비우면 min(2초, 도구 제한 시간의 2/3). 명시한 값이 도구 제한 시간 이상이면 설정 오류.
+    """
+    if not _text(env, "EMBEDDING_DEADLINE_S"):
+        return min(DEFAULT_EMBEDDING_DEADLINE_S, round(tool_timeout_s * 2 / 3, 3))
+    value = _float_env(env, "EMBEDDING_DEADLINE_S", DEFAULT_EMBEDDING_DEADLINE_S)
+    if value >= tool_timeout_s:
+        raise ServingConfigError(
+            "EMBEDDING_DEADLINE_S는 AGENT_TOOL_TIMEOUT_S보다 짧아야 합니다 "
+            "(같거나 길면 임베딩만으로 공고 근거 제한 시간을 다 씁니다)"
+        )
+    return value
+
+
+def _hedge_after(env: Mapping[str, str]) -> float:
+    """겹쳐 보내기까지 기다릴 시간. 0·off = 끔(한 번만 보내고 마감만 지킨다)."""
+    raw = _text(env, "EMBEDDING_HEDGE_AFTER_S").lower()
+    if raw in ("0", "off", "none", "disabled"):
+        return 0.0
+    return _float_env(env, "EMBEDDING_HEDGE_AFTER_S", DEFAULT_EMBEDDING_HEDGE_AFTER_S)
+
+
+def _on_flag_env(env: Mapping[str, str], name: str) -> bool:
+    """기본이 켜짐인 스위치. 0·false·no·off만 끈다."""
+    return _text(env, name).lower() not in ("0", "false", "no", "off")
+
+
 def select_database(env: Mapping[str, str]) -> tuple[str | None, str | None]:
     """(DB 주소, 그 환경 변수 이름). 주소가 없으면 (None, None) → demo."""
     choice = _text(env, DATABASE_CHOICE_ENV).lower() or "auto"
@@ -332,6 +389,9 @@ def agent_settings_from_env(env: Mapping[str, str]) -> AgentSettings:
         ),
         request_budget_s=_float_env(env, "AGENT_REQUEST_BUDGET_S", defaults.request_budget_s),
         budget_margin_s=defaults.budget_margin_s,
+        evidence_cold_timeout_s=_float_env(
+            env, "AGENT_EVIDENCE_COLD_TIMEOUT_S", defaults.evidence_cold_timeout_s
+        ),
         tool_max_concurrency=_int_env(
             env, "AGENT_TOOL_MAX_CONCURRENCY", defaults.tool_max_concurrency, minimum=1
         ),
@@ -404,6 +464,12 @@ class ServingConfig:
     ops_timeout_s: float = 3.0
     # postgres mode에서 HashingEmbedder(키 없는 기본값)를 허용할지. 테스트·로컬 실험 전용.
     allow_hashing_embedder: bool = False
+    # 질의 임베딩 마감과 겹쳐 보내기(0 = 끔). 위 DEFAULT_* 설명 참고.
+    embedding_deadline_s: float = DEFAULT_EMBEDDING_DEADLINE_S
+    embedding_hedge_after_s: float = DEFAULT_EMBEDDING_HEDGE_AFTER_S
+    # 공고 근거 도구가 다시 '차가워지는' 무검색 시간, 데우기 때 고정 질의 검색을 할지.
+    evidence_cold_after_idle_s: float = DEFAULT_EVIDENCE_COLD_AFTER_IDLE_S
+    evidence_warmup_search: bool = True
     agent: AgentSettings = field(default_factory=_default_agent_settings)
     competition: CompetitionSettings = field(default_factory=_default_competition_settings)
 
@@ -454,6 +520,12 @@ class ServingConfig:
             ),
             ops_timeout_s=_float_env(env, "OPS_DB_TIMEOUT_S", 3.0),
             allow_hashing_embedder=_flag_env(env, ALLOW_HASHING_ENV),
+            embedding_deadline_s=_embedding_deadline(env, agent.tool_timeout_s),
+            embedding_hedge_after_s=_hedge_after(env),
+            evidence_cold_after_idle_s=_float_env(
+                env, "EVIDENCE_COLD_AFTER_IDLE_S", DEFAULT_EVIDENCE_COLD_AFTER_IDLE_S
+            ),
+            evidence_warmup_search=_on_flag_env(env, "EVIDENCE_WARMUP_SEARCH"),
             agent=agent,
             competition=competition_settings_from_env(env),
         )
@@ -470,6 +542,11 @@ class ServingConfig:
             "pool_timeout_s": self.pool_timeout_s,
             "prepare_threshold": self.prepare_threshold,
             "tool_timeout_s": self.agent.tool_timeout_s,
+            "evidence_cold_timeout_s": self.agent.evidence_cold_timeout_s,
+            "evidence_cold_after_idle_s": self.evidence_cold_after_idle_s,
+            "evidence_warmup_search": self.evidence_warmup_search,
+            "embedding_deadline_s": self.embedding_deadline_s,
+            "embedding_hedge_after_s": self.embedding_hedge_after_s,
             "request_budget_s": self.agent.request_budget_s,
             "competition_lookback_years": self.competition.lookback_years,
             "similar_region_max_distance": self.competition.similar_region_max_distance,
@@ -482,17 +559,30 @@ class ServingConfig:
 # 서빙에서 임베딩은 질문 하나(쿼리 1개)다. 적재용 기본값(60초·5회 재시도)을 그대로 두면 멈춘
 # 호출이 공고 근거 격벽 스레드를 오래 붙잡는다. 캐시는 끈다: 서버리스 파일시스템은 읽기 전용이고,
 # 소득·증빙 검색어에는 가구 상황이 들어가므로 디스크에 남기지 않는다. 명시한 값이 이긴다.
+# 재시도는 어댑터 안에서 하지 않는다(백오프 0.5초를 기다리면 3초 예산 안에서 끝날 수 없다, 실측
+# 3.72초). 대신 HedgedEmbedder가 마감(EMBEDDING_DEADLINE_S) 안에서 겹쳐 보낸다. 요청 타임아웃
+# (EMBEDDING_TIMEOUT_S)은 비우면 그 마감과 같게 둔다(serving_llm_env가 ServingConfig와 같은 규칙으로
+# 계산한다). HedgedEmbedder는 시도마다 남은 마감으로 더 줄여 보낸다.
 SERVING_LLM_DEFAULTS = {
-    "EMBEDDING_TIMEOUT_S": "2.5",
-    "EMBEDDING_MAX_RETRIES": "1",
+    "EMBEDDING_MAX_RETRIES": "0",
     "EMBEDDING_MAX_CONCURRENCY": "1",
     "EMBEDDING_CACHE_PATH": "off",
 }
 
 
+def serving_embedding_deadline(env: Mapping[str, str]) -> float:
+    """ServingConfig.embedding_deadline_s와 같은 값. 설정 오류면 기본 마감(오류는 ServingConfig가
+    따로 올린다)."""
+    try:
+        return _embedding_deadline(env, agent_settings_from_env(env).tool_timeout_s)
+    except ValueError:  # ServingConfigError 포함
+        return DEFAULT_EMBEDDING_DEADLINE_S
+
+
 def serving_llm_env(env: Mapping[str, str]) -> dict[str, str]:
     out = dict(env)
-    for name, value in SERVING_LLM_DEFAULTS.items():
+    defaults = {"EMBEDDING_TIMEOUT_S": str(serving_embedding_deadline(env)), **SERVING_LLM_DEFAULTS}
+    for name, value in defaults.items():
         if not _text(env, name):
             out[name] = value
     return out
@@ -760,17 +850,72 @@ def embedding_config_error(settings: LLMSettings | None, config: ServingConfig) 
     return None
 
 
+WarmSearch = Callable[[NoticeEvidenceTool], object]
+
+# 데우기 사이 최소 간격. DB·임베딩이 죽어 있을 때 요청마다 데우기 스레드를 새로 띄우지 않게 한다
+# (DB 연결 실패는 PostgresPool 쿨다운 5초가 따로 막는다). 콜드 상태는 몇 분 단위로 생기므로
+# 30초에 한 번이면 충분하다.
+WARM_MIN_INTERVAL_S = 30.0
+
+
+def _wall_clock() -> float:
+    return time.time()
+
+
 class LazyEvidenceTool:
-    """NoticeEvidenceTool. 실제 검색기를 첫 검색(또는 prepare) 때 한 번 만든다.
+    """NoticeEvidenceTool. 실제 검색기를 첫 검색(또는 prepare·warm) 때 한 번 만든다.
 
     만들다 실패하면 예외를 올린다(그 카드만 temporary_failure) → 다음 호출에서 다시 만든다.
+    만드는 동안은 잠금을 쥔다: 데우기가 만들고 있으면 검색은 그것을 기다려 같은 결과를 쓴다(연결을
+    두 번 만들지 않는다). 데우기의 고정 질의 검색은 잠금 밖에서 돌아 검색을 막지 않는다.
+
+    cold: 이 인스턴스에서 성공한 검색이 아직 없거나, 마지막 성공 뒤 cold_after_idle_s가 지났으면
+    참. AskGraph가 이 값을 보고 공고 근거 분기의 제한 시간을 남은 요청 예산 안에서 늘린다. 데우기
+    검색은 cold를 끄지 않는다: 데운 뒤에도 처음 보는 질의는 빈 캐시를 0.3~0.9초 더 읽는다(실측.
+    로컬에서 데운 뒤 첫 질문 근거 검색 2.5~2.9초, 로컬→싱가포르 왕복 포함이라 3초 제한 바로 아래).
+    늘린 제한 시간은 남은 예산 안이고 빨리 끝나는 검색에는 비용이 없으므로, 사용자 검색이 한 번
+    성공할 때까지 유지한다.
+
+    prewarm(): 뒤 스레드로 warm()(검색기 만들기 + warm_search)을 돌리고 바로 돌아온다. 다음이 모두
+    참일 때만 띄운다.
+    - 데워진 흔적이 없다: 성공한 데우기나 검색이 cold_after_idle_s 안에 없다. 데우기 성공은 cold는
+      끄지 않지만 다시 데우는 것은 막는다. 그래서 사용자 검색이 계속 실패하는 동안에도(예: 제한
+      시간 초과) 30초마다 데우기 검색이 0.25 CU compute에서 경쟁률 질의와 겨루지 않는다.
+    - 진행 중인 데우기가 없고, 마지막으로 띄운 뒤 warm_min_interval_s가 지났다(데우기가 실패할 때
+      요청마다 다시 띄우지 않게).
+    prewarm_enabled=False면 아무것도 하지 않는다(build_components(warm=False), 테스트).
+
+    시각: '쉰 시간'(cold·데우기 간격)은 벽시계(time.time)로 잰다. 서버리스 인스턴스는 요청 사이에
+    얼려지는데, 그동안 time.monotonic이 흐르지 않을 수 있다(플랫폼이 보장하지 않는다). 그러면
+    5분 넘게 쉰 인스턴스가 따뜻하다고 잘못 볼 수 있다. 벽시계가 뒤로 가면(음수 경과) 차갑다고 본다.
+    걸린 시간(로그)은 time.perf_counter로 잰다.
     """
 
-    def __init__(self, build: Callable[[], NoticeEvidenceTool], *, secrets: Iterable[str] = ()):
+    def __init__(
+        self,
+        build: Callable[[], NoticeEvidenceTool],
+        *,
+        secrets: Iterable[str] = (),
+        warm_search: WarmSearch | None = None,
+        cold_after_idle_s: float = DEFAULT_EVIDENCE_COLD_AFTER_IDLE_S,
+        warm_min_interval_s: float = WARM_MIN_INTERVAL_S,
+        prewarm_enabled: bool = True,
+        clock: Callable[[], float] | None = None,  # 기본 벽시계 time.time (아래 '시각')
+    ):
         self._build = build
         self._tool: NoticeEvidenceTool | None = None
         self._lock = threading.Lock()
         self._secrets = tuple(secrets)
+        self._warm_search = warm_search
+        self._cold_after_idle_s = cold_after_idle_s
+        self._warm_min_interval_s = warm_min_interval_s
+        self._prewarm_enabled = prewarm_enabled
+        self._clock = clock if clock is not None else _wall_clock
+        self._last_ok: float | None = None  # 마지막으로 성공한 검색 시각 (벽시계)
+        self._last_warm: float | None = None  # 마지막으로 성공한 데우기 또는 검색 시각 (벽시계)
+        self._warm_lock = threading.Lock()
+        self._warming: threading.Thread | None = None
+        self._warm_started: float | None = None
 
     def _get(self) -> NoticeEvidenceTool:
         with self._lock:
@@ -786,11 +931,75 @@ class LazyEvidenceTool:
                     raise
             return self._tool
 
+    def _idle(self, since: float | None) -> bool:
+        """since(벽시계) 뒤로 cold_after_idle_s가 지났는가. 없거나 시계가 뒤로 갔으면 참."""
+        if since is None:
+            return True
+        elapsed = self._clock() - since
+        return elapsed < 0 or elapsed > self._cold_after_idle_s
+
+    @property
+    def cold(self) -> bool:
+        return self._idle(self._last_ok)
+
     def prepare(self) -> None:
         self._get()
 
+    def warm(self) -> None:
+        """검색기를 만들고(풀 연결·schema_meta 확인) 고정 질의로 한 번 검색한다. 예외는 올린다."""
+        started = time.perf_counter()
+        tool = self._get()
+        built = time.perf_counter()
+        if self._warm_search is not None:
+            self._warm_search(tool)
+        self._last_warm = self._clock()
+        logger.info(
+            "evidence warmup ok: build %.0f ms, search %s",
+            (built - started) * 1000,
+            f"{(time.perf_counter() - built) * 1000:.0f} ms"
+            if self._warm_search is not None
+            else "skipped",
+        )
+
+    def _warm_quietly(self) -> None:
+        try:
+            self.warm()
+        except Exception as exc:  # 만들기 실패는 _get이 이미 남겼다. 검색 때 다시 시도한다
+            logger.warning(
+                "evidence warmup failed: %s: %s",
+                type(exc).__name__,
+                redact_secrets(str(exc), self._secrets)[:200],
+            )
+
+    def prewarm(self) -> threading.Thread | None:
+        """데운 흔적이 없으면 뒤 스레드로 데운다(클래스 설명). 띄운 스레드 또는 None."""
+        if not self._prewarm_enabled or not self._idle(self._last_warm):
+            return None
+        with self._warm_lock:
+            running = self._warming
+            if running is not None and running.is_alive():
+                return None
+            now = self._clock()
+            last = self._warm_started
+            if last is not None and 0 <= now - last < self._warm_min_interval_s:
+                return None
+            self._warm_started = now
+            thread = threading.Thread(
+                target=self._warm_quietly, name="evidence-warmup", daemon=True
+            )
+            self._warming = thread
+        thread.start()
+        return thread
+
     def search(self, query: str, conditions: QueryConditions, k: int = 5) -> list[Citation]:
-        return self._get().search(query, conditions, k)
+        cold = self.cold
+        started = time.perf_counter()
+        result = self._get().search(query, conditions, k)
+        self._last_ok = self._last_warm = self._clock()
+        if cold:  # 질문 문구는 남기지 않는다
+            took_ms = (time.perf_counter() - started) * 1000
+            logger.info("notice evidence search (cold) ok in %.0f ms", took_ms)
+        return result
 
 
 class PostgresCompetitionTool:
@@ -1106,7 +1315,10 @@ def _evidence_builder(
     settings_error: str | None,
     pool: PostgresPool,
     config: ServingConfig,
+    closers: list[Callable[[], None]] | None = None,
 ) -> Callable[[], NoticeEvidenceTool]:
+    """검색기를 만드는 함수. closers를 주면 만든 임베더의 close(HTTP 연결 풀)를 거기 더한다."""
+
     def build() -> NoticeEvidenceTool:
         if settings is None:
             raise ServingConfigError(f"LLM/embedding settings invalid ({settings_error})")
@@ -1116,11 +1328,37 @@ def _evidence_builder(
         from housing_rag.llm.settings import build_embedder
         from housing_rag.store.retrieval import HybridNoticeSearch
 
-        embedder = build_embedder(settings)
+        # DB 확인을 먼저 한다: 실패하면 임베더(HTTP 클라이언트)를 만들지 않는다.
         check_stored_embedding(stored_embedding_meta(pool.connection), settings)
+        embedder = serving_query_embedder(build_embedder(settings), settings, config)
+        close = getattr(embedder, "close", None)
+        if closers is not None and callable(close):
+            closers.append(close)
         return HybridNoticeSearch(pool.connection, embedder)
 
     return build
+
+
+def serving_query_embedder(embedder: Any, settings: LLMSettings, config: ServingConfig) -> Any:
+    """원격 임베딩(openai·openai_compatible)이면 질의 임베딩에 마감과 겹쳐 보내기를 건다
+    (store.embedding.HedgedEmbedder). 해시·로컬 임베더는 네트워크가 없어 그대로 둔다."""
+    if settings.embedding_provider not in ("openai", "openai_compatible"):
+        return embedder
+    from housing_rag.store.embedding import HedgedEmbedder
+
+    hedge = config.embedding_hedge_after_s
+    return HedgedEmbedder(
+        embedder,
+        hedge_after_s=hedge if hedge > 0 else config.embedding_deadline_s,
+        deadline_s=config.embedding_deadline_s,
+        max_attempts=2 if hedge > 0 else 1,
+    )
+
+
+def _close_all(closers: list[Callable[[], None]]) -> None:
+    for closer in reversed(closers):
+        with suppress(Exception):
+            closer()
 
 
 def neo4j_commute_tool(config: ServingConfig) -> Neo4jCommuteTool | None:
@@ -1144,24 +1382,18 @@ def _commute_tool(config: ServingConfig) -> tuple[CommuteTool, Callable[[], None
     return tool, tool.close
 
 
-def _start_warmup(evidence: LazyEvidenceTool, config: ServingConfig) -> threading.Thread:
-    """첫 요청의 조건 추출(LLM)과 겹쳐서 DB 연결·임베더 준비를 미리 한다. 실패는 로그만."""
+def warmup_search(tool: NoticeEvidenceTool) -> object:
+    """데우기용 고정 질의 검색 (사용자 질문이 아니다). 조건 없는 일반 질의와 같은 꼴이라
+    임베딩 연결, 카탈로그·문서 빈도 표, 계획, HNSW·GIN 인덱스의 공통 상위 페이지를 데운다.
+    비용은 짧은 질의 임베딩 한 번이다."""
+    from housing_rag.agent.graph import general_query
 
-    def warm() -> None:
-        started = time.perf_counter()
-        try:
-            evidence.prepare()
-        except Exception:  # 원인 로그는 LazyEvidenceTool이 남긴다. 검색 때 다시 시도한다
-            return
-        logger.info(
-            "serving warmup ok in %.0f ms (%s)",
-            (time.perf_counter() - started) * 1000,
-            config.database_env,
-        )
+    return tool.search(general_query(QueryConditions()), QueryConditions(), 1)
 
-    thread = threading.Thread(target=warm, name="serving-warmup", daemon=True)
-    thread.start()
-    return thread
+
+def _start_warmup(evidence: LazyEvidenceTool) -> threading.Thread | None:
+    """첫 요청의 조건 추출(LLM)과 겹쳐서 데운다(LazyEvidenceTool.prewarm). 실패는 로그만."""
+    return evidence.prewarm()
 
 
 _BUILD = object()  # build_components(composer=...) 기본값: 설정으로 새로 만든다
@@ -1204,8 +1436,15 @@ def build_components(
         assert config.database_url is not None
         pool = PostgresPool(config.database_url, config)
         closers.append(pool.close)
+        # 검색기는 첫 검색 때 만들어진다 → 그때 생긴 임베더 close를 여기 모았다가 앱 종료 때 닫는다.
+        built: list[Callable[[], None]] = []
+        closers.append(lambda: _close_all(built))
         lazy = LazyEvidenceTool(
-            _evidence_builder(settings, settings_error, pool, config), secrets=config.secrets()
+            _evidence_builder(settings, settings_error, pool, config, built),
+            secrets=config.secrets(),
+            warm_search=warmup_search if config.evidence_warmup_search else None,
+            cold_after_idle_s=config.evidence_cold_after_idle_s,
+            prewarm_enabled=warm,
         )
         evidence = lazy
         competition = PostgresCompetitionTool(pool.connection, settings=config.competition)
@@ -1214,7 +1453,7 @@ def build_components(
         if close_commute is not None:
             closers.append(close_commute)
         if warm:
-            warmup = _start_warmup(lazy, config)
+            warmup = _start_warmup(lazy)
     else:
         from housing_rag.mcp.toolset import demo_toolset
 

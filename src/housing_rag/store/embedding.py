@@ -36,7 +36,7 @@ import random
 import threading
 import time
 from collections.abc import Callable, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import asdict, dataclass
 from typing import Any
 
@@ -223,6 +223,160 @@ class BatchingEmbedder:
 
 
 # ---------------------------------------------------------------------------
+# 질의 임베딩 꼬리 지연 자르기 (서빙)
+# ---------------------------------------------------------------------------
+
+
+class EmbeddingDeadlineExceeded(TimeoutError):
+    """HedgedEmbedder: 마감 안에 어느 시도도 벡터를 돌려주지 않았다."""
+
+
+def _run_attempt(future: Future[list[list[float]]], fn: Callable[[], list[list[float]]]) -> None:
+    if not future.set_running_or_notify_cancel():
+        return
+    try:
+        result = fn()
+    except BaseException as exc:  # 결과로 넘긴다 (스레드 밖으로 올리지 않는다)
+        future.set_exception(exc)
+    else:
+        future.set_result(result)
+
+
+class HedgedEmbedder:
+    """질의 하나를 임베딩하는 서빙 경로용. 첫 요청이 hedge_after_s 안에 답하지 않거나 재시도할 수
+    있는 오류로 끝나면 같은 요청을 하나 더 보내(최대 max_attempts개) 먼저 온 답을 쓴다. 전체는
+    deadline_s 안에 끝내고, 넘으면 EmbeddingDeadlineExceeded.
+
+    왜 백오프 재시도가 아니라 겹쳐 보내기인가: 배포 사이트에서 새 인스턴스의 첫 질의 임베딩이
+    3.72초 걸려 3초 도구 예산을 다 썼다(로그 시각, 2026-12-05). 이는 '첫 시도가 요청 타임아웃
+    2.5초에서 끊김 → 백오프 0.5초 → 재시도 0.72초'와 맞는다. 웜 상태는 0.31~0.34초다. 멈춘
+    요청을 끝까지 기다렸다 다시 보내면 예산 안에 끝날 수 없으니, 기다리는 동안 하나를 더 보낸다.
+    추가 비용은 질의 한 번(수십 토큰)이다.
+
+    시도마다 전용 데몬 스레드를 띄운다(공유 스레드 풀이 아니다). 공유 풀이면 마감을 넘겨 버려진
+    시도가 요청 타임아웃까지 워커를 붙잡아, 느린 검색 몇 개가 풀을 채운 뒤 새 호출은 첫 시도조차
+    보내지 못하고 마감에 실패했다(리뷰 재현: 워커 8개, 느린 동시 검색 4개). 스레드 하나는 수십
+    µs라 질의당 1~2개면 비용이 없다. 버려진 시도의 수명은 요청 타임아웃이 묶는다: inner에
+    embed_within(texts, timeout_s)가 있으면(OpenAIEmbedder) 시도를 보낼 때 남은 마감을 요청
+    타임아웃으로 넘긴다. 그래서 버려진 시도는 늦어도 그 호출의 마감 즈음 끝난다(httpx 단계별
+    타임아웃이라 조금 넘을 수는 있다).
+
+    결과 고르기: 같은 순간에 끝난 시도 가운데 성공이 있으면 그것을 쓴다. 재시도해도 소용없는
+    오류(EmbeddingRequestError: 인증·모델·입력 한도, RateLimited: 429)가 오면 새 시도는 보내지
+    않지만, 이미 보낸 시도가 마감 안에 성공하면 그 답을 쓰고 아니면 그 오류를 올린다. 마감이 지난
+    뒤에 시작된 시도는 보내지 않는다.
+    """
+
+    def __init__(
+        self,
+        inner: Embedder,
+        *,
+        hedge_after_s: float,
+        deadline_s: float,
+        max_attempts: int = 2,
+    ) -> None:
+        if hedge_after_s <= 0 or deadline_s <= 0 or max_attempts < 1:
+            raise ValueError("hedge_after_s·deadline_s는 양수, max_attempts는 1 이상")
+        self._inner = inner
+        self.hedge_after_s = hedge_after_s
+        self.deadline_s = deadline_s
+        self.max_attempts = max_attempts
+        self._lock = threading.Lock()
+        self._closed = False
+        self.extra_requests = 0  # 겹쳐 보낸(두 번째 이후) 요청 수 (관측용)
+
+    @property
+    def dimension(self) -> int:
+        return self._inner.dimension
+
+    @property
+    def provider(self) -> str:
+        return getattr(self._inner, "provider", type(self._inner).__name__)
+
+    @property
+    def model(self) -> str:
+        return getattr(self._inner, "model", "")
+
+    @property
+    def cache_namespace(self) -> str | None:
+        return getattr(self._inner, "cache_namespace", None)
+
+    def _launch(self, batch: list[str], deadline: float) -> Future[list[list[float]]]:
+        within = getattr(self._inner, "embed_within", None)
+
+        def attempt() -> list[list[float]]:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:  # 스레드가 늦게 돌았으면 보내지 않는다(비용만 든다)
+                raise EmbeddingDeadlineExceeded("embedding attempt started after the deadline")
+            if callable(within):
+                return within(batch, remaining)
+            return self._inner.embed(batch)
+
+        future: Future[list[list[float]]] = Future()
+        threading.Thread(
+            target=_run_attempt, args=(future, attempt), name="embed-hedge", daemon=True
+        ).start()
+        return future
+
+    def embed(self, texts: Sequence[str]) -> list[list[float]]:
+        if self._closed:
+            raise RuntimeError("HedgedEmbedder is closed")
+        batch = list(texts)
+        started = time.monotonic()
+        deadline = started + self.deadline_s
+
+        pending: set[Future[list[list[float]]]] = set()
+        attempts = 0
+        next_launch = started  # 다음 시도를 보낼 시각
+        last_error: BaseException | None = None
+        fatal: BaseException | None = None  # 재시도해도 소용없는 오류: 새 시도를 보내지 않는다
+        while True:
+            now = time.monotonic()
+            if now >= deadline:
+                break
+            can_launch = fatal is None and attempts < self.max_attempts
+            if can_launch and (now >= next_launch or not pending):
+                if attempts:
+                    with self._lock:
+                        self.extra_requests += 1
+                pending.add(self._launch(batch, deadline))
+                attempts += 1
+                next_launch = now + self.hedge_after_s
+                continue
+            if not pending:  # 모든 시도가 끝났고 더 보낼 수 없다
+                break
+            until = deadline if not can_launch else min(deadline, next_launch)
+            done, pending = wait(
+                pending, timeout=max(0.0, until - now), return_when=FIRST_COMPLETED
+            )
+            for future in done:  # 같이 끝난 것 중 성공이 먼저다
+                if future.exception() is None:
+                    return future.result()
+            for future in done:
+                error = future.exception()
+                if isinstance(error, (EmbeddingRequestError, RateLimited)):
+                    fatal = fatal or error
+                else:
+                    last_error = error
+                    next_launch = time.monotonic()  # 빨리 실패했으면 기다리지 않고 다시 보낸다
+        if fatal is not None:
+            raise fatal
+        if not pending and last_error is not None:
+            raise last_error
+        raise EmbeddingDeadlineExceeded(
+            f"no embedding within {self.deadline_s:g}s ({attempts} attempt(s))"
+        )
+
+    def close(self) -> None:
+        """새 호출을 받지 않고 inner의 HTTP 연결을 닫는다(서빙 앱 종료 때). 진행 중인 시도는
+        기다리지 않는다(데몬 스레드, 요청 타임아웃으로 끝난다)."""
+        self._closed = True
+        close = getattr(self._inner, "close", None)
+        if callable(close):
+            close()
+
+
+# ---------------------------------------------------------------------------
 # OpenAI 임베딩 어댑터
 # ---------------------------------------------------------------------------
 
@@ -326,6 +480,15 @@ class OpenAIEmbedder:
     # --- 공개 ----------------------------------------------------------------
 
     def embed(self, texts: Sequence[str]) -> list[list[float]]:
+        return self.embed_within(texts, None)
+
+    def embed_within(self, texts: Sequence[str], timeout_s: float | None) -> list[list[float]]:
+        """embed()와 같다. timeout_s를 주면 이번 호출의 요청 타임아웃을 min(timeout_s,
+        self.timeout_s)로 줄인다(HedgedEmbedder가 남은 마감을 넘긴다)."""
+        if timeout_s is not None and self.timeout_s is not None:
+            timeout_s = min(timeout_s, self.timeout_s)
+        elif timeout_s is None:
+            timeout_s = self.timeout_s
         results: list[list[float] | None] = [None] * len(texts)
         pending: list[tuple[int, str]] = []
         for i, text in enumerate(texts):
@@ -336,7 +499,7 @@ class OpenAIEmbedder:
                 with self._lock:
                     self.empty_inputs += 1
         for batch in self.plan_batches(pending):
-            vectors = self._embed_request(batch)
+            vectors = self._embed_request(batch, timeout_s)
             for (i, _), vector in zip(batch, vectors, strict=True):
                 results[i] = vector
         return [v for v in results if v is not None]
@@ -380,15 +543,23 @@ class OpenAIEmbedder:
         value = 1.0 / math.sqrt(self.dimension)
         return [value] * self.dimension
 
-    def _request_kwargs(self, batch: list[str]) -> dict[str, Any]:
+    def close(self) -> None:
+        """클라이언트의 HTTP 연결 풀을 닫는다(서빙 앱 종료 때). 클라이언트에 close가 없으면 무시."""
+        close = getattr(self._client, "close", None)
+        if callable(close):
+            close()
+
+    def _request_kwargs(self, batch: list[str], timeout_s: float | None) -> dict[str, Any]:
         kwargs: dict[str, Any] = {"model": self.model, "input": batch, "encoding_format": "float"}
         if self.send_dimensions:
             kwargs["dimensions"] = self.dimension
-        if self.timeout_s is not None:
-            kwargs["timeout"] = self.timeout_s
+        if timeout_s is not None:
+            kwargs["timeout"] = timeout_s
         return kwargs
 
-    def _embed_request(self, items: list[tuple[int, str]]) -> list[list[float]]:
+    def _embed_request(
+        self, items: list[tuple[int, str]], timeout_s: float | None
+    ) -> list[list[float]]:
         from housing_rag.llm.openai_errors import classify, retry_after_seconds
 
         batch = [t for _, t in items]
@@ -396,7 +567,7 @@ class OpenAIEmbedder:
         while True:
             started = self._clock()
             try:
-                response = self._client.embeddings.create(**self._request_kwargs(batch))
+                response = self._client.embeddings.create(**self._request_kwargs(batch, timeout_s))
             except Exception as exc:
                 kind = classify(exc)
                 self._record(started, None, error_type=type(exc).__name__)

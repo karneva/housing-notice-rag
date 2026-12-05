@@ -93,7 +93,7 @@ def test_agent_settings_from_env_validates_budget() -> None:
 def test_serving_llm_env_defaults_do_not_override_explicit_values() -> None:
     env = comp.serving_llm_env({"EMBEDDING_TIMEOUT_S": "5"})
     assert env["EMBEDDING_TIMEOUT_S"] == "5"
-    assert env["EMBEDDING_MAX_RETRIES"] == "1"
+    assert env["EMBEDDING_MAX_RETRIES"] == "0"  # 재시도 대신 HedgedEmbedder가 겹쳐 보낸다
     assert env["EMBEDDING_CACHE_PATH"] == "off"  # 서빙은 디스크 캐시를 쓰지 않는다
 
 
