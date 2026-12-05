@@ -12,7 +12,8 @@
   정정 안내 박스(correction_notes), 그것들이 가리키는 문서(documents).
 - 게시된 배치 전부(ingest_batches, publish_seq <= 원본 포인터): 데이터 기준일과 게시 순번이
   원본과 같아지도록. 원본 publish_seq를 그대로 쓰므로 원격의 포인터도 원본 순번을 가리킨다.
-- 경쟁률(competition_records): 범위 공고의 행 + 공고일이 --since 이상인 행.
+- 경쟁률(competition_records): 범위 공고의 행 + 공고일이 --competition-since(기본: --since)
+  이상인 행. 경쟁률 비교는 공고 본문보다 긴 기간(기본 3년 창)을 보므로 따로 정한다.
 - 지역 지표(region_stats): 전부 (작은 참조 데이터).
 - 옮기지 않는 것: 게시 전 배치의 행, 'validating'/'failed' 표시, 닫기 예약(chunk_closures;
   게시 때 이미 청크의 valid_to_version에 반영됨).
@@ -321,7 +322,7 @@ COMPETITION = TableSpec(
     keys=("notice_id", "supply_type", "housing_type", "aggregation_unit"),
     source_from=(
         "FROM competition_records cr "
-        "WHERE cr.notice_id = ANY(%(ids)s::text[]) OR cr.notice_date >= %(since)s"
+        "WHERE cr.notice_id = ANY(%(ids)s::text[]) OR cr.notice_date >= %(competition_since)s"
     ),
 )
 
@@ -461,9 +462,16 @@ class SourceSnapshot:
     in_range: int = 0  # notice_ids 중 범위(base_date >= since) 안의 공고 수
     identity: repo.EmbeddingIdentity = field(default_factory=repo.EmbeddingIdentity)
 
-    def params(self, since: date, ids: Sequence[str] | None = None) -> dict[str, Any]:
+    def params(
+        self,
+        since: date,
+        ids: Sequence[str] | None = None,
+        *,
+        competition_since: date | None = None,
+    ) -> dict[str, Any]:
         return {
             "since": since,
+            "competition_since": competition_since or since,
             "pseq": self.publish_seq,
             "ids": list(self.notice_ids if ids is None else ids),
         }
@@ -722,6 +730,7 @@ def publish_subset(
     hnsw_ef_construction: int | None = None,
     notices_per_copy: int = DEFAULT_NOTICES_PER_COPY,
     max_target_bytes: int | None = DEFAULT_MAX_TARGET_MB * 1024 * 1024,
+    competition_since: date | None = None,
     log: Log = _print,
 ) -> PublishReport:
     """원본 게시본 중 since 이후 공고를 원격으로 옮긴다 (모듈 설명).
@@ -731,7 +740,10 @@ def publish_subset(
     rebuild_index: None이면 자동 (원격이 비었거나 옮길 청크가 기존 청크 수 이상일 때).
     max_target_bytes: 원격 예상 크기 상한 (None이면 검사하지 않는다). 넘으면 dry-run은 경고만,
         실제 게시는 원격에 쓰기 전에 DeployError.
+    competition_since: 경쟁률 행을 옮길 공고일 하한 (None이면 since). since보다 늦으면 거부한다.
     """
+    if competition_since is not None and competition_since > since:
+        raise ValueError("competition_since는 since보다 늦을 수 없다 (범위 공고의 경쟁률이 빠진다)")
     if storage is not None:
         schema.check_storage(storage)
     repo.maintenance_work_mem_statement(maintenance_work_mem)  # 값 검사
@@ -766,7 +778,7 @@ def publish_subset(
             )
         )
         chunks = chunks_spec(snap.spec.storage)
-        params = snap.params(since)
+        params = snap.params(since, competition_since=competition_since)
 
         existing = repo.embedding_spec(target, current_schema_only=True)
         target_storage = storage or (existing.storage if existing else snap.spec.storage)
@@ -1250,6 +1262,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--source-env", default="DATABASE_URL", help="원본 주소 환경 변수 이름")
     p.add_argument("--target-env", default="NEON_DIRECT_URL", help="원격 주소 환경 변수 이름")
     p.add_argument("--since", required=True, type=date.fromisoformat, help="YYYY-MM-DD")
+    p.add_argument(
+        "--competition-since",
+        type=date.fromisoformat,
+        default=None,
+        help="경쟁률 행의 공고일 하한 YYYY-MM-DD (기본: --since)",
+    )
     p.add_argument("--dry-run", action="store_true", help="원격에 쓰지 않고 행 수·예상 크기만")
     p.add_argument("--storage", choices=schema.EMBEDDING_STORAGES, default=None)
     p.add_argument("--replace", action="store_true", help="원격 데이터를 비우고 다시 싣는다")
@@ -1297,6 +1315,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 hnsw_m=args.hnsw_m,
                 hnsw_ef_construction=args.hnsw_ef_construction,
                 notices_per_copy=args.notices_per_copy,
+                competition_since=args.competition_since,
                 max_target_bytes=(
                     args.max_target_mb * 1024 * 1024 if args.max_target_mb > 0 else None
                 ),

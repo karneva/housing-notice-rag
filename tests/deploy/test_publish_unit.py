@@ -38,7 +38,7 @@ def test_source_selects_only_published_scope():
     assert "b.status = 'published'" in pub.BATCHES.source_select()
     # 게시 전 배치를 가리키는 공고 버전 표시는 batch_id를 비운다
     assert "THEN nv.batch_id END" in pub.NOTICE_VERSIONS.source_select()
-    assert "cr.notice_date >= %(since)s" in pub.COMPETITION.source_select()
+    assert "cr.notice_date >= %(competition_since)s" in pub.COMPETITION.source_select()
 
 
 def test_merge_order_respects_foreign_keys():

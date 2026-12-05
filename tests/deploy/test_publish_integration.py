@@ -472,6 +472,22 @@ def test_replace_drops_carried_notices(schema_pair):
     assert _ids(pair.target, "SELECT notice_id FROM notices") == ["N_NEW"]
 
 
+def test_competition_since_copies_older_competition_rows_without_their_notices(schema_pair):
+    """공고 본문은 1년치만, 경쟁률은 더 긴 기간을 옮길 수 있다."""
+    pair = schema_pair
+    _seed_source(pair.source_admin)
+
+    report = _publish(pair, SINCE_NEW, competition_since=SINCE_ALL)
+
+    tgt = pair.target
+    assert _ids(tgt, "SELECT notice_id FROM notices") == ["N_NEW"]
+    assert sorted(_ids(tgt, "SELECT notice_id FROM competition_records")) == ["N_NEW", "N_OLD"]
+    assert report.source_rows["competition_records"] == 2
+
+    with pytest.raises(ValueError, match="competition_since"):
+        _publish(pair, SINCE_ALL, competition_since=SINCE_NEW)
+
+
 def test_publish_creates_ops_tables_and_replace_keeps_their_rows(schema_pair):
     """운영 테이블(사용량·IP 제한·의견)은 원격에 만들기만 하고 복사·비우기를 하지 않는다."""
     from housing_rag.store.ops import OPS_TABLES
