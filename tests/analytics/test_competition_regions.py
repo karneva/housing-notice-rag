@@ -157,8 +157,11 @@ def test_shared_expansion_reason_appears_once_on_card_and_mcp() -> None:
     conditions = QueryConditions(region="세종", wants_competition=True)
     result = service(_expanded_records(), STATS, max_expansion_regions=2).compare(conditions)
     reason = result.expansion_reason
-    assert reason and all(g.result.expansion_reason == reason for g in result.groups)
-    assert len(result.groups) >= 2
+    main = [g for g in result.groups if g.scope.region_only is None]
+    assert reason and all(g.result.expansion_reason == reason for g in main)
+    assert len(main) >= 2
+    # 요청 지역만의 범위(넓히기 전 세종 값)는 확장 이유가 없다
+    assert all(g.result.expansion_reason is None for g in result.groups if g not in main)
     # 범위 줄(참고)에 같은 확장 이유를 되풀이하지 않는다
     assert not any("지역 확장 이유" in n for n in result.notes)
 

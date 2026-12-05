@@ -24,6 +24,11 @@
     · 범위 합계 근거(비교 기간이 있는 competition 근거)로 경쟁률을 말하는 문장은 그 범위의
       비교 기간 시작·끝 연월을 밝힌다(missing_period). 같은 근거를 인용한 다른 문장에 밝혀도
       된다. 대체 답변은 근거 글(비교 기간 포함)을 그대로 옮기므로 통과한다
+    · 경쟁률 카드가 있으면 카드 수치로 만든 '경쟁률 비교 요약' 근거(competition_lead_sentences,
+      근거 목록 맨 끝)를 싣는다. 같은 계열에서 고른 유형을 둘 이상 비교한 질문이면(카드에
+      '<계열> 합계(요청 유형)'이 있음) 첫 문장이 그중 한 범위의 경쟁률을, 첫 (범위 수 + 2)문장이
+      범위마다의 경쟁률을 그 근거와 함께 말해야 한다(missing_competition_lead). 대체 답변은
+      비교 요약 문장으로 시작한다
     · 자격·당첨 가능성 판정 표현이 없다(eligibility_judgment, agent.judgment가 절 단위로 판정).
       정규식 검사를 다 통과한 초안만 LLM 2차 검사(agent.guard.JudgmentGuard)를 한 번 더 받는다:
       판정 문장이 있으면 같은 코드 eligibility_judgment, 검사 실패는 fail mode에 따라
@@ -48,6 +53,7 @@ import logging
 import re
 import threading
 import time
+from collections import Counter
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass
@@ -64,7 +70,9 @@ from housing_rag.agent.cards import (
     EvidenceItem,
     NoticeChecklistCard,
 )
+from housing_rag.agent.conditions import SUPPLY_TYPE_KEYWORDS
 from housing_rag.agent.judgment import is_judgment
+from housing_rag.analytics.competition import REQUESTED_TOTAL_MARK, split_region_only_label
 from housing_rag.domain import CardStatus, DocumentKind
 
 if TYPE_CHECKING:
@@ -143,13 +151,41 @@ class CardStatusNote:
 
 
 @dataclass(frozen=True)
+class LeadRequirement:
+    """경쟁률을 물은 답변의 첫 문장들이 직접 밝혀야 하는 범위 하나 (missing_competition_lead).
+
+    label: 범위 이름(넓힌 범위·유형 이름). 요청 지역만의 값도 이 이름으로 부른다.
+    ids: 이 범위 수치를 담은 범위 합계 근거(범위, 그 범위의 요청 지역만 값). '경쟁률 비교 요약'
+        근거는 숫자 근거가 아니라서 넣지 않는다.
+    values: 이 범위의 종합 경쟁률(소수 둘째 자리 표기 값). 요청 지역만 값과 유사 지역까지 넓힌
+        값이 둘 다 있으면 첫머리에서 둘 다 밝혀야 한다.
+    """
+
+    label: str
+    ids: frozenset[int]
+    values: frozenset[Decimal]
+
+
+@dataclass(frozen=True)
 class AnswerInput:
-    """검증된 카드에서 만든 LLM 입력. 질문 원문은 없다."""
+    """검증된 카드에서 만든 LLM 입력. 질문 원문은 없다.
+
+    competition_lead: 경쟁률 카드(ok)가 있을 때 카드 수치로 만든 '경쟁률 비교 요약' 근거 번호.
+        LLM이 무엇을 먼저 말할지 보여 주는 안내용 근거라서 숫자 근거로 치지 않는다(validate_draft).
+        수치를 쓴 문장은 그 범위의 competition 근거를 함께 인용해야 통과한다.
+    competition_lead_lines: 그 근거 글의 문장들 (LLM 답변이 없을 때 대체 답변의 첫 문장들).
+    competition_lead_citations: 그 문장마다 달 근거 번호 (요약 근거 + 문장에 든 범위 합계 근거).
+    lead_requirements: 그때 답변 첫머리에서 직접 밝혀야 하는 범위들 (경쟁률 질문의 직접 답).
+    """
 
     sources: tuple[AnswerCitation, ...]
     cards: tuple[CardStatusNote, ...]
     data_as_of: date | None = None
     data_as_of_source: int | None = None
+    competition_lead: int | None = None
+    competition_lead_lines: tuple[str, ...] = ()  # 요약 근거 글의 문장들 (대체 답변용)
+    competition_lead_citations: tuple[tuple[int, ...], ...] = ()
+    lead_requirements: tuple[LeadRequirement, ...] = ()
 
     @property
     def source_ids(self) -> frozenset[int]:
@@ -256,6 +292,14 @@ class _Scope:
     exclusions: list[Any]
     notes: list[str]
     period_label: str | None = None
+    family_total: bool = False
+    period_start: date | None = None
+    period_end: date | None = None
+
+    @property
+    def region_only(self) -> tuple[str, str] | None:
+        """요청 지역만의 범위면 (넓힌 범위 이름, 지역). analytics.competition.region_only_label."""
+        return split_region_only_label(self.label)
 
 
 def _family_of(label: str | None) -> str | None:
@@ -285,6 +329,9 @@ def _scopes(card: CompetitionCard) -> list[_Scope]:
                 list(g.exclusions),
                 list(g.notes),
                 getattr(g, "period_label", None),
+                bool(getattr(g, "family_total", False)),
+                getattr(g, "period_start", None),
+                getattr(g, "period_end", None),
             )
             for g in groups
         ]
@@ -305,6 +352,9 @@ def _scopes(card: CompetitionCard) -> list[_Scope]:
             list(card.exclusions),
             [],
             getattr(card, "period_label", None),
+            False,
+            getattr(card, "period_start", None),
+            getattr(card, "period_end", None),
         )
     ]
 
@@ -326,7 +376,28 @@ def _exclusion_source(sid: int, exclusions: Sequence[Any], label: str | None) ->
 
 
 def _competition_sources(card: CompetitionCard, next_id: Callable[[], int]) -> list[AnswerCitation]:
-    """경쟁률 카드 → 근거. 비교 범위(일반공급 1순위, 특별공급 합계 …)마다 따로 만든다.
+    """경쟁률 카드 → 근거 (_competition_block의 근거 목록만)."""
+    return _competition_block(card, next_id).sources
+
+
+@dataclass(frozen=True)
+class _CompetitionBlock:
+    """경쟁률 카드 근거와, 경쟁률 비교 요약 문장·첫머리 요구 (요약 근거 번호는 아직 없음)."""
+
+    sources: list[AnswerCitation]
+    lead_lines: tuple[str, ...] = ()
+    lead_ids: tuple[tuple[int, ...], ...] = ()  # 문장마다 그 수치의 범위 합계 근거 번호
+    requirements: tuple[LeadRequirement, ...] = ()
+
+
+def _competition_block(card: CompetitionCard, next_id: Callable[[], int]) -> _CompetitionBlock:
+    """경쟁률 카드 → 근거 + 경쟁률 비교 요약 문장 + 첫머리에서 밝힐 범위들.
+
+    상태가 ok이고 종합 경쟁률이 있는 범위가 있으면 '경쟁률 비교 요약' 문장
+    (competition_lead_sentences)을 만든다. build_answer_input이 근거 목록 끝에 요약 근거로
+    싣는다(기존 근거 번호를 바꾸지 않게). 경쟁률을 물은 질문의 직접 답이고, LLM이 없을 때
+    대체 답변의 첫 문장이 된다. 그 밖의 근거는 비교 범위(일반공급 1순위, 특별공급 합계 …)마다
+    따로 만든다.
 
     범위마다 합계 근거 하나와 공고별 근거를 두고, 근거에 범위 이름·공급 계열을 붙인다. 한 분모로
     계산한 값만 근거 글에 있으므로 일반공급·특별공급을 섞은 숫자는 근거 검증(ungrounded_number)에서
@@ -337,7 +408,11 @@ def _competition_sources(card: CompetitionCard, next_id: Callable[[], int]) -> l
     """
     sources: list[AnswerCitation] = []
     as_of = f" | 비교 기준일 {card.as_of.isoformat()}" if card.as_of else ""
-    for scope in _scopes(card) if card.status is CardStatus.OK else []:
+    scopes = _scopes(card) if card.status is CardStatus.OK else []
+    lead = _lead_lines(scopes)
+    lead_text = [text for text, _ in lead]
+    total_ids: dict[int, int] = {}  # id(범위) → 범위 합계 근거 번호 (범위 이름이 없어도)
+    for scope in scopes:
         regions = ", ".join(scope.regions) or "지역 미상"
         head = f"경쟁률 비교({regions})" + (f" | 범위 {scope.label}" if scope.label else "")
         if scope.family:
@@ -357,9 +432,11 @@ def _competition_sources(card: CompetitionCard, next_id: Callable[[], int]) -> l
             text += f" | 지역 확장 이유: {scope.expansion_reason}"
         for note in scope.notes:
             text += f" | 참고: {note}"
+        total_id = next_id()
+        total_ids[id(scope)] = total_id
         sources.append(
             AnswerCitation(
-                id=next_id(),
+                id=total_id,
                 kind="competition",
                 title="경쟁률 비교" + (f" · {scope.label}" if scope.label else f" · {regions}"),
                 text=text,
@@ -408,7 +485,231 @@ def _competition_sources(card: CompetitionCard, next_id: Callable[[], int]) -> l
         )
     if card.exclusions and not (card.status is CardStatus.OK and getattr(card, "groups", None)):
         sources.append(_exclusion_source(next_id(), card.exclusions, None))
-    return sources
+    requirements: list[LeadRequirement] = []
+    lead_pairs = _lead_scopes(scopes)
+    # 사용자가 같은 계열의 유형을 둘 이상 골라 비교했을 때만 첫머리 검사를 건다(예: 신혼부부와
+    # 신생아 특별공급). 그때 카드에는 '<계열> 합계(요청 유형)' 범위가 있다(analytics.competition.
+    # plan_scopes). 공급 유형 조건이 없으면 합계 이름에 '(요청 유형)'이 없다(비교를 물은 것이 아님).
+    requested = {
+        sc.family for sc in scopes if sc.family_total and REQUESTED_TOTAL_MARK in (sc.label or "")
+    }
+    per_family = Counter(base.family for base, _ in lead_pairs if not base.family_total)
+    comparison = any(per_family[f] >= LEAD_CHECK_MIN_SCOPES for f in requested)
+    if lead_text and comparison:
+        for base, alone in lead_pairs:
+            ids: set[int] = set()
+            values: set[Decimal] = set()
+            for sc in (base, alone):
+                if sc is None or sc.aggregate_ratio is None or not sc.compared_notices:
+                    continue
+                if id(sc) in total_ids:
+                    ids.add(total_ids[id(sc)])
+                values.add(Decimal(f"{sc.aggregate_ratio:.2f}"))
+            if values:
+                requirements.append(
+                    LeadRequirement(base.label or "", frozenset(ids), frozenset(values))
+                )
+    lead_ids = tuple(
+        tuple(dict.fromkeys(total_ids[id(sc)] for sc in used if id(sc) in total_ids))
+        for _, used in lead
+    )
+    return _CompetitionBlock(sources, tuple(lead_text), lead_ids, tuple(requirements))
+
+
+LEAD_TITLE = "경쟁률 비교 요약"
+# 첫머리 검사(missing_competition_lead)는 같은 계열에서 고른 유형이 둘 이상인 비교에만 건다.
+# 그 밖(범위 하나, 기본 범위, 계열이 다른 두 범위)은 지시문(규칙 8)과 대체 답변의 첫 문장으로만
+# 이끈다.
+LEAD_CHECK_MIN_SCOPES = 2
+MAX_LEAD_SCOPES = 4  # 첫머리에서 직접 밝힐 범위 수 상한 (나머지는 경쟁률 section에서)
+
+
+def _lead_scopes(scopes: Sequence[_Scope]) -> list[tuple[_Scope, _Scope | None]]:
+    """경쟁률 질문의 첫머리에서 직접 밝힐 범위들: (범위, 그 범위의 요청 지역만 값 또는 None).
+
+    - 요청 지역만의 범위('<범위> · <지역>만')는 따로 세지 않고 넓힌 범위의 짝으로 붙인다.
+    - 질문이 특정 유형들을 물었으면(합계 범위 이름이 '(요청 유형)') 유형별 범위를 비교한다.
+    - 그 밖(조건 없음·계열 이름으로 물음)에는 계열마다 합계 범위, 합계가 없는 계열은 그 유형 범위.
+    """
+    alone_of: dict[str, _Scope] = {}
+    main: list[_Scope] = []
+    for sc in scopes:
+        pair = sc.region_only
+        if pair is not None:
+            alone_of[pair[0]] = sc
+        else:
+            main.append(sc)
+    requested_types = any(
+        sc.family_total and REQUESTED_TOTAL_MARK in (sc.label or "") for sc in main
+    )
+    if requested_types:
+        chosen = [sc for sc in main if not sc.family_total]
+    else:
+        total_families = {sc.family for sc in main if sc.family_total}
+        chosen = [sc for sc in main if sc.family_total or sc.family not in total_families]
+    chosen = chosen or main[:1]
+    return [(sc, alone_of.get(sc.label or "")) for sc in chosen[:MAX_LEAD_SCOPES]]
+
+
+def _ratio_text(value: float) -> str:
+    return f"{value:.2f}대 1"
+
+
+def _span(start: date | None, end: date | None) -> str | None:
+    if start is None or end is None:
+        return None
+    if (start.year, start.month) == (end.year, end.month):
+        return f"{start:%Y.%m}"
+    return f"{start:%Y.%m} ~ {end:%Y.%m}"
+
+
+def _figure(sc: _Scope, *, small: bool = False) -> str:
+    """'1.88대 1(공고 3건, 2025.01 ~ 2026.07)'. 비교 기간은 카드 값 그대로."""
+    parts = [f"공고 {sc.sample_size}건"]
+    span = _span(sc.period_start, sc.period_end)
+    if span:
+        parts.append(span)
+    if small:
+        parts.append("표본 적음")
+    assert sc.aggregate_ratio is not None
+    return f"{_ratio_text(sc.aggregate_ratio)}({', '.join(parts)})"
+
+
+def _has_ratio(sc: _Scope | None) -> bool:
+    return sc is not None and sc.aggregate_ratio is not None and bool(sc.compared_notices)
+
+
+def _subject(label: str) -> str:
+    """'신혼부부 특별공급' → '신혼부부 특별공급은', 받침 없는 끝 글자면 '는'."""
+    last = label[-1] if label else ""
+    if "가" <= last <= "힣" and (ord(last) - 0xAC00) % 28 == 0:
+        return f"{label}는"
+    return f"{label}은"
+
+
+def competition_lead_sentences(scopes: Sequence[_Scope]) -> list[str]:
+    """경쟁률 질문의 직접 답 문장들 (_lead_lines의 글만)."""
+    return [text for text, _ in _lead_lines(scopes)]
+
+
+def _lead_lines(scopes: Sequence[_Scope]) -> list[tuple[str, tuple[_Scope, ...]]]:
+    """경쟁률 질문의 직접 답 (결정적, 카드 수치만): 범위별 경쟁률 → 넓힌 값 → 어느 쪽이 높은지.
+
+    문장마다 그 문장의 수치가 나온 범위들을 함께 돌려준다(대체 답변이 문장마다 범위 합계
+    근거를 인용하게).
+
+    예: "세종 기준 경쟁률은 신혼부부 특별공급 1.88대 1(공고 3건, 2025.01 ~ 2026.07), 신생아
+    특별공급 4.00대 1(공고 1건, 2026.07, 표본 적음)입니다." / "신생아 특별공급은 유사 지역
+    (제주·울산·대전)까지 넣으면 1.16대 1(공고 10건, 2026.07 ~ 2026.11)입니다." / "세종 기준으로는
+    신생아 특별공급 경쟁률이 신혼부부 특별공급보다 높습니다."
+    새로 계산한 숫자는 없다(카드의 공고 수·경쟁률·비교 기간만). 경쟁률은 과거 접수 실적이며
+    당첨 가능성 풀이를 하지 않는다. 비교 가능한 범위가 하나도 없으면 빈 목록.
+    어느 쪽이 높은지 말하는 문장에 표본이 적은 값(요청 지역만)이 끼면 그 공고 수를 함께 밝힌다.
+    """
+    pairs = _lead_scopes(scopes)
+    if not any(_has_ratio(base) or _has_ratio(alone) for base, alone in pairs):
+        return []
+    headline: list[_Headline] = []
+    items: list[str] = []
+    item_scopes: list[_Scope] = []
+    expanded_lines: list[tuple[str, tuple[_Scope, ...]]] = []
+    for base, alone in pairs:
+        label = base.label or "경쟁률"
+        expanded = bool(base.expansion_reason) and len(base.regions) > 1
+        if _has_ratio(alone):
+            assert alone is not None and alone.aggregate_ratio is not None
+            items.append(f"{label} {_figure(alone, small=True)}")
+            item_scopes.append(alone)
+            headline.append(
+                _Headline(
+                    label,
+                    base.family or "",
+                    alone.aggregate_ratio,
+                    tuple(alone.regions),
+                    alone,
+                    alone.sample_size,
+                )
+            )
+            if _has_ratio(base):
+                others = "·".join(r for r in base.regions if r not in alone.regions)
+                expanded_lines.append(
+                    (
+                        f"{_subject(label)} 유사 지역({others})까지 넣으면 {_figure(base)}입니다.",
+                        (base,),
+                    )
+                )
+        elif _has_ratio(base):
+            assert base.aggregate_ratio is not None
+            if expanded:
+                home = base.regions[0]
+                others = "·".join(base.regions[1:])
+                expanded_lines.append(
+                    (
+                        f"{_subject(label)} {home}만으로는 비교 가능한 공고가 없어 유사 지역"
+                        f"({others})까지 넣은 값이 {_figure(base)}입니다.",
+                        (base,),
+                    )
+                )
+            else:
+                items.append(f"{label} {_figure(base)}")
+                item_scopes.append(base)
+                headline.append(
+                    _Headline(
+                        label,
+                        base.family or "",
+                        base.aggregate_ratio,
+                        tuple(base.regions),
+                        base,
+                    )
+                )
+        else:
+            items.append(f"{label} 비교 가능한 공고 없음")
+            item_scopes.append(base)
+    region_sets = {h.regions for h in headline}
+    where = _where(next(iter(region_sets))) if len(region_sets) == 1 else None
+    lines: list[tuple[str, tuple[_Scope, ...]]] = []
+    if items:
+        prefix = f"{where} 기준 경쟁률은" if where else "경쟁률은"
+        lines.append((f"{prefix} {', '.join(items)}입니다.", tuple(item_scopes)))
+    lines.extend(expanded_lines)
+    families = {h.family for h in headline}
+    if len(headline) >= 2 and where and len(families) == 1:
+        # 글에 쓰는 값(소수 둘째 자리)으로 견준다. 반올림하면 같아 보이는 두 값에 '더 높다'를
+        # 쓰지 않는다.
+        ranked = sorted(headline, key=lambda h: round(h.ratio, 2), reverse=True)
+        if _ratio_text(ranked[0].ratio) != _ratio_text(ranked[1].ratio) and round(
+            ranked[0].ratio, 2
+        ) > round(ranked[1].ratio, 2):
+            top = ranked[:2] if len(ranked) == 2 else ranked
+            if len(ranked) == 2:
+                text = f"{where} 기준으로는 {ranked[0].label} 경쟁률이 {ranked[1].label}보다 높"
+            else:
+                text = f"{where} 기준으로는 {ranked[0].label} 경쟁률이 가장 높"
+            small = [h for h in top if h.small_sample is not None]
+            if small:
+                counts = ", ".join(f"{h.label} 공고 {h.small_sample}건" for h in small)
+                text += f"지만, {counts} 기준이라 표본이 적어 참고용입니다."
+            else:
+                text += "습니다."
+            lines.append((text, tuple(h.source for h in top)))
+    return lines
+
+
+@dataclass(frozen=True)
+class _Headline:
+    """첫 문장에 나란히 쓰는 범위 값 하나 (어느 쪽이 높은지 비교용)."""
+
+    label: str  # 글에 쓰는 이름 (넓힌 범위·유형 이름)
+    family: str
+    ratio: float
+    regions: tuple[str, ...]
+    source: _Scope  # 값이 나온 범위 (요청 지역만의 값이면 그 범위)
+    small_sample: int | None = None  # 요청 지역만의 값이면 그 공고 수 (표본 적음)
+
+
+def _where(regions: tuple[str, ...]) -> str:
+    """경쟁률 기준 지역 표시. 지역 하나면 그 이름, 여럿(지역 조건 없음)이면 '전국'."""
+    return regions[0] if len(regions) == 1 else "전국"
 
 
 def _commute_sources(card: CommuteCard, next_id: Callable[[], int]) -> list[AnswerCitation]:
@@ -445,6 +746,11 @@ def build_answer_input(cards: Sequence[Card], data_as_of: date | None) -> Answer
 
     sources: list[AnswerCitation] = []
     notes: list[CardStatusNote] = []
+    competition_lead: int | None = None
+    lead_lines: tuple[str, ...] = ()
+    lead_ids: tuple[tuple[int, ...], ...] = ()
+    lead_citations: tuple[tuple[int, ...], ...] = ()
+    lead_requirements: tuple[LeadRequirement, ...] = ()
     for card in cards:
         to_confirm: tuple[str, ...] = ()
         if isinstance(card, NoticeChecklistCard):
@@ -465,7 +771,11 @@ def build_answer_input(cards: Sequence[Card], data_as_of: date | None) -> Answer
                     )
                 )
         elif isinstance(card, CompetitionCard):
-            sources.extend(_competition_sources(card, next_id))
+            block = _competition_block(card, next_id)
+            sources.extend(block.sources)
+            if block.lead_lines and not lead_lines:
+                lead_lines, lead_ids = block.lead_lines, block.lead_ids
+                lead_requirements = block.requirements
         elif isinstance(card, CommuteCard):
             sources.extend(_commute_sources(card, next_id))
         notes.append(CardStatusNote(card.kind, card.title, card.status, card.message, to_confirm))
@@ -481,7 +791,29 @@ def build_answer_input(cards: Sequence[Card], data_as_of: date | None) -> Answer
                 text=f"데이터 기준일 {data_as_of.isoformat()} (마지막으로 게시된 데이터 배치)",
             )
         )
-    return AnswerInput(tuple(sources), tuple(notes), data_as_of, as_of_id)
+    if lead_lines:
+        # 경쟁률 비교 요약은 맨 끝 번호로 싣는다 (카드 근거 번호는 카드 순서 그대로).
+        # 숫자 근거가 아니다: 수치는 범위 합계 근거(lead_ids)에서 확인한다(validate_draft).
+        competition_lead = next_id()
+        sources.append(
+            AnswerCitation(
+                id=competition_lead,
+                kind="competition",
+                title=LEAD_TITLE,
+                text=f"{LEAD_TITLE} | " + " ".join(lead_lines),
+            )
+        )
+        lead_citations = tuple((competition_lead, *ids) for ids in lead_ids)
+    return AnswerInput(
+        tuple(sources),
+        tuple(notes),
+        data_as_of,
+        as_of_id,
+        competition_lead=competition_lead,
+        competition_lead_lines=lead_lines,
+        competition_lead_citations=lead_citations,
+        lead_requirements=lead_requirements,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -572,6 +904,16 @@ ANSWER_INSTRUCTIONS = (  # 고정 지시문: 요청마다 같아야 프롬프트
     "는다.\n"
     "7. sources에 없는 내용(일반 상식, 다른 공고, 법령 해"
     "설, 일정 예측)을 덧붙이지 않는다.\n"
+    "8. 경쟁률 먼저. text가 '경쟁률 비교 요약'으로 시작하는 competition source가 있으면 "
+    "사용자는 경쟁률을 물었다. 답변 첫 문장(section '요약')에서 그 요약처럼 범위별 종합 "
+    "경쟁률을 지역·비교 기간·공고 수와 함께 바로 말하고, 요약 source와 그 범위의 competition "
+    "source(범위 합계)를 함께 인용한다. 요약 source는 숫자 근거가 아니어서 요약만 인용한 수치 "
+    "문장은 검증에 걸린다. 경쟁률 값은 그 값의 범위 이름 바로 뒤에 쓴다(예: '신혼부부 "
+    "특별공급은 1.88대 1'). 범위가 둘 이상이면 한 문장에서 나란히 쓰고, 다음 문장에서 요약에 "
+    "적힌 대로(표본 단서 포함) 어느 쪽이 높은지 쓴다. '표본 적음'이 붙은 값은 그렇게 밝히고 "
+    "유사 지역까지 넣은 값도 함께 쓴다(둘 다 빠뜨리지 않는다). 범위 이름 '<유형> · <지역>만'은 "
+    "'<지역>만 보면 <유형>은'처럼 풀어 쓴다. 확인 항목·정정 안내는 그 뒤에 쓰고, 질문과 "
+    "관계가 적으면 짧게 줄인다.\n"
     "\n"
     "[형식]\n"
     "- section은 '요약', '확인 항목', '소득·증빙', '"
@@ -579,8 +921,8 @@ ANSWER_INSTRUCTIONS = (  # 고정 지시문: 요청마다 같아야 프롬프트
     "tion의 문장은 이어서 쓰고, 순서는 요약 → 확인 항목 → 소"
     "득·증빙 → 정정 → 경쟁률 → 통근 → 기타로 한다. 해당 자료"
     "가 없는 section은 쓰지 않는다.\n"
-    "- 요약은 1~2문장으로, 어떤 공고의 어떤 항목을 확인하면 되는"
-    "지 말한다. 요약 문장도 근거 번호를 단다.\n"
+    "- 요약은 1~3문장이다. 경쟁률 비교 요약 source가 있으면 경쟁률을 직접 말하고(규칙 8), "
+    "없으면 어떤 공고의 어떤 항목을 확인하면 되는지 말한다. 요약 문장도 근거 번호를 단다.\n"
     "- 문장은 존댓말 평서문이고 한 문장에 한 가지 사실만 담는다. "
     "전체 4~12문장.\n"
     "- 공고 문구는 짧게 요약하고 공고번호와 쪽, 항목을 함께 쓴다."
@@ -601,8 +943,12 @@ ANSWER_INSTRUCTIONS = (  # 고정 지시문: 요청마다 같아야 프롬프트
     '"경쟁률 비교(세종) | 범위 일반공급 1순위 | 비교 공고 2건'
     " | 총공급 100세대 | 총접수 380건 | 종합 경쟁률 3.8"
     '0대 1 (총접수÷총공급) | 비교 기간: 2024.01 ~ 2026.10 (공고 2건)"}\n'
+    '{"id":4,"kind":"competition","text":"경쟁률 비교 요약 | 세종 기준 경쟁률은 '
+    '일반공급 1순위 3.80대 1(공고 2건, 2024.01 ~ 2026.10)입니다."}\n'
     "출력:\n"
-    '{"sentences":[{"section":"요약","text"'
+    '{"sentences":[{"section":"요약","text":"세종 일반공급 1순위 경쟁률은 비교 기간 '
+    '2024.01 ~ 2026.10, 공고 2건 기준 3.80대 1입니다.","citations":[4,3]},'
+    '{"section":"요약","text"'
     ':"공고 2025000123의 신혼부부 특별공급 신청자격 항목을 '
     '정정공고 v2 문구 기준으로 확인하시면 됩니다.","citatio'
     'ns":[1]},{"section":"확인 항목","text":"'
@@ -856,6 +1202,8 @@ def _family_problems(bare: str, cited: Sequence[AnswerCitation], scopes: set[str
     if families and named and not (named & families):
         problems.append("family_mislabel")
     cited_scopes = {s.scope for s in cited if s.kind == "competition" and s.scope}
+    # 요청 지역만의 범위('신생아 특별공급 · 세종만')는 글에서 '신생아 특별공급'으로 불러도 맞다.
+    cited_scopes |= {pair[0] for c in cited_scopes if (pair := split_region_only_label(c))}
     named_scopes = {label for label in scopes if label in bare}
     # 긴 범위 이름이 짧은 이름을 품으면(예: '특별공급 합계' ⊃ '특별공급') 긴 쪽만 본다.
     named_scopes = {a for a in named_scopes if not any(a != b and a in b for b in named_scopes)}
@@ -912,7 +1260,13 @@ def validate_draft(
 
     by_id = {s.id: s for s in answer_input.sources}
     numbers_by_id = {s.id: source_numbers(s.text) for s in answer_input.sources}
+    # '경쟁률 비교 요약'은 여러 범위 수치를 한 글에 모은 안내용 근거라서 숫자 근거로 치지 않는다.
+    # 수치 문장은 범위 합계 근거(범위·계열·비교 기간이 붙은 근거)를 인용해야 아래 범위·기간
+    # 검사를 받는다.
+    if answer_input.competition_lead is not None:
+        numbers_by_id[answer_input.competition_lead] = set()
     scopes = {s.scope for s in answer_input.sources if s.kind == "competition" and s.scope}
+    names = _ScopeNames.of(answer_input.sources)
     if not draft.sentences:
         add("empty_answer")
     cited_any = False
@@ -942,8 +1296,11 @@ def validate_draft(
             allowed = set().union(*(numbers_by_id[i] for i in known))
             if not all(is_grounded(t, allowed) for t in tokens):
                 add("ungrounded_number")
-            for code in _family_problems(bare, [by_id[i] for i in sorted(known)], scopes):
+            cited = [by_id[i] for i in sorted(known)]
+            for code in _family_problems(bare, cited, scopes):
                 add(code)
+            if _ratio_mislabeled(bare, cited, names):
+                add("ratio_mislabel")
             # 범위 합계 근거로 경쟁률을 말하면 그 범위의 비교 기간을 밝힌다. 지시문은 같은
             # 문장을 요구하지만, 같은 근거를 인용한 다른 문장("비교 기간은 …입니다 [3]. 이 기간
             # 경쟁률은 … [3]")에 밝혀도 통과시킨다(좋은 답변이 대체 답변으로 떨어지지 않게).
@@ -976,6 +1333,8 @@ def validate_draft(
 
     if answer_input.sources and draft.sentences and not cited_any:
         add("no_citations")
+    if lead_missing(draft, answer_input):
+        add("missing_competition_lead")
     if period_needed - period_stated:
         add("missing_period")
     # 정정 근거가 있으면 답변 어딘가에, 그리고 정정 근거를 인용했다면 그 근거를 인용한 문장 중
@@ -986,6 +1345,153 @@ def validate_draft(
     if answer_input.missing and not [m for m in draft.missing_info if m.strip()]:
         add("missing_info_absent")
     return problems
+
+
+# 'N대 1' 꼴의 경쟁률 값 (범위 이름과 짝지어 보는 값)
+_RATIO_VALUE = re.compile(r"(?<![\d.])(\d+(?:\.\d+)?)\s*대\s*1(?![\d.])")
+
+
+@dataclass(frozen=True)
+class _ScopeNames:
+    """경쟁률 범위를 글에서 부르는 이름들 → 범위 이름(넓힌 범위·유형 이름).
+
+    - 범위 이름 그대로('신혼부부 특별공급', '특별공급 합계(요청 유형)'), 꼬리 '(요청 유형)'을
+      뗀 이름.
+    - 요청 지역만의 범위('신생아 특별공급 · 세종만')는 그 넓힌 범위 이름으로 본다.
+    - 질문 추출기의 공급 유형 낱말('신혼부부', '신생아', '신혼 특공' …) 중 범위 이름과 같은 유형.
+    allowed: 범위 이름 → 그 이름으로 불러도 되는 근거 범위들(범위, 그 범위의 요청 지역만 범위).
+    """
+
+    aliases: tuple[tuple[str, str], ...]  # (글에 나오는 이름, 범위 이름), 긴 이름 먼저
+    allowed: Mapping[str, frozenset[str]]
+
+    @staticmethod
+    def of(sources: Sequence[AnswerCitation]) -> _ScopeNames:
+        allowed: dict[str, set[str]] = {}
+        for s in sources:
+            if s.kind != "competition" or not s.scope:
+                continue
+            pair = split_region_only_label(s.scope)
+            base = pair[0] if pair else s.scope
+            allowed.setdefault(base, set()).add(s.scope)
+        aliases: dict[str, str] = {}
+        for base in allowed:
+            aliases.setdefault(base, base)
+            short = base.replace(REQUESTED_TOTAL_MARK, "").strip()
+            if short:
+                aliases.setdefault(short, base)
+            for region_only in allowed[base]:
+                aliases.setdefault(region_only, base)
+        for keyword, name in SUPPLY_TYPE_KEYWORDS:
+            if name in allowed:
+                aliases.setdefault(keyword, name)
+        ordered = tuple(sorted(aliases.items(), key=lambda kv: -len(kv[0])))
+        return _ScopeNames(ordered, {k: frozenset(v) for k, v in allowed.items()})
+
+    def find(self, text: str) -> list[tuple[int, int, str]]:
+        """글에 나온 범위 이름들 (시작, 끝, 범위 이름). 겹치면 긴 이름만."""
+        hits: list[tuple[int, int, str]] = []
+        for alias, base in self.aliases:
+            start = text.find(alias)
+            while start >= 0:
+                hits.append((start, start + len(alias), base))
+                start = text.find(alias, start + 1)
+        hits.sort(key=lambda h: (h[0], -(h[1] - h[0])))
+        found: list[tuple[int, int, str]] = []
+        covered = -1
+        for start, end, base in hits:
+            if start < covered:
+                continue
+            covered = end
+            found.append((start, end, base))
+        return found
+
+
+def _paired_ratios(bare: str, names: _ScopeNames) -> list[tuple[Decimal, str | None]]:
+    """문장의 'N대 1' 값마다 그 값이 가리키는 범위 이름 (못 정하면 None).
+
+    값 바로 앞의 범위 이름(사이에 다른 경쟁률 값이 없을 때)을 먼저 보고, 없으면 바로 뒤의 이름
+    ('1.88대 1인 신혼부부 특별공급보다')을 본다.
+    """
+    found = names.find(bare)
+    ratios = [(m.start(), m.end(), m.group(1)) for m in _RATIO_VALUE.finditer(bare)]
+    paired: list[tuple[Decimal, str | None]] = []
+    for idx, (start, end, token) in enumerate(ratios):
+        value = _as_decimal(token)
+        if value is None:
+            continue
+        prev_end = ratios[idx - 1][1] if idx > 0 else -1
+        next_start = ratios[idx + 1][0] if idx + 1 < len(ratios) else len(bare) + 1
+        before = [n for n in found if prev_end <= n[0] and n[1] <= start]
+        after = [n for n in found if end <= n[0] and n[1] <= next_start]
+        if before:
+            paired.append((value, before[-1][2]))
+        elif after:
+            paired.append((value, after[0][2]))
+        else:
+            paired.append((value, None))
+    return paired
+
+
+def _ratio_mislabeled(bare: str, cited: Sequence[AnswerCitation], names: _ScopeNames) -> bool:
+    """경쟁률 값이 그 앞(또는 뒤)에 쓴 범위 이름의 근거에 없는가.
+
+    예: 신혼부부·신생아 근거를 함께 인용하고 '신혼부부 특별공급은 4.00대 1, 신생아 특별공급은
+    1.88대 1'처럼 값을 뒤바꾼 문장. 숫자는 인용한 근거 어딘가에 있어 ungrounded_number로는
+    걸리지 않는다. 이름을 못 정한 값은 보지 않는다.
+    """
+    if not names.aliases:
+        return False
+    for value, base in _paired_ratios(bare, names):
+        if base is None:
+            continue
+        scopes = names.allowed.get(base, frozenset())
+        if not any(
+            s.kind == "competition" and s.scope in scopes and value in source_numbers(s.text)
+            for s in cited
+        ):
+            return True
+    return False
+
+
+def _stated_values(
+    sentence: DraftSentence, requirement: LeadRequirement, names: _ScopeNames
+) -> set[Decimal]:
+    """문장이 그 범위 이름으로(또는 이름 없이) 밝히고 근거를 인용한 그 범위의 경쟁률 값들."""
+    bare = _MARKER.sub("", sentence.text)
+    ids = set(sentence.citations) | {int(m) for m in _MARKER.findall(sentence.text)}
+    if not ids & requirement.ids:
+        return set()
+    return {
+        value
+        for value, base in _paired_ratios(bare, names)
+        if value in requirement.values and base in (None, requirement.label)
+    }
+
+
+def lead_missing(draft: AnswerDraft, answer_input: AnswerInput) -> bool:
+    """경쟁률을 물은 답변(경쟁률 카드 ok)이 첫머리에서 경쟁률을 직접 말하지 않았는가.
+
+    - 첫 문장은 밝혀야 할 범위 중 하나의 종합 경쟁률을 그 범위 이름·근거와 함께 말한다.
+    - 첫 (밝힐 값 수 + 2)문장 안에서 범위마다 경쟁률을 말한다. 요청 지역만 값과 유사 지역까지
+      넓힌 값이 둘 다 있으면 둘 다.
+    정정·확인 항목 안내가 먼저 오고 경쟁률이 뒤로 밀린 답변을 걸러 낸다(카드 수치로 만든
+    대체 답변은 첫 문장이 비교 요약이라 통과한다). 값과 범위 이름이 어긋난 문장은 세지 않는다.
+    """
+    requirements = answer_input.lead_requirements
+    if len(requirements) < LEAD_CHECK_MIN_SCOPES or not draft.sentences:
+        return False
+    names = _ScopeNames.of(answer_input.sources)
+    if not any(_stated_values(draft.sentences[0], r, names) for r in requirements):
+        return True
+    window = draft.sentences[: sum(len(r.values) for r in requirements) + 2]
+    for r in requirements:
+        stated: set[Decimal] = set()
+        for s in window:
+            stated |= _stated_values(s, r, names)
+        if stated != set(r.values):
+            return True
+    return False
 
 
 def guard_texts(draft: AnswerDraft) -> list[str]:
@@ -1060,6 +1566,20 @@ def fallback_answer(
     sentences.sort(key=lambda d: order.index(d["section"]))
     if first_notice is not None:
         sentences.insert(0, {"section": "요약", "text": intro, "citations": [first_notice.id]})
+    # 경쟁률을 물었으면 카드 수치로 만든 비교 요약을 맨 앞에 둔다(LLM 없이도 직접 답).
+    lead = next((s for s in answer_input.sources if s.id == answer_input.competition_lead), None)
+    if lead is not None:
+        sentences = [d for d in sentences if d["citations"] != [lead.id]]
+        cites = answer_input.competition_lead_citations
+        lead_lines = [
+            {
+                "section": "요약",
+                "text": line,
+                "citations": list(cites[i]) if i < len(cites) else [lead.id],
+            }
+            for i, line in enumerate(answer_input.competition_lead_lines)
+        ]
+        sentences = lead_lines + sentences
     missing: list[str] = []
     for c in answer_input.cards:
         if c.status is not CardStatus.OK and c.message:

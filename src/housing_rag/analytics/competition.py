@@ -56,11 +56,17 @@
   region_stats에는 KOSIS 원값(그 달 순이동)을 그대로 두고 합은 여기서(latest_stats_before) 낸다.
 - 거리가 similar_region_max_distance(기본 1.5, z-점수 RMS 단위)보다 먼 지역은 쓰지 않는다.
   넓힐 지역이 없으면 가장 가까운 후보와 그 거리를 참고에 적는다.
+- 유사 지역으로 넓힌 범위라도 요청 지역에 비교 가능 공고가 1건 이상 있으면, 요청 지역만의 값을
+  따로 싣는다(ScopeResult.requested_region_result → combine_groups가 '<범위> · <지역>만' 범위로
+  넓힌 범위 바로 뒤에 둔다). "세종만 4.00대 1(공고 1건, 표본 적음), 유사 지역 포함 1.16대 1
+  (10건)"처럼 둘 다 말할 수 있게 한다. 같은 범위(같은 공급 유형 집합)의 부분 집합이라 계열·
+  집계 단위·제외 규칙은 넓힌 범위와 같다. 표본 기준보다 적다는 참고(REGION_ONLY_NOTE)를 붙인다.
 """
 
 from __future__ import annotations
 
 import math
+import re
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field, replace
@@ -127,6 +133,37 @@ PERIOD_CHANGE_HINT_MCP = (
 )
 
 WindowSource = Literal["default", "question", "all"]
+
+# 일부 유형만 물었을 때의 계열 합계 범위 이름 꼬리 ('특별공급 합계(요청 유형)')
+REQUESTED_TOTAL_MARK = "(요청 유형)"
+
+# 유사 지역으로 넓힌 범위의 '요청 지역만' 값 (범위 이름: '<범위> · <지역>만')
+REGION_ONLY_SEPARATOR = " · "
+REGION_ONLY_SUFFIX = "만"
+_REGION_ONLY_LABEL = re.compile(
+    rf"^(?P<base>.+){re.escape(REGION_ONLY_SEPARATOR)}(?P<region>[가-힣 ]+){REGION_ONLY_SUFFIX}$"
+)
+
+
+def region_only_label(base: str, region: str) -> str:
+    """'신생아 특별공급' + '세종' → '신생아 특별공급 · 세종만'."""
+    return f"{base}{REGION_ONLY_SEPARATOR}{region}{REGION_ONLY_SUFFIX}"
+
+
+def split_region_only_label(label: str | None) -> tuple[str, str] | None:
+    """region_only_label의 역. 요청 지역만의 범위 이름이면 (기본 범위 이름, 지역), 아니면 None."""
+    if not label:
+        return None
+    m = _REGION_ONLY_LABEL.match(label)
+    return (m.group("base"), m.group("region")) if m else None
+
+
+def region_only_note(region: str, n: int, min_samples: int) -> str:
+    """요청 지역만의 값에 붙이는 참고 (표본이 기준보다 적다)."""
+    return (
+        f"{region}만 계산한 값입니다. 비교 가능 공고가 {n}건으로 기준 {min_samples}건보다 "
+        "적어 표본이 적습니다(참고용)."
+    )
 
 
 def lookback_start(as_of: date, years: int) -> date:
@@ -311,6 +348,8 @@ class CompetitionScope:
     family: str  # 공급 계열. 예: '일반공급', '특별공급'
     supply_types: tuple[str, ...]  # 더하는 표준명 (별칭표 순서)
     family_total: bool = False  # 같은 계열 여러 유형의 합계 범위인가
+    # 유사 지역으로 넓힌 범위의 '요청 지역만' 값이면 그 지역 (label: '<범위> · <지역>만')
+    region_only: str | None = None
 
     @property
     def supply_type_set(self) -> frozenset[str]:
@@ -319,10 +358,15 @@ class CompetitionScope:
 
 @dataclass(frozen=True)
 class ScopeResult(CompetitionResult):
-    """비교 범위 하나의 결과 + 실제 비교한 공고의 공고일 최소·최대 (비교 공고가 없으면 None)."""
+    """비교 범위 하나의 결과 + 실제 비교한 공고의 공고일 최소·최대 (비교 공고가 없으면 None).
+
+    requested_region_result: 유사 지역으로 넓혔고 요청 지역에 비교 가능 공고가 1건 이상이면
+    요청 지역만의 결과(같은 공급 유형 집합, 지역 하나, 확장 없음). 그 밖에는 None.
+    """
 
     period_start: date | None = None
     period_end: date | None = None
+    requested_region_result: ScopeResult | None = None
 
 
 def result_period(result: CompetitionResult) -> tuple[date | None, date | None]:
@@ -419,7 +463,7 @@ def plan_scopes(names: Iterable[str], mapper: SupplyTypeMapper) -> tuple[Competi
         summable = tuple(m for m in members if not mapper.is_residual(m))
         if len(summable) > 1:
             whole = not requested or family in whole_families
-            label = f"{family} 합계" if whole else f"{family} 합계(요청 유형)"
+            label = f"{family} 합계" if whole else f"{family} 합계{REQUESTED_TOTAL_MARK}"
             scopes.append(CompetitionScope(label, family, summable, family_total=True))
         scopes.extend(CompetitionScope(m, family, (m,)) for m in members)
     return tuple(scopes)
@@ -489,12 +533,15 @@ def combine_groups(
         ] or non_empty
     else:
         kept = [computed[0]]
-    groups = tuple(CompetitionGroup(sc, r) for sc, r in kept)
+    groups = tuple(_with_region_only_groups(kept))
     primary = groups[0]
 
     notes = list(primary.result.notes)
-    families = list(dict.fromkeys(g.scope.family for g in groups))
-    if len(groups) > 1:
+    # 요청 지역만의 범위는 넓힌 범위의 부분 값이라 '유형별 값' 안내·범위 줄에 넣지 않는다
+    # (카드·MCP는 groups로 그 값을 보여 준다).
+    main = [g for g in groups if g.scope.region_only is None]
+    families = list(dict.fromkeys(g.scope.family for g in main))
+    if len(main) > 1:
         if len(families) > 1:
             notes.append(
                 f"{'과 '.join(families)}은 한 분모로 합치지 않고 계열마다 따로 계산했습니다. "
@@ -502,7 +549,7 @@ def combine_groups(
             )
         else:
             notes.append(f"위 경쟁률은 '{primary.label}' 값이고, 유형별 값은 아래와 같습니다.")
-        notes.extend(_group_line(g, primary.result) for g in groups[1:])
+        notes.extend(_group_line(g, primary.result) for g in main[1:])
     if any(g.scope.family == GENERAL_FAMILY and g.result.included_notice_ids for g in groups):
         notes.append(TRANSFER_NOTE)
     starts = [g.period_start for g in groups if g.period_start is not None]
@@ -527,6 +574,30 @@ def combine_groups(
         period_end=primary.period_end,
         groups=groups,
     )
+
+
+def _with_region_only_groups(
+    kept: Sequence[tuple[CompetitionScope, CompetitionResult]],
+) -> list[CompetitionGroup]:
+    """범위마다 그룹을 만들고, 유사 지역으로 넓힌 범위 바로 뒤에 요청 지역만의 그룹을 둔다."""
+    groups: list[CompetitionGroup] = []
+    for scope, result in kept:
+        groups.append(CompetitionGroup(scope, result))
+        alone = getattr(result, "requested_region_result", None)
+        if alone is None or not alone.regions:
+            continue
+        region = alone.regions[0]
+        groups.append(
+            CompetitionGroup(
+                replace(
+                    scope,
+                    label=region_only_label(scope.label, region),
+                    region_only=region,
+                ),
+                alone,
+            )
+        )
+    return groups
 
 
 def compute_scopes(
@@ -876,6 +947,38 @@ def compare_notice_summaries(
                 )
             )
 
+    result = _scope_result(
+        chosen,
+        by_region,
+        aggregation_unit=aggregation_unit,
+        as_of=as_of,
+        expansion_reason=expansion_reason,
+        notes=notes,
+    )
+    if target_region is not None and expansion_reason is not None and n_target > 0:
+        # 넓힌 값만 보이면 "세종은 몇 대 1인가"에 답할 수 없다. 요청 지역만의 값도 싣는다.
+        alone = _scope_result(
+            [target_region],
+            by_region,
+            aggregation_unit=aggregation_unit,
+            as_of=as_of,
+            expansion_reason=None,
+            notes=[region_only_note(target_region, n_target, min_samples)],
+        )
+        result = replace(result, requested_region_result=alone)
+    return result
+
+
+def _scope_result(
+    chosen: Sequence[str],
+    by_region: dict[str, list[NoticeSummary]],
+    *,
+    aggregation_unit: str,
+    as_of: date,
+    expansion_reason: str | None,
+    notes: Sequence[str],
+) -> ScopeResult:
+    """고른 지역들의 공고 요약 → 결과. 비교 불가 사유가 있는 공고는 제외 목록으로."""
     included: list[NoticeSummary] = []
     exclusions: list[Exclusion] = []
     for region in chosen:
@@ -1056,7 +1159,12 @@ def period_not_widened_note(
     - 대표 범위는 충분하고 다른 범위만 모자라면 그 범위 이름을 밝힌 짧은 한 줄만 쓴다.
     - 모자란 범위가 없으면 None.
     """
-    short = [g for g in groups if g.result.sample_size < min_samples]
+    # 요청 지역만의 범위는 원래 표본이 적다는 뜻으로 싣는 값이라 여기서 세지 않는다.
+    short = [
+        g
+        for g in groups
+        if g.result.sample_size < min_samples and getattr(g.scope, "region_only", None) is None
+    ]
     if not short:
         return None
     primary = groups[0]

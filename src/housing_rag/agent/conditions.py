@@ -64,17 +64,27 @@ REGION_ALIASES: tuple[tuple[str, tuple[str, ...]], ...] = (
 
 # 키워드 → 원문 기준 공급 유형명. 경쟁률 적재 데이터(sources.competition_api)에 있는 유형을
 # 모두 받는다: 특별공급 8개 유형 + 일반공급(1순위·2순위는 아래 _GENERAL_RANK).
+# 띄어 쓴 표기('생애 최초', '기관 추천')와 줄임말('신혼 특공')도 받는다. 키워드는 부분 문자열로
+# 찾으므로 다른 낱말 속에 흔히 들어가는 줄임말('생초' 등)은 '특공'이 붙은 꼴만 넣는다.
 SUPPLY_TYPE_KEYWORDS: tuple[tuple[str, str], ...] = (
     ("신혼부부", "신혼부부 특별공급"),
+    ("신혼 특공", "신혼부부 특별공급"),
+    ("신혼특공", "신혼부부 특별공급"),
+    ("신혼 특별공급", "신혼부부 특별공급"),
     ("생애최초", "생애최초 특별공급"),
+    ("생애 최초", "생애최초 특별공급"),
+    ("생초 특공", "생애최초 특별공급"),
+    ("생초특공", "생애최초 특별공급"),
     ("다자녀", "다자녀가구 특별공급"),
     ("노부모", "노부모부양 특별공급"),
     ("기관추천", "기관추천 특별공급"),
+    ("기관 추천", "기관추천 특별공급"),
     ("이전기관", "이전기관 특별공급"),
     ("이전 기관", "이전기관 특별공급"),
     ("신생아", "신생아 특별공급"),
     ("청년", "청년 특별공급"),
     ("일반공급", "일반공급"),
+    ("일반 공급", "일반공급"),
 )
 GENERAL_UMBRELLA = "일반공급"
 GENERAL_SECOND_RANK = "일반공급 2순위"
@@ -124,7 +134,53 @@ HOUSEHOLD_PATTERNS: tuple[tuple[str, str], ...] = (
     (r"프리랜서", "프리랜서 소득"),
 )
 
-COMPETITION_KEYWORDS = ("경쟁률", "경쟁", "당첨 가능", "접수 건수", "청약 결과")
+COMPETITION_KEYWORDS = (
+    "경쟁률",
+    "경쟁율",
+    "당첨 가능",
+    "접수 건수",
+    "접수건수",
+    "청약 결과",
+    "접수 결과",
+    "청약 성적",
+    "신청자 수",
+    "신청자수",
+    "지원자 수",
+    "청약자 수",
+    "치열",
+)
+# 경쟁률 의도를 드러내는 표현 (LLM 추출기가 시간 초과로 빠졌을 때도 경쟁률 카드가 나오도록).
+# - '경쟁'('경쟁이 세', '경쟁 붙어')은 받되 '경쟁력'(가격 경쟁력 등)은 뺀다.
+# - '몇 대 1', '몇대몇', '3대 1', '2.5:1'. '1대1 상담'·'1:1 문의'는 경쟁률이 아니다.
+# - '몇 명이나 신청', '얼마나 몰렸', '사람 많이 몰려'
+_COMPETITION_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(r"경쟁(?!력)"),
+    re.compile(r"몇\s*(?:대|:)\s*(?:1|일|몇)"),
+    re.compile(
+        r"(?<![\d.])\d+(?:\.\d+)?\s*(?:대|:)\s*1(?![\d.])"
+        r"(?!\s*(?:상담|문의|코칭|과외|면담|매칭|관리|케어|맞춤|대화|채팅|수업|레슨))"
+    ),
+    re.compile(r"몇\s*(?:명|건|세대)\S{0,3}\s*(?:이나\s*)?(?:신청|지원|접수|넣|몰|청약)"),
+    re.compile(r"얼마나\s*(?:몰|많이\s*(?:신청|지원|넣|접수|몰))"),
+    # '몰렸다'는 청약·접수·신청한 사람이 몰렸다는 말일 때만 ('역세권에 몰려 있는 단지',
+    # '청약홈 접속이 몰리는 시간'은 아니다).
+    re.compile(
+        r"(?:청약자|신청자|지원자|접수자|사람|청약|접수|신청)\S{0,2}\s*"
+        r"(?:많이\s*)?(?:몰렸|몰려|몰리)"
+    ),
+    # '신혼부부 특공 미달 났어?'. '소득 기준 미달'은 경쟁률 이야기가 아니다.
+    re.compile(r"(?:청약|접수|공급|특공|순위)\S{0,4}\s*미달"),
+)
+# 'A랑 B 비교', '어디가 더 높아'. 공급 유형이나 지역이 둘 이상일 때만 경쟁률 비교로 본다.
+# 자격·요건·서류 같은 말이 함께 있으면 조건 비교라서 경쟁률 의도로 보지 않는다.
+# '차이(점)'·'대비'는 자격·물량 차이를 묻는 말이 흔해 넣지 않는다(경쟁률 낱말이 함께 있으면
+# 위 키워드로 잡힌다). '뭐가 더 나아/유리해', '어디가 더 살기 좋아'도 경쟁률 질문이 아니다.
+# '더 세(다)'는 '더 세종…', '더 세대…'와 구별한다.
+_COMPARE_WORDS = re.compile(r"비교|견줘|더\s*(?:높|낮|세(?![종대])|치열|빡|많이\s*몰|몰)")
+_NOT_COMPETITION_COMPARE = re.compile(
+    r"자격|요건|조건|기준|소득|자산|서류|배점|가점|청약\s*통장|통장|신청\s*방법|일정|혜택|대출|"
+    r"금리|분양가|가격|면적|평형|물량|공급량|세대\s*수"
+)
 SIMILAR_REGION_KEYWORDS = ("비슷한 지역", "유사 지역", "유사한 지역", "다른 지역", "인근 지역")
 # 통근 의도: "통근·출퇴근"은 그 자체로 경로 요청이다. "직장·회사·출근"은 소득 질문
 # ("직장 소득", "회사 연봉")에도 흔히 나오므로 경로 단어와 함께 나올 때만 통근 요청으로 본다.
@@ -210,6 +266,45 @@ def _find_region(text: str) -> str | None:
     return best[1] if best else None
 
 
+def _find_regions(text: str) -> tuple[str, ...]:
+    """질문에 나온 지역 전부 (나온 순서, 중복 제거). 같은 위치면 표에서 앞선 표기만 센다.
+
+    "경기도 광주시"는 '경기 광주' 하나다(같은 위치의 '경기'는 더 긴 표기에 묻힌다).
+    """
+    hits: list[tuple[int, int, str]] = []  # (시작, -길이, 표준명)
+    for canonical, aliases in REGION_ALIASES:
+        for alias in aliases:
+            hits.extend((pos, -len(alias), canonical) for pos in _alias_positions(text, alias))
+    hits.sort()
+    found: list[tuple[int, str]] = []
+    covered_until = -1
+    for pos, neg_len, canonical in hits:
+        if pos < covered_until:
+            continue
+        covered_until = pos - neg_len
+        found.append((pos, canonical))
+    return _ordered_unique(found)
+
+
+def wants_competition_text(
+    text: str, *, supply_types: tuple[str, ...] = (), regions: tuple[str, ...] = ()
+) -> bool:
+    """질문이 경쟁률(접수 실적)을 묻는가. 규칙 기반 추출기의 경쟁률 의도 판단.
+
+    - 경쟁률 낱말(COMPETITION_KEYWORDS)이나 표현(_COMPETITION_PATTERNS: '몇 대 1', '경쟁 치열',
+      '얼마나 몰렸어')이 있으면 참.
+    - 'A랑 B 비교', '어디가 더 높아'처럼 비교하는 말은 공급 유형이나 지역이 둘 이상이고,
+      자격·요건·서류처럼 다른 것을 비교하는 말이 없을 때만 참.
+    """
+    if _contains_any(text, COMPETITION_KEYWORDS):
+        return True
+    if any(p.search(text) for p in _COMPETITION_PATTERNS):
+        return True
+    if len(supply_types) < 2 and len(regions) < 2:
+        return False
+    return bool(_COMPARE_WORDS.search(text)) and not _NOT_COMPETITION_COMPARE.search(text)
+
+
 def canonical_region(value: str | None) -> str | None:
     """LLM·화면 입력 지역명을 표준 지역명으로 맞춘다. 표에 없는 지역은 입력 그대로 둔다."""
     if not value or not value.strip():
@@ -278,7 +373,9 @@ class RuleBasedExtractor:
                 situations.append((m.start(), label))
 
         wants_similar = _contains_any(text, SIMILAR_REGION_KEYWORDS)
-        wants_competition = wants_similar or _contains_any(text, COMPETITION_KEYWORDS)
+        wants_competition = wants_similar or wants_competition_text(
+            text, supply_types=supply, regions=_find_regions(region_text)
+        )
         wants_commute = _wants_commute(text, destination)
         wants_childcare = _contains_any(text, CHILDCARE_KEYWORDS)
 
@@ -815,7 +912,19 @@ class OpenAIExtractor:
         outcome = ExtractionOutcome("fallback", reason, attempts)
         self._note(outcome)
         _log.warning("조건 추출 LLM 대체 경로: reason=%s attempts=%d", reason, attempts)
-        return self._fallback.extract(question), outcome
+        conditions = self._fallback.extract(question)
+        # 대체 경로에서 카드가 빠졌을 때 원인을 가릴 수 있게 추출 결과 플래그만 남긴다
+        # (질문 원문·지역 이름·가구 조건은 남기지 않는다).
+        _log.info(
+            "규칙 기반 조건: wants_competition=%s supply_types=%d region=%s period=%s "
+            "wants_commute=%s",
+            conditions.wants_competition,
+            len(conditions.supply_types),
+            conditions.region is not None,
+            conditions.period_from is not None or conditions.period_to is not None,
+            conditions.wants_commute,
+        )
+        return conditions, outcome
 
     def _note(self, outcome: ExtractionOutcome) -> None:
         key = "llm" if outcome.source == "llm" else f"fallback:{outcome.reason}"

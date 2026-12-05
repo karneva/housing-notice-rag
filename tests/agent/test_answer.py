@@ -15,6 +15,7 @@ import pytest
 
 from housing_rag.agent.answer import (
     ANSWER_INSTRUCTIONS,
+    LEAD_TITLE,
     AnswerDraft,
     AnswerInput,
     DraftDelta,
@@ -222,8 +223,12 @@ def test_build_answer_input_numbers_sources_in_card_order() -> None:
         "competition",
         "competition_note",
         "data",
+        "competition",  # 경쟁률 비교 요약: 카드 근거 번호를 바꾸지 않게 맨 끝
     ]
-    assert ai.data_as_of_source == kinds[-1][0]
+    assert ai.data_as_of_source == kinds[-2][0]
+    lead = ai.sources[-1]
+    assert ai.competition_lead == lead.id and lead.title == LEAD_TITLE
+    assert lead.text.startswith(f"{LEAD_TITLE} | ") and "3.80대 1" in lead.text
     first = ai.sources[0]
     assert (first.notice_id, first.notice_version, first.page_label, first.item_no) == (
         "2025000123",
@@ -277,7 +282,11 @@ def test_competition_groups_become_separate_scoped_sources() -> None:
         update={"groups": [general, special], "basis": "기준: 일반공급 1순위", "exclusions": []}
     )
     ai = build_answer_input([card], None)
-    families = [(s.scope, s.supply_family) for s in ai.sources if s.kind == "competition"]
+    families = [
+        (s.scope, s.supply_family)
+        for s in ai.sources
+        if s.kind == "competition" and s.id != ai.competition_lead
+    ]
     assert families == [
         ("일반공급 1순위", "일반공급"),
         ("일반공급 1순위", "일반공급"),
@@ -550,6 +559,7 @@ def test_competition_sources_carry_period_window_and_era_note() -> None:
         (4, "competition", "특별공급 합계", None),
         (5, "competition_note", None, None),  # 조회 기간
         (6, "competition_note", None, None),  # 제도 변화 안내
+        (7, "competition", None, None),  # 경쟁률 비교 요약 (범위 이름 없음, 맨 끝)
     ]
     assert "비교 기간: 2024.01 (공고 1건)" in ai.sources[0].text
     assert "비교 기간: 2023.12 ~ 2026.10 (공고 1건)" in ai.sources[2].text
