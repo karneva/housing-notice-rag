@@ -8,6 +8,13 @@ from housing_rag.deploy import sizing
 from housing_rag.domain import BlockKind, Chunk, DocumentKind, SourceDocument
 
 # search_path 둘째인 public의 인덱스(운영 HNSW 등)를 측정이 건드리지 않았는지 본다.
+# 세션이 임시 테이블을 처음 쓸 때 생기는 pg_temp_N·pg_toast_temp_N은 지워지지 않고 남는다.
+# 빈 DB(CI)에서는 테스트 도중에 새로 생길 수 있으니 빼고 비교한다.
+SCHEMAS_SQL = (
+    "SELECT nspname FROM pg_namespace "
+    r"WHERE nspname NOT LIKE 'pg\_temp\_%' AND nspname NOT LIKE 'pg\_toast\_temp\_%' "
+    "ORDER BY 1"
+)
 PUBLIC_INDEXES_SQL = (
     "SELECT c.relname, c.oid::bigint FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
     "WHERE n.nspname = 'public' AND c.relkind = 'i' ORDER BY 1"
@@ -119,10 +126,10 @@ def test_measure_storage_on_local_db(storage):
     ]
     try:
         conn.execute("SET max_parallel_maintenance_workers = 0")
-        before = conn.execute("SELECT count(*) FROM pg_namespace").fetchone()[0]
+        before = conn.execute(SCHEMAS_SQL).fetchall()
         public_before = conn.execute(PUBLIC_INDEXES_SQL).fetchall()
         m = sizing.measure_storage(conn, storage, 64, [doc], chunks, maintenance_work_mem="64MB")
-        after = conn.execute("SELECT count(*) FROM pg_namespace").fetchone()[0]
+        after = conn.execute(SCHEMAS_SQL).fetchall()
         public_after = conn.execute(PUBLIC_INDEXES_SQL).fetchall()
     finally:
         conn.close()
@@ -131,5 +138,5 @@ def test_measure_storage_on_local_db(storage):
     assert {"embedding", "text"} <= set(m.column_bytes) <= set(sizing.MEASURED_COLUMNS)
     assert m.column_bytes["embedding"] > 0
     assert m.column_bytes.get("search_tokens", 1) > 0  # 저장 tsvector 스키마일 때만 있다
-    assert before == after  # 임시 스키마를 지웠다
+    assert before == after  # 측정용 스키마를 지웠다
     assert public_before == public_after
