@@ -95,7 +95,7 @@ flowchart LR
 | 답변 | `agent/answer.py`, `agent/judgment.py`, `agent/guard.py` | 카드만 입력으로 받는다. 근거 없는 문장·숫자·판정 문장이 있으면 카드 기반 대체 답변을 낸다 |
 | 조립·서빙 | `composition.py`, `api/app.py`, `api/ops.py`, 저장소 루트의 `api/index.py` | 같은 조립 함수를 Vercel과 로컬에서 쓴다. DB 주소가 없으면 demo 모드. 운영 장치(비용 상한, 호출 제한, 의견, 데이터 범위)는 `api/ops.py`·`store/ops.py` |
 | MCP | `mcp/server.py` | `search_notice_evidence`, `get_competition_stats`, `get_commute_options`, `get_data_version` |
-| 배포 | `deploy/load_corpus.py`, `deploy/neon_plan.py`, `deploy/publish.py`, `deploy/sizing.py`, 루트의 `vercel.json`·`Dockerfile` | 로컬 게시본을 Neon으로 증분 게시한다. 용량은 실측해서 계획한다 |
+| 배포 | `deploy/load_corpus.py`, `deploy/neon_plan.py`, `deploy/publish.py`, `deploy/sizing.py`, `deploy/retention.py`, `deploy/refresh.py`, 루트의 `vercel.json`·`Dockerfile` | 로컬 게시본을 Neon으로 증분 게시한다. 용량은 실측해서 계획하고, 오래된 공고는 롤링 창으로 지운다. 주간 갱신이 새 공고를 싣는다 |
 
 모듈별 상세는 [docs/architecture.md](../../docs/architecture.md)에 있다.
 
@@ -411,6 +411,34 @@ tune의 1.000은 튜닝에 쓴 데이터라 일반화 수치가 아니다. holdo
 - Neo4j Aura Free(통근 그래프).
 - 운영 테이블(비용 합계, 호출 제한 창, 의견, 일별 소금)은 게시가 Neon에 만들지만 로컬에서 복사하지는 않는다.
 
+**데이터 갱신과 롤링 창** (`deploy/refresh.py`, `deploy/retention.py`, 절차는 [docs/runbook-refresh.md](../../docs/runbook-refresh.md))
+- 롤링 창: 공고 기준일(문서 공고일 중 가장 늦은 날)이 최근 N개월(기본 12) 창보다 이른 공고를 지운다.
+  - 공고, 문서, 공고 버전, 청크, 청크 닫힘 기록, 정정 안내를 한 트랜잭션에서 함께 지우고 검색 토큰 문서 빈도에서도 뺀다.
+  - 운영 테이블, 공고 목록, 게시 배치 기록은 그대로 둔다. 경쟁률은 따로 지정할 때만 지운다(경쟁률은 2022년부터 유지).
+  - 지울 공고가 25%를 넘거나 원격이 비게 되면 거부한다. 지우기 트랜잭션 안에서 다시 센다.
+  - 실행은 `publish_runs`(`kind='retention'`)에 남긴다. 지운 뒤 `VACUUM (ANALYZE)`를 하고 표별 `pg_total_relation_size`를 보고한다. 다시 돌리면 아무것도 쓰지 않는다.
+- 갱신: 실행마다 원격 게시본에서 씨앗을 받아 작업 DB를 새로 만든다(로컬의 별도 데이터베이스, CI에서는 서비스 컨테이너). 그 위에서 다음을 차례로 한다.
+  1. 새 공고 수집
+  2. 파싱·청킹·임베딩(캐시, 실행당 비용 상한)·적재
+  3. 경쟁률 교차 검증
+  4. 공고 목록 만들기
+  5. 창 계획과 게시 dry-run
+  6. 정리 → 게시 → '정정공고 검증 중' 표시 → 공고 목록 넣기
+  7. 확인(포인터, 데이터 기준일, 새 공고 검색, 반영한 정정공고의 게시 버전, HNSW·GIN 검색)
+
+  원격에 쓰는 단계는 앞의 검사가 모두 통과해야 시작한다. 다시 돌려도 결과가 같다.
+- 정정공고(정정 대상 문서가 적힌 것)는 항목 매핑을 사람이 확인한다. 저장소의 `data/corrections/mappings.json`에 그 문서의 매핑(교체·삭제·추가할 항목 번호)이 있으면 갱신이 작업 DB에서 `wiring.load_correction`으로 다음 공고 버전을 게시하고 같은 경로로 원격에 올린다. 매핑이 없으면 임베딩하지 않고 다음을 한다.
+  - 원격 `notice_versions`에 그 공고의 다음 버전을 `validating`(새 정정공고 검증 중)으로 쓴다. 게시는 이 행을 지우지 않고, 정정이 게시되면 `published`로 바뀐다.
+  - 보고 폴더에 매핑 서식(`correction-mappings.template.json`)을 남긴다. 정정공고 청크의 항목 번호와 공고의 현재 항목 번호가 들어 있다.
+  - 실행은 `needs_review` 상태, 종료 코드 4로 끝난다. 예약 실행이면 잡이 실패로 끝나 알림이 가고, 실행 화면에 `::warning::` 주석이 남는다.
+- 공고일이 오늘 + 7일보다 뒤인 문서는 파싱 오류로 보고 싣지 않는다(`needs_review`). 창의 끝도 오늘을 넘지 않는다. 잘못 읽은 미래 날짜가 창을 앞당겨 공고를 지우지 않게 하려는 것이다.
+- 창 길이는 "지운 뒤 크기 + 새 청크"가 717 MiB 안에 드는 가장 긴 창이다. 12개월부터 9개월까지 줄여 가며 고른다. 청크당 바이트는 실측값(3,977 B/청크)을 쓴다.
+- `.github/workflows/refresh.yml`은 저장소 변수 `REFRESH_ENABLED=true`일 때만 매주 월요일 03:00 KST에 돈다. 변수가 없으면 예약 실행은 건너뛰고, 수동 실행은 언제나 dry-run이다. 비밀값은 쓰는 단계의 env에만 둔다.
+- 공고 목록(주택명)은 원격 `notice_catalog` 테이블에도 둔다. 서빙은 10분마다 이 테이블을 읽고, 테이블 행이 패키지 파일 행보다 앞선다. 그래서 새 공고 이름은 다시 배포하지 않아도 찾는다. 테이블이 없으면 파일만 쓴다.
+- 2026-12-06 실제 Neon에 읽기 전용 dry-run(12개월 창): 데이터 기준일 2026-12-04, 창 시작 2025-12-04. 공고 328건 중 지울 공고는 0건이고 DB는 654.7 MiB다.
+  - 월별 청크로 낸 예측(654.3 MiB)이 실측과 맞는다.
+  - 다음 달 창이 2026-01-04로 밀리면 2025-12 공고 23건(10,218청크, 약 39 MiB)이 빠져 새 공고 자리가 생긴다.
+
 **API**
 - `POST /api/ask`: JSON으로 응답한다. 카드, 도구 호출 기록, 답변, 사용량이 들어간다.
 - `POST /api/ask/stream`: SSE로 응답한다. 이벤트 순서는 `conditions → card(준비되는 즉시) → cards_done → answer_delta… → answer_final → usage → done`이다.
@@ -557,6 +585,18 @@ vercel deploy --prod
 - 새 서빙 코드를 먼저 배포하고 그 뒤에 publish한다. 새 코드는 옛 스키마와 새 스키마를 모두 서빙하지만, 옛 코드는 새 스키마를 서빙하지 못한다.
 - 같은 범위로 다시 게시하면 달라진 공고만 옮긴다(공고별 지문 비교). 바뀐 것이 없으면 롤백한다.
 - 증분 게시를 여러 번 한 뒤 `search_token_df`가 커지면 `VACUUM FULL search_token_df`(수 초)로 줄인다.
+
+**데이터 갱신 (롤링 창 포함)**
+
+```powershell
+# 원격 롤링 창 미리 보기 (읽기 전용 연결. 창 길이별 예상 크기)
+.venv\Scripts\python.exe -m housing_rag.deploy.retention --dry-run --months 12
+# 갱신 dry-run (수집·파싱까지 하고 임베딩·원격 쓰기는 하지 않는다) → 실제 갱신
+.venv\Scripts\python.exe -m housing_rag.deploy.refresh --dry-run
+.venv\Scripts\python.exe -m housing_rag.deploy.refresh
+```
+
+- 정기 실행을 켜는 법과 필요한 GitHub 비밀값(`NEON_DIRECT_URL`, `OPENAI_API_KEY`, `DATA_GO_KR_SERVICE_KEY`), 문제가 생겼을 때의 절차는 [docs/runbook-refresh.md](../../docs/runbook-refresh.md)에 있다.
 - Windows PowerShell에서 `vercel env add`에 값을 파이프로 넘기면 BOM이 붙을 수 있다. 서버가 시작할 때 걷어 내지만(5장 사례 9), 넣을 때부터 피하는 편이 낫다.
 
 ## 8. 한계와 다음 단계
@@ -572,8 +612,19 @@ vercel deploy --prod
 - **평가셋 크기**: 세종 15건, 답이 있는 질문 69개, 범주당 6~9개, 답이 없는 질문 6개다. 범주별 차이와 abstain AUROC는 방향만 참고한다. 선택적 키워드 질의의 값도 같은 69문항으로 골랐다.
 - **임베딩**: 배포는 3-small 512 halfvec이다. 평가상으로는 bge-m3가 낫다(3장). 호스팅 bge-m3를 쓰려면 질의 벡터 공간을 확인하고 서빙 지연을 재야 한다.
 - **통근**: 세종·대전·청주 노선만 있다. 단지 위치는 단지 이름에 정류장 이름이 들어간 공고만 정할 수 있다. 5-1·5-2생활권 신규 단지 등은 그래프에 없다.
-- **Neon Free 용량**: 실제 654.4 MiB로 예산 717 MiB까지 약 62.6 MiB, 새 공고 약 1달치가 남았다. 게시는 `--replace` 없이는 데이터를 지우지 않으므로, 오래된 달을 지우는 롤링 창이 다음 단계다.
-- **데이터 갱신**: 수집·적재·게시는 로컬에서 손으로 돌린다. 스케줄러(Airflow)는 없다.
+- **Neon Free 용량**
+  - 실제 654.7 MiB로 예산 717 MiB에 가깝다.
+  - 롤링 창(12개월, 예산에 맞춰 9개월까지 줄임)이 오래된 공고를 지운다.
+  - `VACUUM FULL`을 하지 않으므로 파일 크기는 줄지 않고, 지운 자리를 새 공고가 다시 쓴다. 크기가 바로 줄지 않는 것은 이 때문이다.
+  - 월별 공고량이 많은 달이 겹치면 12개월 창이 예산을 넘을 수 있다. 이때 창이 자동으로 짧아지므로 서비스 범위가 1년보다 짧아질 수 있다(보고에 창 길이가 남는다).
+- **데이터 갱신**
+  - 주간 GitHub Actions 갱신을 만들었지만 아직 켜지 않았다(`REFRESH_ENABLED`). 비밀값을 넣은 뒤 dry-run으로 확인해야 한다. GitHub 러너에서 청약홈에 닿는지도 그 dry-run에서 처음 확인한다.
+  - 정정 대상이 적힌 정정공고의 항목 매핑은 사람이 `data/corrections/mappings.json`에 적어야 반영된다. 그 전까지 원격 `notice_versions`에 `validating` 표시가 남지만, **서빙 답변 화면은 아직 이 표시를 읽지 않는다**. 그동안 화면은 정정 전 문구를 '검증 중' 안내 없이 인용한다. 표시는 답변 경로(`agent/graph.py`·`agent/answer.py`)에서 `repository.validating_versions`를 읽어 붙여야 한다.
+  - 갱신이 한 번 게시하면 원격이 기준이 된다. 로컬 public에는 갱신이 실은 공고가 없으므로 `publish --replace`는 그 공고들을 지운다. 최후 수단이다.
+  - 새 공고가 없는 주에는 데이터 기준일이 그대로다. 기준일은 확인한 날이 아니라 게시된 공고의 공고일이기 때문이다(보고에 경고로 남는다).
+  - 경쟁률은 수집 목록(기본 2개월)에 든 공고만 다시 받는다. 그래서 `--competition-months`를 수집 기간보다 길게 줘도 넓어지지 않는다. 게시는 upsert만 하므로 API 쪽 키(주택형·집계 단위)가 바뀌면 옛 행이 원격에 남는다.
+  - 롤링 창이 지운 공고를 손으로 `deploy.publish --since`(창보다 이른 날)로 다시 올리면 되살아난다. 수동 게시는 창 시작(`schema_meta.published_since`) 이후로만 한다.
+  - 정리 뒤 VACUUM이 실패하면 다시 돌려도 지울 것이 없어 VACUUM을 다시 하지 않는다. autovacuum이 나중에 처리하지만, 공간을 돌려받는 시점은 늦어진다. 166k 벡터 HNSW의 VACUUM 시간은 실제 규모로 재지 않았다.
 - **Spark**: 파싱·청킹은 순수 함수이고 `ingest/spark_job.py`가 mapPartitions로 감싼다. 하지만 클러스터에서 돌린 적은 없다. 실제 적재는 로컬 단일 프로세스다.
 - **비용 상한**: 소프트 상한이다. 동시에 시작한 요청 수만큼 넘을 수 있고, 서버리스 함수가 응답 뒤 멈추면 늦게 도착한 사용량이 빠질 수 있다(합계는 하한).
 - **지연 측정**: 실제 사이트의 요청 단위 지연은 질문 3개뿐이고 결과 파일로 남기지 않았다. Neon에서의 검색 단계 지연도 따로 재지 않았다.

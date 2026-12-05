@@ -1,0 +1,141 @@
+# 데이터 갱신 (python -m housing_rag.deploy.refresh): 새 공고 수집 → 작업 DB에 적재 → 원격(Neon)
+# 롤링 창 정리 → 게시 → 확인. 절차·되돌리기: docs/runbook-refresh.md
+#
+# 안전 기본값: 저장소 변수 REFRESH_ENABLED가 'true'가 아니면 예약 실행은 아예 돌지 않고(잡 건너뜀),
+# 수동 실행은 언제나 --dry-run(원격에 쓰지 않고 임베딩도 하지 않는다)이다. 켜진 뒤에도 수동 실행은
+# dry_run 입력을 끄지 않으면 dry-run이다.
+# 종료 코드 4(needs_review: 정정공고 항목 매핑 대기 등)도 잡을 실패로 끝내 알림이 가게 한다.
+# 매핑은 data/corrections/mappings.json에 커밋한다 (docs/runbook-refresh.md 6절).
+# 필요한 비밀값(Settings > Secrets and variables > Actions):
+#   NEON_DIRECT_URL         Neon 직접 연결 주소 (-pooler 아님)
+#   OPENAI_API_KEY          새 청크 임베딩 (실행당 --cost-cap-usd 상한)
+#   DATA_GO_KR_SERVICE_KEY  청약홈 경쟁률 API
+# 작업 DB는 이 잡의 pgvector 서비스 컨테이너다(실행마다 원격에서 다시 만든다).
+name: refresh
+
+on:
+  schedule:
+    - cron: "0 18 * * 0" # 월요일 03:00 KST
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "dry-run (원격에 쓰지 않음). 실제 게시는 REFRESH_ENABLED=true이고 이 값을 끌 때만"
+        type: boolean
+        default: true
+      skip_competition:
+        description: "경쟁률 API 단계 건너뛰기"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# 원격 게시는 한 번에 하나만 (취소하지 않는다: 게시 도중 끊기지 않게)
+concurrency:
+  group: refresh
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PYTHON_VERSION: "3.13"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  refresh:
+    # 예약 실행은 REFRESH_ENABLED=true일 때만 (비밀값을 넣기 전 병합해도 매주 실패하지 않는다)
+    if: github.event_name == 'workflow_dispatch' || vars.REFRESH_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: housing
+          POSTGRES_PASSWORD: housing
+          POSTGRES_DB: housing
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U housing -d housing"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      # 작업 DB (서비스 컨테이너, 인증키 아님)
+      DATABASE_URL: postgresql://housing:housing@localhost:5432/housing
+      # 비밀값은 잡 전체가 아니라 쓰는 단계(Check secrets, Refresh)의 env에만 둔다
+      # (pip install·서드파티 action 단계에 노출하지 않는다)
+      EMBEDDING_PROVIDER: openai
+      EMBEDDING_CACHE_PATH: data/cache/embeddings.sqlite
+      # 쓰기 여부: 변수가 켜졌고 (예약 실행이거나 수동 실행에서 dry_run을 껐을 때)만
+      LIVE: ${{ vars.REFRESH_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.dry_run == false) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install
+        run: python -m pip install -e ".[ingest]"
+
+      - name: Check secrets
+        env:
+          NEON_DIRECT_URL: ${{ secrets.NEON_DIRECT_URL }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
+        run: |
+          missing=()
+          for name in NEON_DIRECT_URL OPENAI_API_KEY DATA_GO_KR_SERVICE_KEY; do
+            if [ -z "${!name}" ]; then missing+=("$name"); fi
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::비밀값이 없다: ${missing[*]} (docs/runbook-refresh.md)"
+            exit 1
+          fi
+          echo "mode: $([ "$LIVE" = "true" ] && echo live || echo dry-run)"
+
+      # 같은 텍스트는 다시 임베딩하지 않는다 (실행마다 새 키로 저장, 가장 최근 것을 복원)
+      - name: Restore embedding cache
+        uses: actions/cache@v4
+        with:
+          path: data/cache/embeddings.sqlite
+          key: embeddings-${{ github.run_id }}
+          restore-keys: embeddings-
+
+      - name: Refresh
+        id: refresh
+        env:
+          NEON_DIRECT_URL: ${{ secrets.NEON_DIRECT_URL }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
+        run: |
+          args=(
+            --collect-dir "$RUNNER_TEMP/applyhome"
+            --parse-cache-dir "$RUNNER_TEMP/parse-cache"
+            --competition-raw-dir "$RUNNER_TEMP/competition"
+            --report-dir data/refresh
+          )
+          if [ "$LIVE" != "true" ]; then args+=(--dry-run); fi
+          if [ "${{ inputs.skip_competition }}" = "true" ]; then args+=(--skip-competition); fi
+          python -m housing_rag.deploy.refresh "${args[@]}"
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: refresh-report-${{ github.run_id }}
+          path: |
+            data/refresh/**/report.json
+            data/refresh/**/report.md
+            data/refresh/**/notice_catalog.jsonl
+            data/refresh/**/list-snapshot.jsonl
+            data/refresh/**/correction-mappings.template.json
+          if-no-files-found: warn
+          retention-days: 30

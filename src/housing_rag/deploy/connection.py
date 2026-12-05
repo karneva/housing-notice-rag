@@ -1,7 +1,8 @@
 """접속 주소 읽기·연결·비밀값 가리기.
 
 - 주소는 환경 변수 이름으로만 받는다 (os.environ 먼저, 없으면 .env). 값은 출력하지 않는다.
-- redact: 'postgresql://user:pw@host' -> 'postgresql://***@host', 'password=...' -> 'password=***'.
+- redact: 'postgresql://user:pw@host' -> 'postgresql://***@host', 'password=...' -> 'password=***',
+  Neon 엔드포인트 호스트('ep-….neon.tech') -> '***.neon.tech'.
   예외 메시지를 사용자에게 보이기 전에 항상 거친다.
 """
 
@@ -21,6 +22,9 @@ _PASSWORD_KV = re.compile(r"(?i)\b(\w*(?:password|passwd|pwd))\s*=\s*('[^']*'|\"
 # URL 질의 문자열의 비밀번호 (?password=...)
 _PASSWORD_QUERY = re.compile(r"(?i)([?&](?:password|sslpassword)=)[^&\s]+")
 
+# Neon 엔드포인트 호스트 이름: 연결 오류 문구에 나오므로 공개 보고서·아티팩트에 남기지 않는다.
+_NEON_HOST = re.compile(r"(?i)\b[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.neon\.tech\b")
+
 _IDENTIFIER = re.compile(r"[a-z_][a-z0-9_]{0,62}")
 
 
@@ -33,6 +37,7 @@ def redact(text: object) -> str:
     value = str(text)
     value = _URL_USERINFO.sub(r"\1***@", value)
     value = _PASSWORD_QUERY.sub(r"\1***", value)
+    value = _NEON_HOST.sub("***.neon.tech", value)
     return _PASSWORD_KV.sub(r"\1=***", value)
 
 

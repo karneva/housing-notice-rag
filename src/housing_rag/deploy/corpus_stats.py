@@ -345,11 +345,17 @@ def process_selection(
     docs: Sequence[Any],
     parsed: Mapping[str, ParseResult],
     missing: Iterable[str] = (),
+    *,
+    known_document_ids: Iterable[str] = (),
+    known_notice_ids: Iterable[str] = (),
 ) -> list[DocumentOutcome]:
-    """기준일 순으로 문서를 처리한다. 통과한 문서는 뒤 문서의 '알려진 문서·공고'가 된다."""
+    """기준일 순으로 문서를 처리한다. 통과한 문서는 뒤 문서의 '알려진 문서·공고'가 된다.
+
+    known_*: 이미 적재된 문서·공고 (증분 적재: 정정 대상 문서가 DB에 있는 정정공고를 검증한다).
+    """
     missing_ids = set(missing)
-    known_docs: set[str] = set()
-    known_notices: set[str] = set()
+    known_docs: set[str] = set(known_document_ids)
+    known_notices: set[str] = set(known_notice_ids)
     outcomes = []
     ordered = sorted(docs, key=lambda d: (d.document.base_date, d.document.document_id))
     for doc in ordered:

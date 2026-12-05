@@ -14,6 +14,14 @@
   공고로 가지 않는다. 다만 같은 이름의 예전 공고만 파일에 있으면 "데이터에 없다"고 답할 수
   있으므로, 색인을 만들 때 파일에 없는 게시 공고 수를 경고로 남긴다(missing_published).
 
+공고 목록 테이블 (CATALOG_TABLE, 게시본 DB)
+- 패키지 파일은 배포(Vercel 번들)할 때만 바뀐다. 자동 갱신(deploy.refresh)이 새 공고를 게시해도
+  다시 배포하기 전에는 이름으로 찾지 못한다. 그래서 갱신은 같은 행을 게시본 DB의 notice_catalog
+  테이블에도 넣는다(upsert_catalog). 서빙(PostgresNoticeResolver, rows를 주지 않은 기본값)은 이
+  테이블이 있으면 그 행을 먼저 쓰고, 테이블에 없는 공고는 패키지 파일 행으로 채운다. 테이블이
+  없으면(옛 게시본, 로컬 평가 DB) 예전처럼 파일만 쓴다. 테이블은 게시(deploy.publish)가 옮기지
+  않고 롤링 창(deploy.retention)도 지우지 않는다.
+
 해석 (PostgresNoticeResolver)
 - 이름은 파일에서, 게시 여부(indexed)는 게시본 DB에서 읽는다(notices.published_version이 있는
   공고, 읽기 전용 질의 한 번). 둘로 이름 색인(notice_names.NoticeCatalog)을 만들어 refresh_s
@@ -46,6 +54,28 @@ CATALOG_PATH = Path(__file__).with_name("notice_catalog.jsonl")
 DEFAULT_REFRESH_S = 600.0
 
 PUBLISHED_NOTICES_SQL = "SELECT notice_id FROM notices WHERE published_version IS NOT NULL"
+
+CATALOG_TABLE = "notice_catalog"
+CATALOG_DDL = f"""
+CREATE TABLE IF NOT EXISTS {CATALOG_TABLE} (
+    notice_id   text PRIMARY KEY,
+    name        text NOT NULL,
+    region      text,
+    notice_date date,
+    updated_at  timestamptz NOT NULL DEFAULT now()
+)"""
+# 서빙 search_path에서 테이블을 찾는다 (없으면 NULL → 파일만 쓴다)
+CATALOG_PRESENT_SQL = f"SELECT to_regclass('{CATALOG_TABLE}') IS NOT NULL AS present"
+CATALOG_ROWS_SQL = f"SELECT notice_id, name, region, notice_date FROM {CATALOG_TABLE}"
+_CATALOG_STAGE = "_stage_notice_catalog"
+_CATALOG_UPSERT_SQL = f"""
+INSERT INTO {CATALOG_TABLE} AS t (notice_id, name, region, notice_date)
+SELECT notice_id, name, region, notice_date FROM {_CATALOG_STAGE}
+ON CONFLICT (notice_id) DO UPDATE
+   SET name = EXCLUDED.name, region = EXCLUDED.region, notice_date = EXCLUDED.notice_date,
+       updated_at = now()
+ WHERE (t.name, t.region, t.notice_date)
+       IS DISTINCT FROM (EXCLUDED.name, EXCLUDED.region, EXCLUDED.notice_date)"""
 
 
 @dataclass(frozen=True)
@@ -112,6 +142,60 @@ def packaged_catalog(path: Path = CATALOG_PATH) -> tuple[CatalogRow, ...]:
     return tuple(catalog_rows_from_records(read_jsonl([path])))
 
 
+def merge_rows(primary: Iterable[CatalogRow], fallback: Iterable[CatalogRow]) -> list[CatalogRow]:
+    """공고 ID마다 primary 행을 먼저, 없으면 fallback 행 (ID 순)."""
+    rows: dict[str, CatalogRow] = {}
+    for row in (*primary, *fallback):
+        rows.setdefault(row.notice_id, row)
+    return [rows[k] for k in sorted(rows)]
+
+
+def _row_value(row: Any, key: str, index: int) -> Any:
+    return row[key] if isinstance(row, Mapping) else row[index]
+
+
+def catalog_rows_from_db(rows: Iterable[Any]) -> list[CatalogRow]:
+    """CATALOG_ROWS_SQL 결과 (튜플 또는 dict 행) → 공고 목록 행."""
+    out = []
+    for row in rows:
+        notice_date = _row_value(row, "notice_date", 3)
+        out.append(
+            CatalogRow(
+                notice_id=str(_row_value(row, "notice_id", 0)),
+                name=str(_row_value(row, "name", 1)),
+                region=_row_value(row, "region", 2),
+                notice_date=notice_date
+                if isinstance(notice_date, date) or notice_date is None
+                else _parse_date(notice_date),
+            )
+        )
+    return out
+
+
+def upsert_catalog(conn: Any, rows: Sequence[CatalogRow]) -> int:
+    """게시본 DB의 공고 목록 테이블에 넣는다 (없으면 만든다). 새로 넣거나 바뀐 행 수.
+
+    한 트랜잭션이다(행은 임시 표에 COPY로 한 번에 보낸 뒤 한 문장으로 합친다: 원격 왕복이
+    행 수와 상관없다). 지우지는 않는다(창 밖·미적재 공고 이름도 남아야 한다).
+    """
+    with conn.transaction():
+        conn.execute(CATALOG_DDL)
+        if not rows:
+            return 0
+        conn.execute(
+            f"CREATE TEMP TABLE IF NOT EXISTS {_CATALOG_STAGE} "
+            "(notice_id text, name text, region text, notice_date date) ON COMMIT DROP"
+        )
+        with conn.cursor() as cur:
+            with cur.copy(
+                f"COPY {_CATALOG_STAGE} (notice_id, name, region, notice_date) FROM STDIN"
+            ) as copy:
+                for r in rows:
+                    copy.write_row((r.notice_id, r.name, r.region, r.notice_date))
+            cur.execute(_CATALOG_UPSERT_SQL)
+            return max(cur.rowcount, 0)
+
+
 def candidates(rows: Iterable[CatalogRow], published: set[str]) -> list[NoticeCandidate]:
     return [
         NoticeCandidate(
@@ -135,6 +219,8 @@ class PostgresNoticeResolver:
 
     conn_factory: 호출마다 psycopg 연결(또는 풀의 pool.connection())을 주는 컨텍스트 매니저.
     rows: 공고 목록 (기본: 패키지의 파일).
+    db_catalog: 게시본 DB의 공고 목록 테이블(CATALOG_TABLE)도 읽을지. None이면 rows를 주지 않았을
+        때만 읽는다(서빙 기본값). 테이블 행이 파일 행보다 앞선다(모듈 설명).
     """
 
     def __init__(
@@ -142,6 +228,7 @@ class PostgresNoticeResolver:
         conn_factory: Callable[[], AbstractContextManager[Any]],
         *,
         rows: Sequence[CatalogRow] | None = None,
+        db_catalog: bool | None = None,
         refresh_s: float = DEFAULT_REFRESH_S,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
@@ -149,6 +236,7 @@ class PostgresNoticeResolver:
             raise ValueError("refresh_s는 0보다 커야 합니다")
         self._conn_factory = conn_factory
         self._rows = tuple(packaged_catalog() if rows is None else rows)
+        self._db_catalog = rows is None if db_catalog is None else db_catalog
         self._refresh_s = refresh_s
         self._clock = clock
         self._lock = threading.Lock()
@@ -170,12 +258,13 @@ class PostgresNoticeResolver:
             now = self._clock()
             if self._catalog is not None and now - self._loaded_at < self._refresh_s:
                 return self._catalog
-            if not self._rows:
+            if not self._rows and not self._db_catalog:
                 self._catalog, self._loaded_at = NoticeCatalog(()), now
                 return self._catalog
             try:
-                published = self._published()
-                catalog = NoticeCatalog(candidates(self._rows, published))
+                published, db_rows = self._read_db()
+                rows = merge_rows(db_rows, self._rows) if db_rows else list(self._rows)
+                catalog = NoticeCatalog(candidates(rows, published))
             except Exception:
                 if self._catalog is None:
                     raise
@@ -183,7 +272,7 @@ class PostgresNoticeResolver:
                 self._loaded_at = now
                 return self._catalog
             self._catalog, self._loaded_at = catalog, now
-            missing = missing_published(self._rows, published)
+            missing = missing_published(rows, published)
             if missing:
                 _log.warning(
                     "notice catalog is stale: %d published notices are not in the catalog file",
@@ -191,13 +280,19 @@ class PostgresNoticeResolver:
                 )
             return catalog
 
-    def _published(self) -> set[str]:
+    def _read_db(self) -> tuple[set[str], list[CatalogRow]]:
+        """(게시 공고 ID, DB 공고 목록 행). 한 연결에서 읽기 전용 질의 1~3번."""
         with self._conn_factory() as conn, conn.cursor() as cur:
             cur.execute(PUBLISHED_NOTICES_SQL)
-            return {
-                str(row["notice_id"] if isinstance(row, Mapping) else row[0])
-                for row in cur.fetchall()
-            }
+            published = {str(_row_value(row, "notice_id", 0)) for row in cur.fetchall()}
+            if not self._db_catalog:
+                return published, []
+            cur.execute(CATALOG_PRESENT_SQL)
+            present = cur.fetchall()
+            if not present or not _row_value(present[0], "present", 0):
+                return published, []
+            cur.execute(CATALOG_ROWS_SQL)
+            return published, catalog_rows_from_db(cur.fetchall())
 
 
 def write_catalog(rows: Sequence[CatalogRow], out: Path) -> None:

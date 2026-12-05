@@ -72,3 +72,9 @@ def test_connect_failure_message_is_redacted():
         connect(url, connect_timeout=2)
     assert "VerySecretPw" not in str(info.value)
     assert info.value.__cause__ is None and info.value.__suppress_context__
+
+
+def test_redact_hides_neon_endpoint_host():
+    raw = 'connection to server at "ep-cool-name-a1b2.ap-southeast-1.aws.neon.tech" failed'
+    out = redact(raw)
+    assert "ep-cool-name" not in out and "***.neon.tech" in out

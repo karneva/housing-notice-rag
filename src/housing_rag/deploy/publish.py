@@ -404,6 +404,12 @@ CREATE TABLE IF NOT EXISTS publish_runs (
     started_at          timestamptz NOT NULL,
     finished_at         timestamptz NOT NULL DEFAULT now()
 )"""
+# 실행 종류: 'publish'(이 모듈), 'retention'(deploy.retention 롤링 창 지우기). 옛 원격도 같은
+# 문장으로 올라온다 (기존 행은 'publish').
+PUBLISH_RUNS_MIGRATIONS = (
+    PUBLISH_RUNS_DDL,
+    "ALTER TABLE publish_runs ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'publish'",
+)
 
 
 # ---------------------------------------------------------------------------
@@ -845,7 +851,8 @@ def publish_subset(
             repo.apply_migrations(
                 target, target_spec.dim, storage=target_spec.storage, create_vector_index=False
             )
-        target.execute(PUBLISH_RUNS_DDL)
+        for statement in PUBLISH_RUNS_MIGRATIONS:
+            target.execute(statement)
         # 운영 테이블(사용량·IP 제한·의견)은 원격에서만 쌓이는 값이라 복사하지 않고 만들기만 한다.
         apply_ops_migrations(target)
         _create_stage(target, (*SMALL_TABLES, chunks))

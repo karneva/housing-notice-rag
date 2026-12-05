@@ -1,0 +1,3 @@
+{
+  "_help": "정정공고 항목 매핑 (deploy.refresh --corrections). 문서 ID -> {\"mappings\": [{\"item_no\", \"action\": replace|delete|add, \"reason\"}]}. 서식은 갱신 보고 폴더의 correction-mappings.template.json. 절차: docs/runbook-refresh.md 6-1"
+}

@@ -14,6 +14,9 @@
   (token_df_bytes)·따로 더한다(estimated_token_df_bytes).
 - 예측 = 청크당 바이트 x 공고당 청크 수 x 공고 수 + 고정분(빈 DB·작은 테이블).
   공고당 청크 수는 말뭉치 파싱 결과의 문서당 평균을 쓴다.
+- 롤링 창(deploy.retention): 공고 기준일 월별 청크 수로 '최근 N개월' 창의 크기를 낸다
+  (project_window: 지금 창과, 지금까지 있던 어느 연속 N개월 중 가장 큰 창).
+  largest_fitting_window는 예산 안에 드는 가장 긴 창을 고른다.
 
 Neon 용량 메모: 요금제 한도는 논리 데이터 크기 기준이지만, 대량 적재 직후에는 WAL(히스토리)이
 복구 보존 기간 동안 더 잡힐 수 있다. 그래서 여유분(headroom)을 둔다.
@@ -29,7 +32,7 @@ import statistics
 import sys
 import time
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -96,6 +99,123 @@ def estimated_token_df_bytes(chunk_rows: int) -> int:
         return 0
     k, beta = TOKEN_DF_VOCAB_FIT
     return int(k * chunk_rows**beta * TOKEN_DF_BYTES_PER_TOKEN)
+
+
+# ---------------------------------------------------------------------------
+# 롤링 창 예측 (deploy.retention, deploy.refresh)
+# ---------------------------------------------------------------------------
+
+
+def _month_key(value: str) -> tuple[int, int]:
+    year, month = value.split("-")[:2]
+    return int(year), int(month)
+
+
+def _month_label(year: int, month: int) -> str:
+    return f"{year:04d}-{month:02d}"
+
+
+def contiguous_months(chunks_by_month: Mapping[str, int]) -> list[tuple[str, int]]:
+    """'YYYY-MM' → 청크 수를 첫 달부터 마지막 달까지 빈 달(0)을 채워 순서대로."""
+    if not chunks_by_month:
+        return []
+    keys = sorted(_month_key(k) for k in chunks_by_month)
+    (year, month), last = keys[0], keys[-1]
+    out: list[tuple[str, int]] = []
+    while (year, month) <= last:
+        label = _month_label(year, month)
+        out.append((label, int(chunks_by_month.get(label, 0))))
+        year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+    return out
+
+
+@dataclass(frozen=True)
+class WindowProjection:
+    """최근 months개월 창의 예상 크기. latest = 마지막 months개월(지금 창), worst = 지금까지
+    있던 어느 연속 months개월 중 가장 큰 창(계절 변동의 상한 근사)."""
+
+    months: int
+    latest_chunks: int
+    worst_chunks: int
+    latest_bytes: int
+    worst_bytes: int
+    budget_bytes: int | None
+
+    @property
+    def fits(self) -> bool:
+        return self.budget_bytes is None or self.latest_bytes <= self.budget_bytes
+
+    @property
+    def worst_fits(self) -> bool:
+        return self.budget_bytes is None or self.worst_bytes <= self.budget_bytes
+
+
+def window_bytes(
+    chunk_rows: int,
+    storage: str,
+    dim: int,
+    *,
+    other_bytes: int = int(DEFAULT_FIXED_MB * MIB),
+) -> int:
+    """청크 chunk_rows개를 실은 원격의 예상 크기: 청크(모든 인덱스 포함) + 검색 토큰 문서 빈도
+    + 운영 테이블 + 그 밖의 고정분(빈 DB·작은 테이블, 기본 DEFAULT_FIXED_MB)."""
+    return int(
+        chunk_rows * estimated_bytes_per_chunk(storage, dim)
+        + estimated_token_df_bytes(chunk_rows)
+        + ops_size_estimate()
+        + other_bytes
+    )
+
+
+def project_window(
+    chunks_by_month: Mapping[str, int],
+    months: int,
+    storage: str,
+    dim: int,
+    *,
+    budget_bytes: int | None = None,
+    other_bytes: int = int(DEFAULT_FIXED_MB * MIB),
+) -> WindowProjection:
+    """공고 기준일 월별 청크 수로 최근 months개월 창의 크기를 예측한다."""
+    if months < 1:
+        raise ValueError("months는 1 이상")
+    series = [n for _, n in contiguous_months(chunks_by_month)]
+    latest = sum(series[-months:])
+    sums = [sum(series[i : i + months]) for i in range(max(1, len(series) - months + 1))]
+    worst = max(sums, default=0)
+    return WindowProjection(
+        months=months,
+        latest_chunks=latest,
+        worst_chunks=worst,
+        latest_bytes=window_bytes(latest, storage, dim, other_bytes=other_bytes),
+        worst_bytes=window_bytes(worst, storage, dim, other_bytes=other_bytes),
+        budget_bytes=budget_bytes,
+    )
+
+
+def largest_fitting_window(
+    chunks_by_month: Mapping[str, int],
+    storage: str,
+    dim: int,
+    *,
+    budget_bytes: int,
+    max_months: int,
+    min_months: int = 1,
+    other_bytes: int = int(DEFAULT_FIXED_MB * MIB),
+) -> int | None:
+    """최근 창이 예산 안에 드는 가장 긴 개월 수 (min_months..max_months). 없으면 None."""
+    for months in range(max_months, min_months - 1, -1):
+        p = project_window(
+            chunks_by_month,
+            months,
+            storage,
+            dim,
+            budget_bytes=budget_bytes,
+            other_bytes=other_bytes,
+        )
+        if p.fits:
+            return months
+    return None
 
 
 def estimated_bytes_per_chunk(storage: str, dim: int, *, stored_tsvector: bool = False) -> float:
