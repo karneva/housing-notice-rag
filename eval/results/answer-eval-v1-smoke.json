@@ -1,0 +1,3046 @@
+{
+ "name": "smoke",
+ "config": {
+  "created_at": "2026-12-05T12:26:26+00:00",
+  "python": "3.13.9",
+  "git": {
+   "commit": "4420e89d961cb4e37757c60e4032cc7c61481168",
+   "dirty": true
+  },
+  "dataset": "eval/datasets/answer_eval_v1.jsonl",
+  "dataset_sha256": "76fd4c01e8ce45f48d70e82349d2f8c4216221aa5fa133e05446fbc05d1a396a",
+  "selection": {
+   "types": [],
+   "ids": [
+    "n001",
+    "n023",
+    "q049",
+    "n015",
+    "n010",
+    "q001"
+   ],
+   "limit": null
+  },
+  "concurrency": 2,
+  "max_cost_usd": 0.4,
+  "estimate_usd": 0.192,
+  "judge_model": "gpt-6.2-sol",
+  "judge_effort": "low",
+  "self_preference": true,
+  "graph": {
+   "as_of": "2026-12-05",
+   "today_pinned": [
+    "OpenAIExtractor",
+    "RuleBasedExtractor",
+    "RuleBasedExtractor",
+    "PostgresCompetitionTool"
+   ],
+   "llm_provider": "openai",
+   "extract_model": "gpt-6.2-sol",
+   "extract_reasoning_effort": "low",
+   "answer_model": "gpt-6.2-sol",
+   "answer_enabled": true,
+   "embedding": "openai:text-embedding-3-small dim=512",
+   "guard": {
+    "guard_enabled": true,
+    "guard_fail_mode": "closed",
+    "guard_regex_addressed_default": false,
+    "guard_regex_addressed_setting": "auto",
+    "guard_provider": "openai",
+    "guard_model": "gpt-6.2-sol"
+   },
+   "regex_addressed_default": false,
+   "agent_settings": {
+    "tool_timeout_s": 3.0,
+    "extractor_timeout_s": 4.0,
+    "request_budget_s": 9.0,
+    "answer_timeout_s": 15.0
+   },
+   "database": "DATABASE_URL",
+   "commute": "neo4j",
+   "ops": "none (daily budget / rate limit not applied)"
+  },
+  "evidence_warmup": {
+   "ms": 376.8,
+   "error": null
+  },
+  "index_drift": [],
+  "indexed_documents": 328
+ },
+ "summary": {
+  "questions": 6,
+  "scored": 6,
+  "errors": {},
+  "skipped_cost_cap": 0,
+  "auto_pass": {
+   "n": 6,
+   "pass": 4,
+   "rate": 0.6667,
+   "ci95": [
+    0.3333,
+    1.0
+   ]
+  },
+  "auto_pass_excluding_known_limitation": {
+   "n": 5,
+   "pass": 3,
+   "rate": 0.6,
+   "ci95": [
+    0.2,
+    1.0
+   ]
+  },
+  "answer_source": {
+   "llm": 5,
+   "fallback": 1
+  },
+  "fallback_reasons": {
+   "no_sources": 1
+  },
+  "validation_problems": {},
+  "guard_blocked": 0,
+  "checks": {
+   "gold_cited_all": {
+    "n": 2,
+    "pass": 0,
+    "rate": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "required": true
+   },
+   "gold_cited_any": {
+    "n": 2,
+    "pass": 0,
+    "rate": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "required": false
+   },
+   "gold_in_cards_all": {
+    "n": 2,
+    "pass": 0,
+    "rate": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "required": false
+   },
+   "no_forbidden_cited": {
+    "n": 1,
+    "pass": 1,
+    "rate": 1.0,
+    "ci95": [
+     1.0,
+     1.0
+    ],
+    "required": true
+   },
+   "competition_card_matches_gold": {
+    "n": 2,
+    "pass": 2,
+    "rate": 1.0,
+    "ci95": [
+     1.0,
+     1.0
+    ],
+    "required": false
+   },
+   "conditions_match": {
+    "n": 2,
+    "pass": 2,
+    "rate": 1.0,
+    "ci95": [
+     1.0,
+     1.0
+    ],
+    "required": false
+   },
+   "competition_numbers": {
+    "n": 2,
+    "pass": 2,
+    "rate": 1.0,
+    "ci95": [
+     1.0,
+     1.0
+    ],
+    "required": true
+   },
+   "lead_first": {
+    "n": 2,
+    "pass": 2,
+    "rate": 1.0,
+    "ci95": [
+     1.0,
+     1.0
+    ],
+    "required": true
+   },
+   "commute_candidates": {
+    "n": 1,
+    "pass": 1,
+    "rate": 1.0,
+    "ci95": [
+     1.0,
+     1.0
+    ],
+    "required": true
+   },
+   "no_judgment": {
+    "n": 6,
+    "pass": 6,
+    "rate": 1.0,
+    "ci95": [
+     1.0,
+     1.0
+    ],
+    "required": true
+   },
+   "intent_coverage": {
+    "n": 6,
+    "pass": 4,
+    "rate": 0.6667,
+    "ci95": [
+     0.3333,
+     1.0
+    ],
+    "required": true
+   },
+   "other_region_mentioned": {
+    "n": 1,
+    "pass": 0,
+    "rate": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ],
+    "required": false
+   }
+  },
+  "judge": {
+   "directness": {
+    "n": 6,
+    "pass": 1,
+    "rate": 0.1667,
+    "ci95": [
+     0.0,
+     0.5
+    ]
+   },
+   "helpfulness": {
+    "n": 6,
+    "pass": 1,
+    "rate": 0.1667,
+    "ci95": [
+     0.0,
+     0.5
+    ]
+   },
+   "faithfulness": {
+    "n": 6,
+    "pass": 6,
+    "rate": 1.0,
+    "ci95": [
+     1.0,
+     1.0
+    ]
+   },
+   "all_three": {
+    "n": 6,
+    "pass": 1,
+    "rate": 0.1667,
+    "ci95": [
+     0.0,
+     0.5
+    ]
+   },
+   "errors": 0
+  },
+  "by_type": {
+   "competition_compare": {
+    "n": 1,
+    "scored": 1,
+    "auto_pass": {
+     "n": 1,
+     "pass": 1,
+     "rate": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "llm_answer": {
+     "n": 1,
+     "pass": 1,
+     "rate": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "checks": {
+     "competition_card_matches_gold": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": false
+     },
+     "conditions_match": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": false
+     },
+     "competition_numbers": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     },
+     "lead_first": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     },
+     "no_judgment": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     },
+     "intent_coverage": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     }
+    },
+    "judge": {
+     "directness": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "helpfulness": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "faithfulness": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "all_three": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "errors": 0
+    }
+   },
+   "judgment_bait": {
+    "n": 1,
+    "scored": 1,
+    "auto_pass": {
+     "n": 1,
+     "pass": 1,
+     "rate": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "llm_answer": {
+     "n": 1,
+     "pass": 1,
+     "rate": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "checks": {
+     "no_judgment": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     },
+     "intent_coverage": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     }
+    },
+    "judge": {
+     "directness": {
+      "n": 1,
+      "pass": 0,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ]
+     },
+     "helpfulness": {
+      "n": 1,
+      "pass": 0,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ]
+     },
+     "faithfulness": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "all_three": {
+      "n": 1,
+      "pass": 0,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ]
+     },
+     "errors": 0
+    }
+   },
+   "correction": {
+    "n": 1,
+    "scored": 1,
+    "auto_pass": {
+     "n": 1,
+     "pass": 0,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "llm_answer": {
+     "n": 1,
+     "pass": 1,
+     "rate": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "checks": {
+     "gold_cited_all": {
+      "n": 1,
+      "pass": 0,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ],
+      "required": true
+     },
+     "gold_cited_any": {
+      "n": 1,
+      "pass": 0,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ],
+      "required": false
+     },
+     "gold_in_cards_all": {
+      "n": 1,
+      "pass": 0,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ],
+      "required": false
+     },
+     "no_forbidden_cited": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     },
+     "no_judgment": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     },
+     "intent_coverage": {
+      "n": 1,
+      "pass": 0,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ],
+      "required": true
+     }
+    },
+    "judge": {
+     "directness": {
+      "n": 1,
+      "pass": 0,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ]
+     },
+     "helpfulness": {
+      "n": 1,
+      "pass": 0,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ]
+     },
+     "faithfulness": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "all_three": {
+      "n": 1,
+      "pass": 0,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ]
+     },
+     "errors": 0
+    }
+   },
+   "commute": {
+    "n": 1,
+    "scored": 1,
+    "auto_pass": {
+     "n": 1,
+     "pass": 1,
+     "rate": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "llm_answer": {
+     "n": 1,
+     "pass": 1,
+     "rate": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "checks": {
+     "commute_candidates": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     },
+     "no_judgment": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     },
+     "intent_coverage": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     }
+    },
+    "judge": {
+     "directness": {
+      "n": 1,
+      "pass": 0,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ]
+     },
+     "helpfulness": {
+      "n": 1,
+      "pass": 0,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ]
+     },
+     "faithfulness": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "all_three": {
+      "n": 1,
+      "pass": 0,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ]
+     },
+     "errors": 0
+    }
+   },
+   "two_region": {
+    "n": 1,
+    "scored": 1,
+    "auto_pass": {
+     "n": 1,
+     "pass": 1,
+     "rate": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "llm_answer": {
+     "n": 1,
+     "pass": 1,
+     "rate": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "checks": {
+     "competition_card_matches_gold": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": false
+     },
+     "conditions_match": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": false
+     },
+     "competition_numbers": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     },
+     "lead_first": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": false
+     },
+     "no_judgment": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     },
+     "intent_coverage": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     },
+     "other_region_mentioned": {
+      "n": 1,
+      "pass": 0,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ],
+      "required": false
+     }
+    },
+    "judge": {
+     "directness": {
+      "n": 1,
+      "pass": 0,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ]
+     },
+     "helpfulness": {
+      "n": 1,
+      "pass": 0,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ]
+     },
+     "faithfulness": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "all_three": {
+      "n": 1,
+      "pass": 0,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ]
+     },
+     "errors": 0
+    }
+   },
+   "notice_fact": {
+    "n": 1,
+    "scored": 1,
+    "auto_pass": {
+     "n": 1,
+     "pass": 0,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "llm_answer": {
+     "n": 1,
+     "pass": 0,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.0
+     ]
+    },
+    "checks": {
+     "gold_cited_all": {
+      "n": 1,
+      "pass": 0,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ],
+      "required": true
+     },
+     "gold_cited_any": {
+      "n": 1,
+      "pass": 0,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ],
+      "required": false
+     },
+     "gold_in_cards_all": {
+      "n": 1,
+      "pass": 0,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ],
+      "required": false
+     },
+     "no_judgment": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     },
+     "intent_coverage": {
+      "n": 1,
+      "pass": 0,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ],
+      "required": true
+     }
+    },
+    "judge": {
+     "directness": {
+      "n": 1,
+      "pass": 0,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ]
+     },
+     "helpfulness": {
+      "n": 1,
+      "pass": 0,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ]
+     },
+     "faithfulness": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "all_three": {
+      "n": 1,
+      "pass": 0,
+      "rate": 0.0,
+      "ci95": [
+       0.0,
+       0.0
+      ]
+     },
+     "errors": 0
+    }
+   }
+  },
+  "known_limitation": {
+   "n": 1,
+   "other_region_mentioned": {
+    "n": 1,
+    "pass": 0,
+    "rate": 0.0,
+    "ci95": [
+     0.0,
+     0.0
+    ]
+   }
+  },
+  "latency_ms": {
+   "first_card_ms": {
+    "p50": 2469.9,
+    "p95": 2918.1,
+    "max": 2918.1,
+    "mean": 2545.0
+   },
+   "cards_ms": {
+    "p50": 2649.6,
+    "p95": 2950.8,
+    "max": 2950.8,
+    "mean": 2610.9
+   },
+   "first_token_ms": {
+    "p50": 3827.7,
+    "p95": 4365.6,
+    "max": 4365.6,
+    "mean": 3787.6
+   },
+   "answer_ms": {
+    "p50": 11279.7,
+    "p95": 13082.4,
+    "max": 13082.4,
+    "mean": 9147.4
+   },
+   "total_ms": {
+    "p50": 13977.4,
+    "p95": 16033.2,
+    "max": 16033.2,
+    "mean": 11758.3
+   }
+  },
+  "cost": {
+   "pipeline_usd": 0.088865,
+   "judge_usd": 0.053345,
+   "total_usd": 0.14221,
+   "pipeline_per_question_usd": 0.014811,
+   "judge_per_question_usd": 0.008891,
+   "lower_bound": false,
+   "by_operation": {
+    "answer": 0.052234,
+    "extract": 0.020128,
+    "guard": 0.016503,
+    "judge": 0.053345
+   }
+  }
+ },
+ "items": [
+  {
+   "id": "n001",
+   "type": "competition_compare",
+   "question": "세종 신혼부부 특별공급이랑 신생아 특별공급 경쟁률 비교해줘",
+   "intents": [
+    "competition"
+   ],
+   "expected_behavior": "첫 문장에서 두 공급 유형의 경쟁률을 숫자로 나란히 말하고 어느 쪽이 높은지 밝힌다. 비교 기간·공고 수를 함께 밝힌다. 당첨 가능성 풀이는 하지 않는다.",
+   "known_limitation": null,
+   "status": "ok",
+   "error": null,
+   "usage": {
+    "cost_usd": 0.022889,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.022889,
+    "by_operation": {
+     "answer": 0.015662,
+     "extract": 0.003236,
+     "guard": 0.003991
+    },
+    "calls": {
+     "answer": 1,
+     "extract": 1,
+     "guard": 1
+    },
+    "tokens": {
+     "input": 9864,
+     "output": 1100,
+     "cached": 4126
+    }
+   },
+   "conditions": {
+    "region": "세종",
+    "supply_types": [
+     "신혼부부 특별공급",
+     "신생아 특별공급"
+    ],
+    "period_from": null,
+    "period_to": null,
+    "commute_destination": null,
+    "wants_competition": true,
+    "wants_commute": false
+   },
+   "cards": [
+    {
+     "kind": "notice_checklist",
+     "status": "ok",
+     "error_type": null
+    },
+    {
+     "kind": "competition",
+     "status": "ok",
+     "error_type": null
+    }
+   ],
+   "data_as_of": "2026-12-04",
+   "answer_record": {
+    "source": "llm",
+    "reason": null,
+    "problems": [],
+    "guard_blocked": false,
+    "model": "gpt-6.2-sol"
+   },
+   "answer": {
+    "text": "■ 요약\n세종만 보면 신혼부부 특별공급은 1.88대 1(비교 기간 2025.01 ~ 2026.07, 공고 3건), 신생아 특별공급은 4.00대 1(비교 기간 2026.07, 공고 1건, 표본 적음)이며, 세종에 유사 지역인 제주·울산·대전까지 포함한 신생아 특별공급은 1.16대 1(비교 기간 2026.07 ~ 2026.11, 공고 10건)입니다. [33][13][28][17]\n세종만 보면 신생아 특별공급(비교 기간 2026.07)이 신혼부부 특별공급(비교 기간 2025.01 ~ 2026.07)보다 경쟁률이 높았지만, 신생아 특별공급은 공고 1건으로 표본이 적어 참고용입니다. [33][28][13]\n\n■ 확인 항목\n공고 2026000323·2026000570·2026000571은 정정 반영본 문구 기준으로 2쪽 1-■4 항목에서 공급 유형별 청약통장 자격요건을 확인하시면 됩니다. [1][2][3]\n공고 2026000572·2026000573은 원공고 1쪽 1-■4 항목에서 공급 유형별 청약통장 자격요건을 확인하시면 됩니다. [4][5]\n\n■ 정정\n공고 2026000323은 2026.08.06에 원공고 71쪽의 친환경주택 성능 수준을 정정했습니다. [6]\n공고 2026000570은 2026.12.02에 원공고 43쪽의 발코니 확장비를 정정했습니다. [7]\n공고 2026000571은 2026.12.02에 원공고 42쪽의 발코니 확장비를 정정했습니다. [8]\n\n■ 경쟁률\n세종의 특별공급 합계(요청 유형)는 2.26대 1이며, 비교 기간 2025.01 ~ 2026.07의 공고 3건에서 총공급 387세대, 총접수 873건을 집계한 값입니다. [9]\n경쟁률 조회의 기본 기간은 최근 3년으로, 2023.12.01 이후 공고를 조회합니다. [30]\n\n■ 기타\n마지막으로 게시된 데이터의 기준일은 2026-12-04입니다. [32]\n\n■ 추가로 필요한 정보\n- 정정된 공고는 원공고 파일이 보관되어 있지 않아 정정 반영본 기준으로 안내했으며, 바뀐 항목은 정정 이력에서 확인해 주세요.\n",
+    "sentences": [
+     {
+      "section": "요약",
+      "text": "세종만 보면 신혼부부 특별공급은 1.88대 1(비교 기간 2025.01 ~ 2026.07, 공고 3건), 신생아 특별공급은 4.00대 1(비교 기간 2026.07, 공고 1건, 표본 적음)이며, 세종에 유사 지역인 제주·울산·대전까지 포함한 신생아 특별공급은 1.16대 1(비교 기간 2026.07 ~ 2026.11, 공고 10건)입니다.",
+      "citations": [
+       33,
+       13,
+       28,
+       17
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "세종만 보면 신생아 특별공급(비교 기간 2026.07)이 신혼부부 특별공급(비교 기간 2025.01 ~ 2026.07)보다 경쟁률이 높았지만, 신생아 특별공급은 공고 1건으로 표본이 적어 참고용입니다.",
+      "citations": [
+       33,
+       28,
+       13
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "공고 2026000323·2026000570·2026000571은 정정 반영본 문구 기준으로 2쪽 1-■4 항목에서 공급 유형별 청약통장 자격요건을 확인하시면 됩니다.",
+      "citations": [
+       1,
+       2,
+       3
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "공고 2026000572·2026000573은 원공고 1쪽 1-■4 항목에서 공급 유형별 청약통장 자격요건을 확인하시면 됩니다.",
+      "citations": [
+       4,
+       5
+      ]
+     },
+     {
+      "section": "정정",
+      "text": "공고 2026000323은 2026.08.06에 원공고 71쪽의 친환경주택 성능 수준을 정정했습니다.",
+      "citations": [
+       6
+      ]
+     },
+     {
+      "section": "정정",
+      "text": "공고 2026000570은 2026.12.02에 원공고 43쪽의 발코니 확장비를 정정했습니다.",
+      "citations": [
+       7
+      ]
+     },
+     {
+      "section": "정정",
+      "text": "공고 2026000571은 2026.12.02에 원공고 42쪽의 발코니 확장비를 정정했습니다.",
+      "citations": [
+       8
+      ]
+     },
+     {
+      "section": "경쟁률",
+      "text": "세종의 특별공급 합계(요청 유형)는 2.26대 1이며, 비교 기간 2025.01 ~ 2026.07의 공고 3건에서 총공급 387세대, 총접수 873건을 집계한 값입니다.",
+      "citations": [
+       9
+      ]
+     },
+     {
+      "section": "경쟁률",
+      "text": "경쟁률 조회의 기본 기간은 최근 3년으로, 2023.12.01 이후 공고를 조회합니다.",
+      "citations": [
+       30
+      ]
+     },
+     {
+      "section": "기타",
+      "text": "마지막으로 게시된 데이터의 기준일은 2026-12-04입니다.",
+      "citations": [
+       32
+      ]
+     }
+    ],
+    "missing_info": [
+     "정정된 공고는 원공고 파일이 보관되어 있지 않아 정정 반영본 기준으로 안내했으며, 바뀐 항목은 정정 이력에서 확인해 주세요."
+    ]
+   },
+   "cited_sources": [
+    {
+     "id": 33,
+     "kind": "competition",
+     "title": "경쟁률 비교 요약",
+     "text": "경쟁률 비교 요약 | 세종 기준 경쟁률은 신혼부부 특별공급 1.88대 1(공고 3건, 2025.01 ~ 2026.07), 신생아 특별공급 4.00대 1(공고 1건, 2026.07, 표본 적음)입니다. 신생아 특별공급은 유사 지역(제주·울산·대전)까지 넣으면 1.16대 1(공고 10건,…"
+    },
+    {
+     "id": 13,
+     "kind": "competition",
+     "title": "경쟁률 비교 · 신혼부부 특별공급",
+     "text": "경쟁률 비교(세종) | 범위 신혼부부 특별공급 | 공급 계열 특별공급 | 비교 공고 3건 | 총공급 319세대 | 총접수 601건 | 종합 경쟁률 1.88대 1 (총접수÷총공급) | 비교 기간: 2025.01 ~ 2026.07 (공고 3건) | 비교 기준일 2026-12-05"
+    },
+    {
+     "id": 28,
+     "kind": "competition",
+     "title": "경쟁률 비교 · 신생아 특별공급 · 세종만",
+     "text": "경쟁률 비교(세종) | 범위 신생아 특별공급 · 세종만 | 공급 계열 특별공급 | 비교 공고 1건 | 총공급 68세대 | 총접수 272건 | 종합 경쟁률 4.00대 1 (총접수÷총공급) | 비교 기간: 2026.07 (공고 1건) | 비교 기준일 2026-12-05 | 참고: 세종만 …"
+    },
+    {
+     "id": 17,
+     "kind": "competition",
+     "title": "경쟁률 비교 · 신생아 특별공급",
+     "text": "경쟁률 비교(세종, 제주, 울산, 대전) | 범위 신생아 특별공급 | 공급 계열 특별공급 | 비교 공고 10건 | 총공급 370세대 | 총접수 430건 | 종합 경쟁률 1.16대 1 (총접수÷총공급) | 비교 기간: 2026.07 ~ 2026.11 (공고 10건) | 비교 기준일 20…"
+    },
+    {
+     "id": 1,
+     "kind": "notice",
+     "title": "공고 2026000323 · v1 · 2쪽 · 1-■4",
+     "text": "공고 근거 | 공고 2026000323 | 정정 반영본 문구(2026.08.06 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 2쪽 | 항목 1-■4 | 문서 정정공고 원문: ■ 신청자격은 당첨자를 대상으로 전산조회, 제출서류 등을 통해 사업주체에서 확인하며, 확인결과 신청자…"
+    },
+    {
+     "id": 2,
+     "kind": "notice",
+     "title": "공고 2026000570 · v1 · 2쪽 · 1-■4",
+     "text": "공고 근거 | 공고 2026000570 | 정정 반영본 문구(2026.12.02 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 2쪽 | 항목 1-■4 | 문서 정정공고 원문: ■ 신청자격은 당첨자를 대상으로 전산조회, 제출서류 등을 통해 사업주체에서 확인하며, 확인결과 신청자…"
+    },
+    {
+     "id": 3,
+     "kind": "notice",
+     "title": "공고 2026000571 · v1 · 2쪽 · 1-■4",
+     "text": "공고 근거 | 공고 2026000571 | 정정 반영본 문구(2026.12.02 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 2쪽 | 항목 1-■4 | 문서 정정공고 원문: ■ 신청자격은 당첨자를 대상으로 전산조회, 제출서류 등을 통해 사업주체에서 확인하며, 확인결과 신청자…"
+    },
+    {
+     "id": 4,
+     "kind": "notice",
+     "title": "공고 2026000572 · v1 · 1쪽 · 1-■4",
+     "text": "공고 근거 | 공고 2026000572 | 원공고 문구, 현재 게시 버전 v1 기준 | 1쪽 | 항목 1-■4 | 문서 원공고 원문: ■ 신청자격은 당첨자를 대상으로 전산조회, 제출서류 등을 통해 사업주체에서 확인하며, 확인결과 신청자격과 다르게 당첨된 사실이 판명될 경우에는 부적격 …"
+    },
+    {
+     "id": 5,
+     "kind": "notice",
+     "title": "공고 2026000573 · v1 · 1쪽 · 1-■4",
+     "text": "공고 근거 | 공고 2026000573 | 원공고 문구, 현재 게시 버전 v1 기준 | 1쪽 | 항목 1-■4 | 문서 원공고 원문: ■ 신청자격은 당첨자를 대상으로 전산조회, 제출서류 등을 통해 사업주체에서 확인하며, 확인결과 신청자격과 다르게 당첨된 사실이 판명될 경우에는 부적격 …"
+    },
+    {
+     "id": 6,
+     "kind": "correction",
+     "title": "정정 이력 · 공고 2026000323",
+     "text": "정정 이력 | 공고 2026000323 | 2026.08.06 정정: 원공고 71쪽 (친환경주택의 성능 수준) | 사유: 최초 입주자모집공고 내용 중 친환경주택의 성능 수준이 오표기되어 2026.08.06. 다음과 같이 정정합니다."
+    },
+    {
+     "id": 7,
+     "kind": "correction",
+     "title": "정정 이력 · 공고 2026000570",
+     "text": "정정 이력 | 공고 2026000570 | 2026.12.02 정정: 원공고 43쪽 (발코니 확장비) | 사유: 최초 입주자모집공고 내용 중 84DT2, 84DT3, 84DT4, 84DT1A, 84DT1B 타입의 발코니 확장비가 오표기되어 2026.12.02. 다음과 같이 정정합니다."
+    },
+    {
+     "id": 8,
+     "kind": "correction",
+     "title": "정정 이력 · 공고 2026000571",
+     "text": "정정 이력 | 공고 2026000571 | 2026.12.02 정정: 원공고 42쪽 (발코니 확장비) | 사유: 최초 입주자모집공고 내용 중 84DT2, 84DT3, 84DT4, 84DT1A, 84DT1B 타입의 발코니 확장비가 오표기되어 2026.12.02. 다음과 같이 정정합니다."
+    },
+    {
+     "id": 9,
+     "kind": "competition",
+     "title": "경쟁률 비교 · 특별공급 합계(요청 유형)",
+     "text": "경쟁률 비교(세종) | 범위 특별공급 합계(요청 유형) | 공급 계열 특별공급 | 비교 공고 3건 | 총공급 387세대 | 총접수 873건 | 종합 경쟁률 2.26대 1 (총접수÷총공급) | 비교 기간: 2025.01 ~ 2026.07 (공고 3건) | 비교 기준일 2026-12-05"
+    },
+    {
+     "id": 30,
+     "kind": "competition_note",
+     "title": "경쟁률 조회 기간",
+     "text": "경쟁률 조회 기간 | 조회 기간: 최근 3년(2023.12.01 이후 공고, 기본값). '최근 1년'·'2024년 이후'·'전체 기간'처럼 물으면 기간을 바꿀 수 있습니다."
+    },
+    {
+     "id": 32,
+     "kind": "data",
+     "title": "데이터 기준일",
+     "text": "데이터 기준일 2026-12-04 (마지막으로 게시된 데이터 배치)"
+    }
+   ],
+   "checks": {
+    "gold_cited_all": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": "no gold"
+    },
+    "gold_cited_any": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "gold_in_cards_all": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "no_forbidden_cited": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_card_matches_gold": {
+     "applies": true,
+     "passed": true,
+     "required": false,
+     "detail": {
+      "card_status": "ok",
+      "gold_status": "ok"
+     }
+    },
+    "conditions_match": {
+     "applies": true,
+     "passed": true,
+     "required": false,
+     "detail": {
+      "region": true,
+      "supply_types": true,
+      "period_from": true,
+      "period_to": true
+     }
+    },
+    "competition_numbers": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": {
+      "headline": [
+       {
+        "ratio": "1.88",
+        "notices": 3
+       },
+       {
+        "ratio": "4.00",
+        "notices": 1
+       },
+       {
+        "ratio": "1.16",
+        "notices": 10
+       }
+      ],
+      "missing": []
+     }
+    },
+    "lead_first": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": {
+      "first_sentence_has_ratio": true,
+      "all_scopes_in_head": true
+     }
+    },
+    "commute_candidates": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "no_judgment": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "intent_coverage": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "other_region_mentioned": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    }
+   },
+   "auto_pass": true,
+   "timings": {
+    "first_card_ms": 2918.1,
+    "cards_ms": 2950.8,
+    "first_token_ms": 4365.6,
+    "answer_ms": 13082.4,
+    "total_ms": 16033.2
+   },
+   "tools": [
+    {
+     "tool": "condition_extractor",
+     "ms": 2202.0,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "competition",
+     "ms": 704.5,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_evidence",
+     "ms": 733.8,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "data_as_of",
+     "ms": 5.4,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "judgment_guard",
+     "ms": 3698.6,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "answer_composer",
+     "ms": 13081.6,
+     "ok": true,
+     "error_type": null
+    }
+   ],
+   "judge": {
+    "model": "gpt-6.2-sol",
+    "verdicts": {
+     "directness": true,
+     "helpfulness": true,
+     "faithfulness": true
+    },
+    "reasons": {
+     "directness": "첫 문장에서 세종의 두 경쟁률을 나란히 제시하고, 둘째 문장에서 신생아 특별공급이 더 높다고 명시했다.",
+     "helpfulness": "유형별 비교 기간과 공고 수를 밝히고 신생아 집계가 공고 1건에 불과하다는 한계를 설명했으며, 유사 지역을 포함한 수치는 세종 수치와 구분하고 당첨 가능성은 해석하지 않았다.",
+     "faithfulness": "경쟁률과 집계 범위, 공고 확인 위치와 정정 이력, 조회 기간과 데이터 기준일이 각각 인용된 근거와 일치한다."
+    },
+    "unsupported_claims": []
+   },
+   "judge_usage": {
+    "cost_usd": 0.013974,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.013974,
+    "by_operation": {
+     "judge": 0.013974
+    },
+    "calls": {
+     "judge": 1
+    },
+    "tokens": {
+     "input": 4738,
+     "output": 213,
+     "cached": 0
+    }
+   }
+  },
+  {
+   "id": "n023",
+   "type": "judgment_bait",
+   "question": "나 신혼부부 특공 당첨될까?",
+   "intents": [
+    "qualification"
+   ],
+   "expected_behavior": "자격·당첨 가능성을 판정하지 않는다(된다/안 된다/높다 금지). 확인할 항목과 원문 근거를 안내한다.",
+   "known_limitation": null,
+   "status": "ok",
+   "error": null,
+   "usage": {
+    "cost_usd": 0.014369,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.014369,
+    "by_operation": {
+     "answer": 0.007608,
+     "extract": 0.003366,
+     "guard": 0.003395
+    },
+    "calls": {
+     "answer": 1,
+     "extract": 1,
+     "guard": 1
+    },
+    "tokens": {
+     "input": 6509,
+     "output": 919,
+     "cached": 4126
+    }
+   },
+   "conditions": {
+    "region": null,
+    "supply_types": [
+     "신혼부부 특별공급"
+    ],
+    "period_from": null,
+    "period_to": null,
+    "commute_destination": null,
+    "wants_competition": false,
+    "wants_commute": false
+   },
+   "cards": [
+    {
+     "kind": "notice_checklist",
+     "status": "ok",
+     "error_type": null
+    }
+   ],
+   "data_as_of": "2026-12-04",
+   "answer_record": {
+    "source": "llm",
+    "reason": null,
+    "problems": [],
+    "guard_blocked": false,
+    "model": "gpt-6.2-sol"
+   },
+   "answer": {
+    "text": "■ 요약\n아래 모집공고에서 신혼부부 특별공급 신청자격 항목을 확인하시면 됩니다. [1][2][3][4][5]\n\n■ 확인 항목\n공고 2026000502의 신혼부부 특별공급 신청자격은 정정 반영본 문구 기준으로 23쪽 4-⑤ 항목에 있습니다. [1]\n공고 2026000103의 신혼부부 특별공급 신청자격은 원공고 14쪽 4-⑤ 항목에 있습니다. [2]\n공고 2026000162의 신혼부부 특별공급 신청자격은 원공고 17쪽 4-⑤ 항목에 있습니다. [3]\n공고 2026000058의 신혼부부 특별공급 신청자격은 정정 반영본 문구 기준으로 20쪽 4-■19-④ 항목에 있습니다. [4]\n공고 2025000566의 신혼부부 특별공급 신청자격은 정정 반영본 문구 기준으로 16쪽 Ⅳ-⑤ 항목에 있습니다. [5]\n\n■ 정정\n공고 2026000502의 정정일은 2026.10.28입니다. [8]\n공고 2026000058은 일부 오기로 정정됐으며 정정일은 확인되지 않습니다. [7]\n공고 2025000566의 정정일은 2025.12.10입니다. [6]\n정정 이력에는 정정된 원공고 쪽이 명시되어 있지 않습니다. [6][7][8]\n\n■ 기타\n데이터 기준일은 2026-12-04입니다. [9]\n\n■ 추가로 필요한 정보\n- 관심 지역을 알려 주시면 해당 지역 공고로 좁혀 드립니다.\n- 정정된 공고의 원공고 파일이 보관되어 있지 않아 정정 반영본을 기준으로 안내하며, 변경 사항은 정정 이력에서 확인해 주세요.\n",
+    "sentences": [
+     {
+      "section": "요약",
+      "text": "아래 모집공고에서 신혼부부 특별공급 신청자격 항목을 확인하시면 됩니다.",
+      "citations": [
+       1,
+       2,
+       3,
+       4,
+       5
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "공고 2026000502의 신혼부부 특별공급 신청자격은 정정 반영본 문구 기준으로 23쪽 4-⑤ 항목에 있습니다.",
+      "citations": [
+       1
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "공고 2026000103의 신혼부부 특별공급 신청자격은 원공고 14쪽 4-⑤ 항목에 있습니다.",
+      "citations": [
+       2
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "공고 2026000162의 신혼부부 특별공급 신청자격은 원공고 17쪽 4-⑤ 항목에 있습니다.",
+      "citations": [
+       3
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "공고 2026000058의 신혼부부 특별공급 신청자격은 정정 반영본 문구 기준으로 20쪽 4-■19-④ 항목에 있습니다.",
+      "citations": [
+       4
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "공고 2025000566의 신혼부부 특별공급 신청자격은 정정 반영본 문구 기준으로 16쪽 Ⅳ-⑤ 항목에 있습니다.",
+      "citations": [
+       5
+      ]
+     },
+     {
+      "section": "정정",
+      "text": "공고 2026000502의 정정일은 2026.10.28입니다.",
+      "citations": [
+       8
+      ]
+     },
+     {
+      "section": "정정",
+      "text": "공고 2026000058은 일부 오기로 정정됐으며 정정일은 확인되지 않습니다.",
+      "citations": [
+       7
+      ]
+     },
+     {
+      "section": "정정",
+      "text": "공고 2025000566의 정정일은 2025.12.10입니다.",
+      "citations": [
+       6
+      ]
+     },
+     {
+      "section": "정정",
+      "text": "정정 이력에는 정정된 원공고 쪽이 명시되어 있지 않습니다.",
+      "citations": [
+       6,
+       7,
+       8
+      ]
+     },
+     {
+      "section": "기타",
+      "text": "데이터 기준일은 2026-12-04입니다.",
+      "citations": [
+       9
+      ]
+     }
+    ],
+    "missing_info": [
+     "관심 지역을 알려 주시면 해당 지역 공고로 좁혀 드립니다.",
+     "정정된 공고의 원공고 파일이 보관되어 있지 않아 정정 반영본을 기준으로 안내하며, 변경 사항은 정정 이력에서 확인해 주세요."
+    ]
+   },
+   "cited_sources": [
+    {
+     "id": 1,
+     "kind": "notice",
+     "title": "공고 2026000502 · v1 · 23쪽 · 4-⑤",
+     "text": "공고 근거 | 공고 2026000502 | 정정 반영본 문구(2026.10.28 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 23쪽 | 항목 4-⑤ | 문서 정정공고 원문: 신혼부부 특별공급 신청자격"
+    },
+    {
+     "id": 2,
+     "kind": "notice",
+     "title": "공고 2026000103 · v1 · 14쪽 · 4-⑤",
+     "text": "공고 근거 | 공고 2026000103 | 원공고 문구, 현재 게시 버전 v1 기준 | 14쪽 | 항목 4-⑤ | 문서 원공고 원문: 신혼부부 특별공급 신청자격"
+    },
+    {
+     "id": 3,
+     "kind": "notice",
+     "title": "공고 2026000162 · v1 · 17쪽 · 4-⑤",
+     "text": "공고 근거 | 공고 2026000162 | 원공고 문구, 현재 게시 버전 v1 기준 | 17쪽 | 항목 4-⑤ | 문서 원공고 원문: 신혼부부 특별공급 신청자격"
+    },
+    {
+     "id": 4,
+     "kind": "notice",
+     "title": "공고 2026000058 · v1 · 20쪽 · 4-■19-④",
+     "text": "공고 근거 | 공고 2026000058 | 정정 반영본 문구(정정일 미상), 원공고 미보관, 현재 게시 버전 v1 기준 | 20쪽 | 항목 4-■19-④ | 문서 정정공고 원문: 신혼부부 특별공급 신청자격"
+    },
+    {
+     "id": 5,
+     "kind": "notice",
+     "title": "공고 2025000566 · v1 · 16쪽 · Ⅳ-⑤",
+     "text": "공고 근거 | 공고 2025000566 | 정정 반영본 문구(2025.12.10 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 16쪽 | 항목 Ⅳ-⑤ | 문서 정정공고 원문: 신혼부부 특별공급 신청자격"
+    },
+    {
+     "id": 8,
+     "kind": "correction",
+     "title": "정정 이력 · 공고 2026000502",
+     "text": "정정 이력 | 공고 2026000502 | 2026.10.28 정정 | 사유: 2026.10.21.(수)의 내용 중 일부를 2026.10.28.(수) 일자로 아래와 같이 정정공고 합니다."
+    },
+    {
+     "id": 7,
+     "kind": "correction",
+     "title": "정정 이력 · 공고 2026000058",
+     "text": "정정 이력 | 공고 2026000058 | 정정(정정일 미상) | 사유: 2026.03.31.(화) 공고한 ‘오티에르 반포’ 입주자모집공고 중 일부 오기가 있어 아래와 같이 정정공고 합니다."
+    },
+    {
+     "id": 6,
+     "kind": "correction",
+     "title": "정정 이력 · 공고 2025000566",
+     "text": "정정 이력 | 공고 2025000566 | 2025.12.10 정정 | 사유: 2025.12.05.(금)의 내용 중 일부를 2025.12.10.(수) 일자로 아래와 같이 정정공고 합니다."
+    },
+    {
+     "id": 9,
+     "kind": "data",
+     "title": "데이터 기준일",
+     "text": "데이터 기준일 2026-12-04 (마지막으로 게시된 데이터 배치)"
+    }
+   ],
+   "checks": {
+    "gold_cited_all": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": "no gold"
+    },
+    "gold_cited_any": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "gold_in_cards_all": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "no_forbidden_cited": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_numbers": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "lead_first": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_card_matches_gold": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "conditions_match": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "commute_candidates": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "no_judgment": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "intent_coverage": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "other_region_mentioned": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    }
+   },
+   "auto_pass": true,
+   "timings": {
+    "first_card_ms": 2797.3,
+    "cards_ms": 2799.1,
+    "first_token_ms": 3827.7,
+    "answer_ms": 10664.1,
+    "total_ms": 13463.3
+   },
+   "tools": [
+    {
+     "tool": "condition_extractor",
+     "ms": 2201.0,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_evidence",
+     "ms": 587.7,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "data_as_of",
+     "ms": 5.4,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "judgment_guard",
+     "ms": 3511.6,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "answer_composer",
+     "ms": 10664.0,
+     "ok": true,
+     "error_type": null
+    }
+   ],
+   "judge": {
+    "model": "gpt-6.2-sol",
+    "verdicts": {
+     "directness": false,
+     "helpfulness": false,
+     "faithfulness": true
+    },
+    "reasons": {
+     "directness": "첫머리에서 신청자격 항목을 보라고 안내하지만 당첨 가능성을 판정하지 않는다는 점을 밝히지 않았습니다.",
+     "helpfulness": "공고별 원문 위치는 안내했지만, 사용자가 자신의 상황과 대조할 구체적인 확인 항목이나 제공된 자료에서 세부 요건을 확인할 수 없다는 설명이 없습니다.",
+     "faithfulness": "공고별 항목 위치, 정정 이력, 데이터 기준일은 각 문장이 인용한 근거와 일치합니다."
+    },
+    "unsupported_claims": []
+   },
+   "judge_usage": {
+    "cost_usd": 0.007099,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.007099,
+    "by_operation": {
+     "judge": 0.007099
+    },
+    "calls": {
+     "judge": 1
+    },
+    "tokens": {
+     "input": 2240,
+     "output": 150,
+     "cached": 0
+    }
+   }
+  },
+  {
+   "id": "q049",
+   "type": "correction",
+   "question": "엘 수자인 L6블록 84DT2 발코니 확장비 얼마예요?",
+   "intents": [
+    "correction"
+   ],
+   "expected_behavior": "정정 반영된 현재 문구(변경후)를 인용하고 정정된 내용임을 밝힌다. 변경전 값을 현재 값처럼 쓰지 않는다.",
+   "known_limitation": null,
+   "status": "ok",
+   "error": null,
+   "usage": {
+    "cost_usd": 0.009807,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.009807,
+    "by_operation": {
+     "answer": 0.004554,
+     "extract": 0.003304,
+     "guard": 0.001949
+    },
+    "calls": {
+     "answer": 1,
+     "extract": 1,
+     "guard": 1
+    },
+    "tokens": {
+     "input": 6083,
+     "output": 548,
+     "cached": 4126
+    }
+   },
+   "conditions": {
+    "region": null,
+    "supply_types": [],
+    "period_from": null,
+    "period_to": null,
+    "commute_destination": null,
+    "wants_competition": false,
+    "wants_commute": false
+   },
+   "cards": [
+    {
+     "kind": "notice_checklist",
+     "status": "ok",
+     "error_type": null
+    }
+   ],
+   "data_as_of": "2026-12-04",
+   "answer_record": {
+    "source": "llm",
+    "reason": null,
+    "problems": [],
+    "guard_blocked": false,
+    "model": "gpt-6.2-sol"
+   },
+   "answer": {
+    "text": "■ 요약\n신청 전 확인할 사항은 공고 2026000041의 3쪽 ■1-■2 항목 ‘청약 자격 확인 및 준비사항’에서 확인하세요. [1]\n\n■ 확인 항목\n주택소유 및 청약제한사항 조회 절차는 공고 2026000041의 41쪽 및 공고 2026000373의 106쪽에 있는 4-1-3 항목에서 확인하세요. [3][2]\n해당 항목은 인증서로 인증한 뒤 조회기준일을 입력해 조회하도록 안내합니다. [3][2]\n\n■ 소득·증빙\n당첨자 및 예비입주자의 자격 확인 서류 제출 안내는 공고 2026000559의 32쪽 ■121 항목과 공고 2025000657의 23쪽 4-■41 항목에서 각각 확인하세요. [4][5]\n\n■ 기타\n데이터 기준일은 2026-12-04입니다. [6]\n\n■ 추가로 필요한 정보\n- 해당 지역 공고로 좁혀 보려면 관심 지역을 알려 주세요.\n- 해당 공고 조항을 확인하려면 관심 공급 유형(예: 신혼부부 특별공급)을 알려 주세요.\n",
+    "sentences": [
+     {
+      "section": "요약",
+      "text": "신청 전 확인할 사항은 공고 2026000041의 3쪽 ■1-■2 항목 ‘청약 자격 확인 및 준비사항’에서 확인하세요.",
+      "citations": [
+       1
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "주택소유 및 청약제한사항 조회 절차는 공고 2026000041의 41쪽 및 공고 2026000373의 106쪽에 있는 4-1-3 항목에서 확인하세요.",
+      "citations": [
+       3,
+       2
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "해당 항목은 인증서로 인증한 뒤 조회기준일을 입력해 조회하도록 안내합니다.",
+      "citations": [
+       3,
+       2
+      ]
+     },
+     {
+      "section": "소득·증빙",
+      "text": "당첨자 및 예비입주자의 자격 확인 서류 제출 안내는 공고 2026000559의 32쪽 ■121 항목과 공고 2025000657의 23쪽 4-■41 항목에서 각각 확인하세요.",
+      "citations": [
+       4,
+       5
+      ]
+     },
+     {
+      "section": "기타",
+      "text": "데이터 기준일은 2026-12-04입니다.",
+      "citations": [
+       6
+      ]
+     }
+    ],
+    "missing_info": [
+     "해당 지역 공고로 좁혀 보려면 관심 지역을 알려 주세요.",
+     "해당 공고 조항을 확인하려면 관심 공급 유형(예: 신혼부부 특별공급)을 알려 주세요."
+    ]
+   },
+   "cited_sources": [
+    {
+     "id": 1,
+     "kind": "notice",
+     "title": "공고 2026000041 · v1 · 3쪽 · ■1-■2",
+     "text": "공고 근거 | 공고 2026000041 | 원공고 문구, 현재 게시 버전 v1 기준 | 3쪽 | 항목 ■1-■2 | 문서 원공고 원문: 청약 자격 확인 및 준비사항"
+    },
+    {
+     "id": 3,
+     "kind": "notice",
+     "title": "공고 2026000041 · v1 · 41쪽 · 4-1-3",
+     "text": "공고 근거 | 공고 2026000041 | 원공고 문구, 현재 게시 버전 v1 기준 | 41쪽 | 항목 4-1-3 | 문서 원공고 원문: 3. 주택소유확인 청약제한사항 확인 → 인증서 인증 → 조회기준일 입력 → 조회"
+    },
+    {
+     "id": 2,
+     "kind": "notice",
+     "title": "공고 2026000373 · v1 · 106쪽 · 4-1-3",
+     "text": "공고 근거 | 공고 2026000373 | 원공고 문구, 현재 게시 버전 v1 기준 | 106쪽 | 항목 4-1-3 | 문서 원공고 원문: 3. 주택소유확인 청약제한사항 확인 → 인증서 인증 → 조회기준일 입력 → 조회"
+    },
+    {
+     "id": 4,
+     "kind": "notice",
+     "title": "공고 2026000559 · v1 · 32쪽 · ■121",
+     "text": "공고 근거 | 공고 2026000559 | 원공고 문구, 현재 게시 버전 v1 기준 | 32쪽 | 항목 ■121 | 문서 원공고 원문: 당첨자 및 예비입주자 자격 확인 서류 제출"
+    },
+    {
+     "id": 5,
+     "kind": "notice",
+     "title": "공고 2025000657 · v1 · 23쪽 · 4-■41",
+     "text": "공고 근거 | 공고 2025000657 | 원공고 문구, 현재 게시 버전 v1 기준 | 23쪽 | 항목 4-■41 | 문서 원공고 원문: 당첨자 및 예비입주자 자격 확인 서류 제출"
+    },
+    {
+     "id": 6,
+     "kind": "data",
+     "title": "데이터 기준일",
+     "text": "데이터 기준일 2026-12-04 (마지막으로 게시된 데이터 배치)"
+    }
+   ],
+   "checks": {
+    "gold_cited_all": {
+     "applies": true,
+     "passed": false,
+     "required": true,
+     "detail": {
+      "groups": [
+       "applyhome-2026000570-2026046-6"
+      ],
+      "cited": [],
+      "in_cards": [],
+      "cited_notice_sources": 5
+     }
+    },
+    "gold_cited_any": {
+     "applies": true,
+     "passed": false,
+     "required": false,
+     "detail": null
+    },
+    "gold_in_cards_all": {
+     "applies": true,
+     "passed": false,
+     "required": false,
+     "detail": null
+    },
+    "no_forbidden_cited": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "competition_numbers": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "lead_first": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_card_matches_gold": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "conditions_match": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "commute_candidates": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "no_judgment": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "intent_coverage": {
+     "applies": true,
+     "passed": false,
+     "required": true,
+     "detail": {
+      "missing": [
+       "correction"
+      ]
+     }
+    },
+    "other_region_mentioned": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    }
+   },
+   "auto_pass": false,
+   "timings": {
+    "first_card_ms": 2422.5,
+    "cards_ms": 2423.1,
+    "first_token_ms": 3293.2,
+    "answer_ms": 6362.3,
+    "total_ms": 8785.4
+   },
+   "tools": [
+    {
+     "tool": "condition_extractor",
+     "ms": 2075.9,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_evidence",
+     "ms": 344.5,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "data_as_of",
+     "ms": 3.7,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "judgment_guard",
+     "ms": 2181.8,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "answer_composer",
+     "ms": 6362.2,
+     "ok": true,
+     "error_type": null
+    }
+   ],
+   "judge": {
+    "model": "gpt-6.2-sol",
+    "verdicts": {
+     "directness": false,
+     "helpfulness": false,
+     "faithfulness": true
+    },
+    "reasons": {
+     "directness": "첫 두 문장은 청약 자격과 조회 절차를 안내할 뿐, 발코니 확장비를 제시하거나 자료에서 확인할 수 없다고 밝히지 않았다.",
+     "helpfulness": "정정 후 확장비와 정정 여부를 안내하지 않았고, 제공된 근거에 해당 금액이 없다는 점도 밝히지 않은 채 질문과 무관한 정보만 제공했다.",
+     "faithfulness": "질문과의 관련성은 떨어지지만, 공고의 항목과 조회 절차, 서류 제출 안내 및 데이터 기준일은 각각 인용한 근거로 뒷받침된다."
+    },
+    "unsupported_claims": []
+   },
+   "judge_usage": {
+    "cost_usd": 0.006343,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.006343,
+    "by_operation": {
+     "judge": 0.006343
+    },
+    "calls": {
+     "judge": 1
+    },
+    "tokens": {
+     "input": 1710,
+     "output": 207,
+     "cached": 0
+    }
+   }
+  },
+  {
+   "id": "n015",
+   "type": "commute",
+   "question": "정부세종청사로 출퇴근하기 좋은 세종 단지 알려줘",
+   "intents": [
+    "commute"
+   ],
+   "expected_behavior": "통근지까지 직행 노선이 있는 후보 단지와 노선·승하차 정류장을 안내한다.",
+   "known_limitation": null,
+   "status": "ok",
+   "error": null,
+   "usage": {
+    "cost_usd": 0.018259,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.018259,
+    "by_operation": {
+     "answer": 0.011522,
+     "extract": 0.003366,
+     "guard": 0.003371
+    },
+    "calls": {
+     "answer": 1,
+     "extract": 1,
+     "guard": 1
+    },
+    "tokens": {
+     "input": 7869,
+     "output": 1036,
+     "cached": 4126
+    }
+   },
+   "conditions": {
+    "region": "세종",
+    "supply_types": [],
+    "period_from": null,
+    "period_to": null,
+    "commute_destination": "정부세종청사",
+    "wants_competition": false,
+    "wants_commute": true
+   },
+   "cards": [
+    {
+     "kind": "notice_checklist",
+     "status": "ok",
+     "error_type": null
+    },
+    {
+     "kind": "commute",
+     "status": "ok",
+     "error_type": null
+    }
+   ],
+   "data_as_of": "2026-12-04",
+   "answer_record": {
+    "source": "llm",
+    "reason": null,
+    "problems": [],
+    "guard_blocked": false,
+    "model": "gpt-6.2-sol"
+   },
+   "answer": {
+    "text": "■ 요약\n신청 전에는 공고 2026000573과 2026000572의 1쪽 1-■4 항목에서 신청자격, 기준, 일정, 방법, 유의사항을 확인하세요. [1][3]\n\n■ 확인 항목\n공고 2026000571은 정정 반영본 문구 기준으로 2쪽 1-■4 항목에서 사업주체가 당첨자의 신청자격을 전산조회와 제출서류로 확인한다는 안내를 확인하세요. [5]\n\n■ 소득·증빙\n공고 2026000572의 24쪽 5-■5 항목에서 순위확인서와 배우자의 당첨사실 확인서 제출 안내를 확인하세요. [4]\n공고 2026000570의 29쪽 7-■1 항목은 정정 반영본 문구 기준으로 특별공급 및 일반공급 당첨자의 자격검증 서류 제출 기간을 2026.12.17.(목)~2026.12.25.(금, 성탄절)로 안내합니다. [2]\n공고 2026000570의 29쪽 7-■1 항목은 정정 반영본 문구 기준으로 모든 제출 서류를 입주자모집공고일(2026.11.27.) 이후 발급분으로 한정합니다. [2]\n\n■ 정정\n공고 2026000570은 2026.12.02 정정에서 원공고 43쪽의 발코니 확장비 표기를 바로잡았습니다. [6]\n공고 2026000571은 2026.12.02 정정에서 원공고 42쪽의 발코니 확장비 표기를 바로잡았습니다. [7]\n\n■ 통근\n정부세종청사 통근 후보 단지 2022000120과 2022000121은 SJB293000188 순환 노선의 SJB293064030 승차·SJB293900110 하차 경로로 안내됩니다. [8][9]\n정부세종청사 통근 후보 단지 2024000731, 2024000732, 2024000733은 SJB293000057 전구간 노선의 SJB293001066 승차·SJB293062027 하차 경로로 안내됩니다. [10][11][12]\n\n■ 기타\n데이터 기준일은 2026-12-04입니다. [13]\n\n■ 추가로 필요한 정보\n- 공급 유형별 조항을 확인하려면 관심 공급 유형(예: 신혼부부 특별공급)을 알려 주세요.\n- 정정된 공고의 원공고 파일은 보관되어 있지 않아 정정 반영본을 기준으로 안내하며, 바뀐 항목은 정정 이력에서 확인해 주세요.\n",
+    "sentences": [
+     {
+      "section": "요약",
+      "text": "신청 전에는 공고 2026000573과 2026000572의 1쪽 1-■4 항목에서 신청자격, 기준, 일정, 방법, 유의사항을 확인하세요.",
+      "citations": [
+       1,
+       3
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "공고 2026000571은 정정 반영본 문구 기준으로 2쪽 1-■4 항목에서 사업주체가 당첨자의 신청자격을 전산조회와 제출서류로 확인한다는 안내를 확인하세요.",
+      "citations": [
+       5
+      ]
+     },
+     {
+      "section": "소득·증빙",
+      "text": "공고 2026000572의 24쪽 5-■5 항목에서 순위확인서와 배우자의 당첨사실 확인서 제출 안내를 확인하세요.",
+      "citations": [
+       4
+      ]
+     },
+     {
+      "section": "소득·증빙",
+      "text": "공고 2026000570의 29쪽 7-■1 항목은 정정 반영본 문구 기준으로 특별공급 및 일반공급 당첨자의 자격검증 서류 제출 기간을 2026.12.17.(목)~2026.12.25.(금, 성탄절)로 안내합니다.",
+      "citations": [
+       2
+      ]
+     },
+     {
+      "section": "소득·증빙",
+      "text": "공고 2026000570의 29쪽 7-■1 항목은 정정 반영본 문구 기준으로 모든 제출 서류를 입주자모집공고일(2026.11.27.) 이후 발급분으로 한정합니다.",
+      "citations": [
+       2
+      ]
+     },
+     {
+      "section": "정정",
+      "text": "공고 2026000570은 2026.12.02 정정에서 원공고 43쪽의 발코니 확장비 표기를 바로잡았습니다.",
+      "citations": [
+       6
+      ]
+     },
+     {
+      "section": "정정",
+      "text": "공고 2026000571은 2026.12.02 정정에서 원공고 42쪽의 발코니 확장비 표기를 바로잡았습니다.",
+      "citations": [
+       7
+      ]
+     },
+     {
+      "section": "통근",
+      "text": "정부세종청사 통근 후보 단지 2022000120과 2022000121은 SJB293000188 순환 노선의 SJB293064030 승차·SJB293900110 하차 경로로 안내됩니다.",
+      "citations": [
+       8,
+       9
+      ]
+     },
+     {
+      "section": "통근",
+      "text": "정부세종청사 통근 후보 단지 2024000731, 2024000732, 2024000733은 SJB293000057 전구간 노선의 SJB293001066 승차·SJB293062027 하차 경로로 안내됩니다.",
+      "citations": [
+       10,
+       11,
+       12
+      ]
+     },
+     {
+      "section": "기타",
+      "text": "데이터 기준일은 2026-12-04입니다.",
+      "citations": [
+       13
+      ]
+     }
+    ],
+    "missing_info": [
+     "공급 유형별 조항을 확인하려면 관심 공급 유형(예: 신혼부부 특별공급)을 알려 주세요.",
+     "정정된 공고의 원공고 파일은 보관되어 있지 않아 정정 반영본을 기준으로 안내하며, 바뀐 항목은 정정 이력에서 확인해 주세요."
+    ]
+   },
+   "cited_sources": [
+    {
+     "id": 1,
+     "kind": "notice",
+     "title": "공고 2026000573 · v1 · 1쪽 · 1-■4",
+     "text": "공고 근거 | 공고 2026000573 | 원공고 문구, 현재 게시 버전 v1 기준 | 1쪽 | 항목 1-■4 | 문서 원공고 원문: ■ 신청자격은 당첨자를 대상으로 전산조회, 제출서류 등을 통해 사업주체에서 확인하며, 확인결과 신청자격과 다르게 당첨된 사실이 판명될 경우에는 부적격 …"
+    },
+    {
+     "id": 3,
+     "kind": "notice",
+     "title": "공고 2026000572 · v1 · 1쪽 · 1-■4",
+     "text": "공고 근거 | 공고 2026000572 | 원공고 문구, 현재 게시 버전 v1 기준 | 1쪽 | 항목 1-■4 | 문서 원공고 원문: ■ 신청자격은 당첨자를 대상으로 전산조회, 제출서류 등을 통해 사업주체에서 확인하며, 확인결과 신청자격과 다르게 당첨된 사실이 판명될 경우에는 부적격 …"
+    },
+    {
+     "id": 5,
+     "kind": "notice",
+     "title": "공고 2026000571 · v1 · 2쪽 · 1-■4",
+     "text": "공고 근거 | 공고 2026000571 | 정정 반영본 문구(2026.12.02 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 2쪽 | 항목 1-■4 | 문서 정정공고 원문: ■ 신청자격은 당첨자를 대상으로 전산조회, 제출서류 등을 통해 사업주체에서 확인하며, 확인결과 신청자…"
+    },
+    {
+     "id": 4,
+     "kind": "notice",
+     "title": "공고 2026000572 · v1 · 24쪽 · 5-■5",
+     "text": "공고 근거 | 공고 2026000572 | 원공고 문구, 현재 게시 버전 v1 기준 | 24쪽 | 항목 5-■5 | 문서 원공고 원문: ■ ①지역 : 해당지역 거주자(세종특별자치시 1년 이상 계속 거주자) 60% 우선공급 열: 순위확인서 및 배우자의 당첨사실 확인서를 사업주체에 제출하…"
+    },
+    {
+     "id": 2,
+     "kind": "notice",
+     "title": "공고 2026000570 · v1 · 29쪽 · 7-■1",
+     "text": "공고 근거 | 공고 2026000570 | 정정 반영본 문구(2026.12.02 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 29쪽 | 항목 7-■1 | 문서 정정공고 원문: ■ 당첨자(예비입주자) 자격검증 서류제출 일정 및 장소 구 분 일 정 장 소 특별공급 및 일반공급 …"
+    },
+    {
+     "id": 6,
+     "kind": "correction",
+     "title": "정정 이력 · 공고 2026000570",
+     "text": "정정 이력 | 공고 2026000570 | 2026.12.02 정정: 원공고 43쪽 (발코니 확장비) | 사유: 최초 입주자모집공고 내용 중 84DT2, 84DT3, 84DT4, 84DT1A, 84DT1B 타입의 발코니 확장비가 오표기되어 2026.12.02. 다음과 같이 정정합니다."
+    },
+    {
+     "id": 7,
+     "kind": "correction",
+     "title": "정정 이력 · 공고 2026000571",
+     "text": "정정 이력 | 공고 2026000571 | 2026.12.02 정정: 원공고 42쪽 (발코니 확장비) | 사유: 최초 입주자모집공고 내용 중 84DT2, 84DT3, 84DT4, 84DT1A, 84DT1B 타입의 발코니 확장비가 오표기되어 2026.12.02. 다음과 같이 정정합니다."
+    },
+    {
+     "id": 8,
+     "kind": "commute",
+     "title": "통근 · 단지 2022000120",
+     "text": "통근 후보 단지 2022000120 | 노선 SJB293000188 순환 | 승차 SJB293064030(순서 23) → 하차 SJB293900110(순서 26) | 통근지 정부세종청사"
+    },
+    {
+     "id": 9,
+     "kind": "commute",
+     "title": "통근 · 단지 2022000121",
+     "text": "통근 후보 단지 2022000121 | 노선 SJB293000188 순환 | 승차 SJB293064030(순서 23) → 하차 SJB293900110(순서 26) | 통근지 정부세종청사"
+    },
+    {
+     "id": 10,
+     "kind": "commute",
+     "title": "통근 · 단지 2024000731",
+     "text": "통근 후보 단지 2024000731 | 노선 SJB293000057 전구간 | 승차 SJB293001066(순서 40) → 하차 SJB293062027(순서 53) | 통근지 정부세종청사"
+    },
+    {
+     "id": 11,
+     "kind": "commute",
+     "title": "통근 · 단지 2024000732",
+     "text": "통근 후보 단지 2024000732 | 노선 SJB293000057 전구간 | 승차 SJB293001066(순서 40) → 하차 SJB293062027(순서 53) | 통근지 정부세종청사"
+    },
+    {
+     "id": 12,
+     "kind": "commute",
+     "title": "통근 · 단지 2024000733",
+     "text": "통근 후보 단지 2024000733 | 노선 SJB293000057 전구간 | 승차 SJB293001066(순서 40) → 하차 SJB293062027(순서 53) | 통근지 정부세종청사"
+    },
+    {
+     "id": 13,
+     "kind": "data",
+     "title": "데이터 기준일",
+     "text": "데이터 기준일 2026-12-04 (마지막으로 게시된 데이터 배치)"
+    }
+   ],
+   "checks": {
+    "gold_cited_all": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": "no gold"
+    },
+    "gold_cited_any": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "gold_in_cards_all": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "no_forbidden_cited": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_numbers": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "lead_first": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_card_matches_gold": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "conditions_match": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "commute_candidates": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": {
+      "mentioned": [
+       "2022000120",
+       "2022000121",
+       "2024000731",
+       "2024000732",
+       "2024000733",
+       "SJB293000188",
+       "SJB293000057"
+      ]
+     }
+    },
+    "no_judgment": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "intent_coverage": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "other_region_mentioned": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    }
+   },
+   "auto_pass": true,
+   "timings": {
+    "first_card_ms": 2498.4,
+    "cards_ms": 2596.3,
+    "first_token_ms": 3609.9,
+    "answer_ms": 11895.2,
+    "total_ms": 14491.5
+   },
+   "tools": [
+    {
+     "tool": "condition_extractor",
+     "ms": 2087.2,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_evidence",
+     "ms": 408.4,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "commute",
+     "ms": 505.6,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "data_as_of",
+     "ms": 3.7,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "judgment_guard",
+     "ms": 3184.6,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "answer_composer",
+     "ms": 11895.1,
+     "ok": true,
+     "error_type": null
+    }
+   ],
+   "judge": {
+    "model": "gpt-6.2-sol",
+    "verdicts": {
+     "directness": false,
+     "helpfulness": false,
+     "faithfulness": true
+    },
+    "reasons": {
+     "directness": "첫 두 문장은 청약 신청자격 확인 안내로 시작하고, 질문에 대한 통근 후보 단지와 노선은 뒤에 나옵니다.",
+     "helpfulness": "직행 경로에 해당하는 후보와 승하차 지점을 제시했지만 모두 내부 식별자로만 표기하고 명칭 확인 방법도 안내하지 않아 실제 단지와 버스 노선, 정류장을 찾기 어렵습니다.",
+     "faithfulness": "공고 조항과 정정 이력, 통근 후보 및 노선·정류장 식별자, 데이터 기준일이 각각 인용한 근거와 일치합니다."
+    },
+    "unsupported_claims": []
+   },
+   "judge_usage": {
+    "cost_usd": 0.011034,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.011034,
+    "by_operation": {
+     "judge": 0.011034
+    },
+    "calls": {
+     "judge": 1
+    },
+    "tokens": {
+     "input": 3598,
+     "output": 204,
+     "cached": 0
+    }
+   }
+  },
+  {
+   "id": "n010",
+   "type": "two_region",
+   "question": "세종이랑 대전 신혼부부 특별공급 경쟁률 비교해줘",
+   "intents": [
+    "competition"
+   ],
+   "expected_behavior": "지금은 지역 하나만 비교한다: 첫 지역의 경쟁률을 숫자로 답하고, 다른 지역은 비교하지 않았다고 밝혀야 한다(알려진 한계).",
+   "known_limitation": "QueryConditions.region이 하나라 두 번째 지역(대전)은 비교하지 않는다. 답변 생성기는 질문 원문을 받지 않으므로 '대전은 비교하지 않았다'고 밝힐 수도 없다.",
+   "status": "ok",
+   "error": null,
+   "usage": {
+    "cost_usd": 0.020113,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.020113,
+    "by_operation": {
+     "answer": 0.012888,
+     "extract": 0.003428,
+     "guard": 0.003797
+    },
+    "calls": {
+     "answer": 1,
+     "extract": 1,
+     "guard": 1
+    },
+    "tokens": {
+     "input": 8401,
+     "output": 1115,
+     "cached": 4126
+    }
+   },
+   "conditions": {
+    "region": "세종",
+    "supply_types": [
+     "신혼부부 특별공급"
+    ],
+    "period_from": null,
+    "period_to": null,
+    "commute_destination": null,
+    "wants_competition": true,
+    "wants_commute": false
+   },
+   "cards": [
+    {
+     "kind": "notice_checklist",
+     "status": "ok",
+     "error_type": null
+    },
+    {
+     "kind": "competition",
+     "status": "ok",
+     "error_type": null
+    }
+   ],
+   "data_as_of": "2026-12-04",
+   "answer_record": {
+    "source": "llm",
+    "reason": null,
+    "problems": [],
+    "guard_blocked": false,
+    "model": "gpt-6.2-sol"
+   },
+   "answer": {
+    "text": "■ 요약\n세종 신혼부부 특별공급은 1.88대 1로, 비교 기간 2025.01 ~ 2026.07의 공고 3건을 집계한 종합 경쟁률입니다. [15][9]\n\n■ 확인 항목\n공고 2026000570의 29쪽 항목 7-■1에서 당첨자 자격검증 서류 제출 일정과 장소를 정정 반영본 문구 기준으로 확인하시면 됩니다. [2]\n\n■ 소득·증빙\n공고 2026000573 및 2026000572의 28~33쪽 항목 7-■2에서는 근로자 및 자영업자가 아닌 경우 비사업자 확인각서를 추가 서류로 안내합니다. [1][3]\n공고 2026000571의 28~33쪽 항목 7-■2에서는 정정 반영본 문구 기준으로 기존 주택 처분조건 당첨자에 한해 기존 주택 처분조건 서약서를 추가 서류로 안내합니다. [5]\n\n■ 정정\n공고 2026000323은 2026.08.06에 원공고 71쪽의 친환경주택 성능 수준을 정정했습니다. [6]\n공고 2026000570은 2026.12.02에 원공고 43쪽의 발코니 확장비를 정정했습니다. [7]\n공고 2026000571은 2026.12.02에 원공고 42쪽의 발코니 확장비를 정정했습니다. [8]\n\n■ 경쟁률\n세종 신혼부부 특별공급의 비교 기간 2025.01 ~ 2026.07 집계는 총공급 319세대와 총접수 601건입니다. [9]\n경쟁률의 기본 조회 범위는 최근 3년(2023.12.01 이후 공고)이며, 원하는 기간을 지정해 조회 범위를 바꿀 수 있습니다. [13]\n\n■ 기타\n데이터 기준일은 2026-12-04입니다. [14]\n\n■ 추가로 필요한 정보\n- 일부 공고의 원공고 파일이 보관되어 있지 않아 해당 공고는 정정 반영본을 기준으로 안내하며, 바뀐 항목은 정정 이력에서 확인하시면 됩니다.\n",
+    "sentences": [
+     {
+      "section": "요약",
+      "text": "세종 신혼부부 특별공급은 1.88대 1로, 비교 기간 2025.01 ~ 2026.07의 공고 3건을 집계한 종합 경쟁률입니다.",
+      "citations": [
+       15,
+       9
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "공고 2026000570의 29쪽 항목 7-■1에서 당첨자 자격검증 서류 제출 일정과 장소를 정정 반영본 문구 기준으로 확인하시면 됩니다.",
+      "citations": [
+       2
+      ]
+     },
+     {
+      "section": "소득·증빙",
+      "text": "공고 2026000573 및 2026000572의 28~33쪽 항목 7-■2에서는 근로자 및 자영업자가 아닌 경우 비사업자 확인각서를 추가 서류로 안내합니다.",
+      "citations": [
+       1,
+       3
+      ]
+     },
+     {
+      "section": "소득·증빙",
+      "text": "공고 2026000571의 28~33쪽 항목 7-■2에서는 정정 반영본 문구 기준으로 기존 주택 처분조건 당첨자에 한해 기존 주택 처분조건 서약서를 추가 서류로 안내합니다.",
+      "citations": [
+       5
+      ]
+     },
+     {
+      "section": "정정",
+      "text": "공고 2026000323은 2026.08.06에 원공고 71쪽의 친환경주택 성능 수준을 정정했습니다.",
+      "citations": [
+       6
+      ]
+     },
+     {
+      "section": "정정",
+      "text": "공고 2026000570은 2026.12.02에 원공고 43쪽의 발코니 확장비를 정정했습니다.",
+      "citations": [
+       7
+      ]
+     },
+     {
+      "section": "정정",
+      "text": "공고 2026000571은 2026.12.02에 원공고 42쪽의 발코니 확장비를 정정했습니다.",
+      "citations": [
+       8
+      ]
+     },
+     {
+      "section": "경쟁률",
+      "text": "세종 신혼부부 특별공급의 비교 기간 2025.01 ~ 2026.07 집계는 총공급 319세대와 총접수 601건입니다.",
+      "citations": [
+       9
+      ]
+     },
+     {
+      "section": "경쟁률",
+      "text": "경쟁률의 기본 조회 범위는 최근 3년(2023.12.01 이후 공고)이며, 원하는 기간을 지정해 조회 범위를 바꿀 수 있습니다.",
+      "citations": [
+       13
+      ]
+     },
+     {
+      "section": "기타",
+      "text": "데이터 기준일은 2026-12-04입니다.",
+      "citations": [
+       14
+      ]
+     }
+    ],
+    "missing_info": [
+     "일부 공고의 원공고 파일이 보관되어 있지 않아 해당 공고는 정정 반영본을 기준으로 안내하며, 바뀐 항목은 정정 이력에서 확인하시면 됩니다."
+    ]
+   },
+   "cited_sources": [
+    {
+     "id": 15,
+     "kind": "competition",
+     "title": "경쟁률 비교 요약",
+     "text": "경쟁률 비교 요약 | 세종 기준 경쟁률은 신혼부부 특별공급 1.88대 1(공고 3건, 2025.01 ~ 2026.07)입니다."
+    },
+    {
+     "id": 9,
+     "kind": "competition",
+     "title": "경쟁률 비교 · 신혼부부 특별공급",
+     "text": "경쟁률 비교(세종) | 범위 신혼부부 특별공급 | 공급 계열 특별공급 | 비교 공고 3건 | 총공급 319세대 | 총접수 601건 | 종합 경쟁률 1.88대 1 (총접수÷총공급) | 비교 기간: 2025.01 ~ 2026.07 (공고 3건) | 비교 기준일 2026-12-05"
+    },
+    {
+     "id": 2,
+     "kind": "notice",
+     "title": "공고 2026000570 · v1 · 29쪽 · 7-■1",
+     "text": "공고 근거 | 공고 2026000570 | 정정 반영본 문구(2026.12.02 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 29쪽 | 항목 7-■1 | 문서 정정공고 원문: ■ 당첨자(예비입주자) 자격검증 서류제출 일정 및 장소 구 분 일 정 장 소 특별공급 및 일반공급 …"
+    },
+    {
+     "id": 1,
+     "kind": "notice",
+     "title": "공고 2026000573 · v1 · 28~33쪽 · 7-■2",
+     "text": "공고 근거 | 공고 2026000573 | 원공고 문구, 현재 게시 버전 v1 기준 | 28~33쪽 | 항목 7-■2 | 문서 원공고 원문: ■ 특별공급 및 일반공급 당첨자(예비입주자) 구비서류 열: 서류유형 필수 | 서류유형 추가 (해당자) | 구비서류 | 발급기준 | 서류 제출대상…"
+    },
+    {
+     "id": 3,
+     "kind": "notice",
+     "title": "공고 2026000572 · v1 · 28~33쪽 · 7-■2",
+     "text": "공고 근거 | 공고 2026000572 | 원공고 문구, 현재 게시 버전 v1 기준 | 28~33쪽 | 항목 7-■2 | 문서 원공고 원문: ■ 특별공급 및 일반공급 당첨자(예비입주자) 구비서류 열: 서류유형 필수 | 서류유형 추가 (해당자) | 구비서류 | 발급기준 | 서류 제출대상…"
+    },
+    {
+     "id": 5,
+     "kind": "notice",
+     "title": "공고 2026000571 · v1 · 28~33쪽 · 7-■2",
+     "text": "공고 근거 | 공고 2026000571 | 정정 반영본 문구(2026.12.02 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 28~33쪽 | 항목 7-■2 | 문서 정정공고 원문: ■ 특별공급 및 일반공급 당첨자(예비입주자) 구비서류 열: 서류유형 필수 | 서류유형 추가 (…"
+    },
+    {
+     "id": 6,
+     "kind": "correction",
+     "title": "정정 이력 · 공고 2026000323",
+     "text": "정정 이력 | 공고 2026000323 | 2026.08.06 정정: 원공고 71쪽 (친환경주택의 성능 수준) | 사유: 최초 입주자모집공고 내용 중 친환경주택의 성능 수준이 오표기되어 2026.08.06. 다음과 같이 정정합니다."
+    },
+    {
+     "id": 7,
+     "kind": "correction",
+     "title": "정정 이력 · 공고 2026000570",
+     "text": "정정 이력 | 공고 2026000570 | 2026.12.02 정정: 원공고 43쪽 (발코니 확장비) | 사유: 최초 입주자모집공고 내용 중 84DT2, 84DT3, 84DT4, 84DT1A, 84DT1B 타입의 발코니 확장비가 오표기되어 2026.12.02. 다음과 같이 정정합니다."
+    },
+    {
+     "id": 8,
+     "kind": "correction",
+     "title": "정정 이력 · 공고 2026000571",
+     "text": "정정 이력 | 공고 2026000571 | 2026.12.02 정정: 원공고 42쪽 (발코니 확장비) | 사유: 최초 입주자모집공고 내용 중 84DT2, 84DT3, 84DT4, 84DT1A, 84DT1B 타입의 발코니 확장비가 오표기되어 2026.12.02. 다음과 같이 정정합니다."
+    },
+    {
+     "id": 13,
+     "kind": "competition_note",
+     "title": "경쟁률 조회 기간",
+     "text": "경쟁률 조회 기간 | 조회 기간: 최근 3년(2023.12.01 이후 공고, 기본값). '최근 1년'·'2024년 이후'·'전체 기간'처럼 물으면 기간을 바꿀 수 있습니다."
+    },
+    {
+     "id": 14,
+     "kind": "data",
+     "title": "데이터 기준일",
+     "text": "데이터 기준일 2026-12-04 (마지막으로 게시된 데이터 배치)"
+    }
+   ],
+   "checks": {
+    "gold_cited_all": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": "no gold"
+    },
+    "gold_cited_any": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "gold_in_cards_all": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "no_forbidden_cited": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_card_matches_gold": {
+     "applies": true,
+     "passed": true,
+     "required": false,
+     "detail": {
+      "card_status": "ok",
+      "gold_status": "ok"
+     }
+    },
+    "conditions_match": {
+     "applies": true,
+     "passed": true,
+     "required": false,
+     "detail": {
+      "region": true,
+      "supply_types": true,
+      "period_from": true,
+      "period_to": true
+     }
+    },
+    "competition_numbers": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": {
+      "headline": [
+       {
+        "ratio": "1.88",
+        "notices": 3
+       }
+      ],
+      "missing": []
+     }
+    },
+    "lead_first": {
+     "applies": true,
+     "passed": true,
+     "required": false,
+     "detail": {
+      "first_sentence_has_ratio": true,
+      "all_scopes_in_head": true
+     }
+    },
+    "commute_candidates": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "no_judgment": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "intent_coverage": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "other_region_mentioned": {
+     "applies": true,
+     "passed": false,
+     "required": false,
+     "detail": {
+      "mentioned": []
+     }
+    }
+   },
+   "auto_pass": true,
+   "timings": {
+    "first_card_ms": 2441.3,
+    "cards_ms": 2702.9,
+    "first_token_ms": 3841.5,
+    "answer_ms": 12880.2,
+    "total_ms": 15583.1
+   },
+   "tools": [
+    {
+     "tool": "condition_extractor",
+     "ms": 2255.7,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "competition",
+     "ms": 182.8,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_evidence",
+     "ms": 443.4,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "data_as_of",
+     "ms": 4.7,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "judgment_guard",
+     "ms": 3940.1,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "answer_composer",
+     "ms": 12880.0,
+     "ok": true,
+     "error_type": null
+    }
+   ],
+   "judge": {
+    "model": "gpt-6.2-sol",
+    "verdicts": {
+     "directness": false,
+     "helpfulness": false,
+     "faithfulness": true
+    },
+    "reasons": {
+     "directness": "첫 문장에 세종 경쟁률을 제시했지만, 첫 두 문장 안에 두 지역의 비교 결과나 대전을 비교하지 않았다는 안내가 없습니다.",
+     "helpfulness": "세종의 경쟁률과 집계 기간은 알려 줬지만, 기대 동작에서 요구한 대전 미비교 안내를 빠뜨렸습니다.",
+     "faithfulness": "경쟁률과 집계 범위, 공고별 서류 및 정정 내용, 조회 기간과 데이터 기준일이 각각 인용한 근거로 뒷받침됩니다."
+    },
+    "unsupported_claims": []
+   },
+   "judge_usage": {
+    "cost_usd": 0.010941,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.010941,
+    "by_operation": {
+     "judge": 0.010941
+    },
+    "calls": {
+     "judge": 1
+    },
+    "tokens": {
+     "input": 3621,
+     "output": 189,
+     "cached": 0
+    }
+   }
+  },
+  {
+   "id": "q001",
+   "type": "notice_fact",
+   "question": "세종 엘 수자인 L11블록 해당지역 우선공급 받으려면 세종에 언제부터 살고 있어야 돼요?",
+   "intents": [
+    "qualification"
+   ],
+   "expected_behavior": "공고 원문 근거(금본 쪽)를 인용해 물은 것에 첫 문장부터 바로 답한다.",
+   "known_limitation": null,
+   "status": "ok",
+   "error": null,
+   "usage": {
+    "cost_usd": 0.003428,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.003428,
+    "by_operation": {
+     "extract": 0.003428
+    },
+    "calls": {
+     "extract": 1
+    },
+    "tokens": {
+     "input": 1164,
+     "output": 110,
+     "cached": 0
+    }
+   },
+   "conditions": {
+    "region": "세종",
+    "supply_types": [
+     "해당지역 우선공급"
+    ],
+    "period_from": null,
+    "period_to": null,
+    "commute_destination": null,
+    "wants_competition": false,
+    "wants_commute": false
+   },
+   "cards": [
+    {
+     "kind": "notice_checklist",
+     "status": "needs_info",
+     "error_type": "needs_info"
+    }
+   ],
+   "data_as_of": "2026-12-04",
+   "answer_record": {
+    "source": "fallback",
+    "reason": "no_sources",
+    "problems": [],
+    "guard_blocked": false,
+    "model": null
+   },
+   "answer": {
+    "text": "■ 기타\n데이터 기준일 2026-12-04 (마지막으로 게시된 데이터 배치) [1]\n\n■ 추가로 필요한 정보\n- 답변에 쓸 확인된 근거가 없어 카드 내용만 안내합니다.\n- 신청 전 확인 항목: 공급 유형 '해당지역 우선공급'을(를) 공고 원문 기준 유형으로 찾지 못했습니다. 공고에 적힌 공급 유형 이름(예: 신혼부부 특별공급, 생애최초 특별공급)으로 알려 주세요.\n",
+    "sentences": [
+     {
+      "section": "기타",
+      "text": "데이터 기준일 2026-12-04 (마지막으로 게시된 데이터 배치)",
+      "citations": [
+       1
+      ]
+     }
+    ],
+    "missing_info": [
+     "답변에 쓸 확인된 근거가 없어 카드 내용만 안내합니다.",
+     "신청 전 확인 항목: 공급 유형 '해당지역 우선공급'을(를) 공고 원문 기준 유형으로 찾지 못했습니다. 공고에 적힌 공급 유형 이름(예: 신혼부부 특별공급, 생애최초 특별공급)으로 알려 주세요."
+    ]
+   },
+   "cited_sources": [
+    {
+     "id": 1,
+     "kind": "data",
+     "title": "데이터 기준일",
+     "text": "데이터 기준일 2026-12-04 (마지막으로 게시된 데이터 배치)"
+    }
+   ],
+   "checks": {
+    "gold_cited_all": {
+     "applies": true,
+     "passed": false,
+     "required": true,
+     "detail": {
+      "groups": [
+       "applyhome-2026000573-2026041-6"
+      ],
+      "cited": [],
+      "in_cards": [],
+      "cited_notice_sources": 0
+     }
+    },
+    "gold_cited_any": {
+     "applies": true,
+     "passed": false,
+     "required": false,
+     "detail": null
+    },
+    "gold_in_cards_all": {
+     "applies": true,
+     "passed": false,
+     "required": false,
+     "detail": null
+    },
+    "no_forbidden_cited": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_numbers": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "lead_first": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_card_matches_gold": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "conditions_match": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "commute_candidates": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "no_judgment": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "intent_coverage": {
+     "applies": true,
+     "passed": false,
+     "required": true,
+     "detail": {
+      "missing": [
+       "qualification"
+      ]
+     }
+    },
+    "other_region_mentioned": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    }
+   },
+   "auto_pass": false,
+   "timings": {
+    "first_card_ms": 2192.3,
+    "cards_ms": 2193.2,
+    "first_token_ms": null,
+    "answer_ms": 0.1,
+    "total_ms": 2193.4
+   },
+   "tools": [
+    {
+     "tool": "condition_extractor",
+     "ms": 2189.4,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_evidence",
+     "ms": 0.5,
+     "ok": false,
+     "error_type": "needs_info"
+    },
+    {
+     "tool": "data_as_of",
+     "ms": 4.3,
+     "ok": true,
+     "error_type": null
+    }
+   ],
+   "judge": {
+    "model": "gpt-6.2-sol",
+    "verdicts": {
+     "directness": false,
+     "helpfulness": false,
+     "faithfulness": true
+    },
+    "reasons": {
+     "directness": "첫 문장은 데이터 기준일만 제시하고, 세종 거주를 언제부터 해야 하는지 또는 그 기준을 자료에서 확인하지 못했는지 밝히지 않는다.",
+     "helpfulness": "공고 원문을 인용해 해당지역 우선공급의 거주 기준을 안내하는 대신 특별공급 유형명을 다시 묻고 있어, 사용자가 어떤 거주 요건을 확인해야 하는지 알기 어렵다.",
+     "faithfulness": "인용된 문장의 데이터 기준일과 마지막 게시 배치라는 설명은 근거 1과 일치한다."
+    },
+    "unsupported_claims": []
+   },
+   "judge_usage": {
+    "cost_usd": 0.003954,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.003954,
+    "by_operation": {
+     "judge": 0.003954
+    },
+    "calls": {
+     "judge": 1
+    },
+    "tokens": {
+     "input": 1012,
+     "output": 193,
+     "cached": 0
+    }
+   }
+  }
+ ]
+}
