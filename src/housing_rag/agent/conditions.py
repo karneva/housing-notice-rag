@@ -305,6 +305,19 @@ def wants_competition_text(
     return bool(_COMPARE_WORDS.search(text)) and not _NOT_COMPETITION_COMPARE.search(text)
 
 
+# 정정·변경 내용을 묻는 말. '수정구'(성남시 수정구)는 지역 이름이라 뺀다.
+_CORRECTION_WORDS = re.compile(
+    r"정정|바뀌|바뀐|바뀔|바뀜|바꾸|바꾼|바꿨|바꿔|변경|달라진|달라졌|달라짐"
+    r"|고친|고쳤|고쳐|수정(?!구)"
+)
+
+
+def wants_correction_text(text: str) -> bool:
+    """질문이 정정공고·변경 내용을 묻는가. 답변 LLM에 정정 이력 근거를 보낼지 정한다
+    (answer.trim_prompt_sources). 카드의 정정 이력과 정정 반영본 표시는 이 값과 상관없다."""
+    return bool(_CORRECTION_WORDS.search(text))
+
+
 def canonical_region(value: str | None) -> str | None:
     """LLM·화면 입력 지역명을 표준 지역명으로 맞춘다. 표에 없는 지역은 입력 그대로 둔다."""
     if not value or not value.strip():

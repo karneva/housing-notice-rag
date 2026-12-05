@@ -44,12 +44,15 @@ from typing import Annotated, Any, Literal, TypedDict
 from langgraph.graph import END, START, StateGraph
 
 from housing_rag.agent.answer import (
+    DEFAULT_COMPETITION_NOTICE_LIMIT,
     AnswerBulkhead,
     AnswerComposer,
+    AnswerFocus,
     ComposedAnswer,
     build_answer_input,
     compose_answer,
     fallback_answer,
+    trim_prompt_sources,
 )
 from housing_rag.agent.cards import (
     AppliedNoticeVersion,
@@ -72,7 +75,12 @@ from housing_rag.agent.cards import (
     straight_line_summary,
     without_group_lines,
 )
-from housing_rag.agent.conditions import ConditionExtractor, RuleBasedExtractor, apply_overrides
+from housing_rag.agent.conditions import (
+    ConditionExtractor,
+    RuleBasedExtractor,
+    apply_overrides,
+    wants_correction_text,
+)
 from housing_rag.agent.guard import GUARD_TOOL, GuardReport, JudgmentGuard
 from housing_rag.domain import (
     CardStatus,
@@ -145,8 +153,15 @@ class AgentSettings:
     기본값: 4 + 3 + 1 = 8초 ≤ 9초.
 
     답변 생성(선택)은 카드가 모두 나온 뒤 따로 answer_timeout_s 안에서 돈다. 카드 예산과 별개라
-    답변이 늦어도 카드는 이미 나가 있다. JSON 응답(/api/ask)의 최악 지연은
-    request_budget_s + answer_timeout_s(기본 9 + 15 = 24초)로 Vercel maxDuration(30초) 안이다.
+    답변이 늦어도 카드는 이미 나가 있다. 생성이 끝나면 LLM 판정 검사(guard)가 자기 한도
+    (GUARD_TIMEOUT_S, 기본 8초) 안에서 한 번 돈다. 따라서 JSON 응답(/api/ask)의 최악 지연은
+        request_budget_s + answer_timeout_s + GUARD_TIMEOUT_S (기본 9 + 12 + 8 = 29초)
+    로 Vercel maxDuration(30초) 안이다. 짧은 지시문(규칙 9)에서 로컬 실측 생성 시간은 중앙값 약
+    4초, 최대 약 6초라 12초는 2배 넘는 여유다.
+
+    answer_prompt_trim: LLM에 보낼 근거를 질문의 초점에 맞춰 줄인다(answer.trim_prompt_sources).
+    answer_competition_notice_limit: 그때 경쟁률만 물은 질문(가구 조건 없음)에 남길 일반 공고
+    근거 수 (0 = 제한 없음).
 
     evidence_cold_timeout_s: 공고 근거 도구가 '차가울' 때(도구의 cold 속성이 참: 인스턴스의 첫
     검색이거나 오래 쉰 뒤) 그 분기만 tool_timeout_s 대신
@@ -164,8 +179,10 @@ class AgentSettings:
     evidence_cold_timeout_s: float = 4.5
     tool_max_concurrency: int = 8  # 도구별 전용 스레드 수 (격벽 크기)
     evidence_k: int = 5
-    answer_timeout_s: float = 15.0  # 답변 생성 전체(첫 토막부터 끝까지) 한도
+    answer_timeout_s: float = 12.0  # 답변 생성 전체(첫 토막부터 끝까지) 한도, 판정 검사 제외
     answer_max_concurrency: int = 8  # 동시에 생성 중인 답변 수 상한 (격벽)
+    answer_prompt_trim: bool = True
+    answer_competition_notice_limit: int = DEFAULT_COMPETITION_NOTICE_LIMIT
 
     def __post_init__(self) -> None:
         for name in (
@@ -183,6 +200,8 @@ class AgentSettings:
             raise ValueError("tool_max_concurrency는 1 이상이어야 합니다")
         if self.answer_max_concurrency < 1:
             raise ValueError("answer_max_concurrency는 1 이상이어야 합니다")
+        if self.answer_competition_notice_limit < 0:
+            raise ValueError("answer_competition_notice_limit는 0 이상이어야 합니다")
         critical_path = self.extractor_timeout_s + self.tool_timeout_s + self.budget_margin_s
         if critical_path > self.request_budget_s:
             raise ValueError(
@@ -450,6 +469,19 @@ def _guard_record(report: GuardReport) -> ToolCallRecord:
         with suppress(Exception):
             listener(record)
     return record
+
+
+def answer_focus(question: str, conditions: QueryConditions) -> AnswerFocus:
+    """질문이 무엇을 물었는가 → 답변 LLM에 보낼 근거 고르기(trim_prompt_sources)용.
+
+    질문 원문은 여기서만 읽고 LLM에는 보내지 않는다. 정정 의도는 질문 낱말로 본다(조건 추출
+    스키마를 바꾸지 않는다).
+    """
+    return AnswerFocus(
+        wants_competition=conditions.wants_competition,
+        wants_correction=wants_correction_text(question),
+        has_household=bool(conditions.household_situations),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -890,7 +922,8 @@ class AskGraph:
                 marks.setdefault("first_token_ms", elapsed())
                 emit(AnswerDeltaEvent(text))
 
-            answer, answer_records = await self._compose_answer(cards, data_as_of, on_delta)
+            focus = answer_focus(question, state["conditions"])
+            answer, answer_records = await self._compose_answer(cards, data_as_of, on_delta, focus)
             answer_ms = round((time.perf_counter() - answer_started) * 1000, 1)
             tools_called.extend(answer_records)
             emit(AnswerFinalEvent(answer))
@@ -956,6 +989,7 @@ class AskGraph:
         cards: Sequence[Card],
         data_as_of: date | None,
         on_delta: Callable[[str], None],
+        focus: AnswerFocus | None = None,
     ) -> tuple[ComposedAnswer, list[ToolCallRecord]]:
         """답변 생성 단계. 예외를 올리지 않는다(취소만 올린다): 실패는 대체 답변이 되고 카드는
         그대로다. 격벽이 가득 차면 기다리지 않고 대체 답변(overloaded)을 낸다.
@@ -964,10 +998,19 @@ class AskGraph:
         사유 코드의 앞부분). 근거가 하나도 없어 LLM을 부르지 않은 경우는 기록하지 않는다.
         LLM 판정 검사를 했으면 그 앞에 judgment_guard(지연, ok = 검사가 결과를 냈는가,
         error_type = 실패 종류)를 남긴다.
+
+        focus가 있고 answer_prompt_trim이 켜져 있으면 LLM에 보낼 근거를 줄인다
+        (answer.trim_prompt_sources). 화면 인용 칩과 대체 답변은 전체 근거를 그대로 쓴다.
         """
         composer = self.composer
         assert composer is not None
         answer_input = build_answer_input(cards, data_as_of)
+        if focus is not None and self._settings.answer_prompt_trim:
+            answer_input = trim_prompt_sources(
+                answer_input,
+                focus,
+                competition_notice_limit=self._settings.answer_competition_notice_limit,
+            )
         started = time.perf_counter()
         if not answer_input.has_evidence:
             answer = await compose_answer(

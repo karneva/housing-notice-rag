@@ -3,7 +3,8 @@
 - OPENAI_API_KEY가 있으면 그래프에 OpenAI 답변 생성기가 붙는다(네트워크 접속 없이 클라이언트만).
 - 키가 없거나 ANSWER_PROVIDER=off면 붙지 않는다(카드만 응답, answer=null).
 - 붙은 생성기는 POST /api/ask의 answer와 /api/ask/stream의 answer_delta·answer_final로 나온다.
-- AGENT_ANSWER_TIMEOUT_S·AGENT_ANSWER_MAX_CONCURRENCY를 읽는다.
+- AGENT_ANSWER_TIMEOUT_S·AGENT_ANSWER_MAX_CONCURRENCY·AGENT_ANSWER_PROMPT_TRIM·
+  AGENT_ANSWER_COMPETITION_NOTICE_LIMIT를 읽고 health에 보인다.
 - 비편집 설치(wheel, Docker)에 api/static/*이 들어간다 (GET /, /static/*).
 """
 
@@ -98,12 +99,24 @@ def test_agent_answer_settings_from_env() -> None:
         {"AGENT_ANSWER_TIMEOUT_S": "12.5", "AGENT_ANSWER_MAX_CONCURRENCY": "3"}
     )
     assert settings.answer_timeout_s == 12.5 and settings.answer_max_concurrency == 3
+    defaults = comp.agent_settings_from_env({})
+    assert defaults.answer_timeout_s == 12.0
+    assert defaults.answer_prompt_trim is True and defaults.answer_competition_notice_limit == 2
+    tuned = comp.agent_settings_from_env(
+        {"AGENT_ANSWER_PROMPT_TRIM": "0", "AGENT_ANSWER_COMPETITION_NOTICE_LIMIT": "0"}
+    )
+    assert tuned.answer_prompt_trim is False and tuned.answer_competition_notice_limit == 0
+    with pytest.raises(comp.ServingConfigError):
+        comp.agent_settings_from_env({"AGENT_ANSWER_COMPETITION_NOTICE_LIMIT": "-1"})
 
 
 def test_health_reports_answer_enabled_without_secret() -> None:
     env = {"OPENAI_API_KEY": FAKE_KEY, "LLM_PROVIDER": "rule"}
     info = comp.describe(comp.ServingConfig.from_env(env), env)
     assert info["answer_enabled"] is True and info["answer_model"]
+    assert info["answer_max_output_tokens"] == 1000
+    assert info["answer_timeout_s"] == 12.0 and info["answer_prompt_trim"] is True
+    assert info["answer_competition_notice_limit"] == 2
     assert FAKE_KEY not in json.dumps(info, ensure_ascii=False)
     assert comp.describe(comp.ServingConfig.from_env({}), {})["answer_enabled"] is False
 

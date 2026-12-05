@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 
-from housing_rag.agent.answer import AnswerInput, DraftDelta, DraftDone
+from housing_rag.agent.answer import AnswerFocus, AnswerInput, DraftDelta, DraftDone
 from housing_rag.agent.conditions import RuleBasedExtractor
 from housing_rag.agent.fakes import (
     FakeCommuteTool,
@@ -321,3 +321,55 @@ async def test_extractor_or_raise_contract_is_used() -> None:
         "ExtractorTimeout",
     )
     assert result.conditions.region == "세종"
+
+
+# --- LLM 입력 근거 줄이기 (answer.trim_prompt_sources) --------------------------
+
+
+async def test_competition_question_sends_trimmed_sources_but_answer_keeps_all() -> None:
+    composer = FakeComposer()
+    result = await graph(composer).run("세종 신혼부부 특별공급 경쟁률 알려줘")
+    (seen,) = composer.inputs
+    assert result.answer is not None
+    every = {c.id for c in result.answer.citations}
+    per_notice = {c.id for c in result.answer.citations if c.kind == "competition" and c.notice_id}
+    assert per_notice and per_notice <= every  # 화면 인용 칩은 그대로
+    assert per_notice.isdisjoint(seen.source_ids)  # LLM에는 공고별 경쟁률 줄이 가지 않는다
+    sent = {s["id"] for s in json.loads(seen.prompt_payload())["sources"]}
+    assert sent == seen.source_ids
+
+
+async def test_prompt_trim_can_be_turned_off() -> None:
+    composer = FakeComposer()
+    settings = AgentSettings(
+        tool_timeout_s=0.3,
+        extractor_timeout_s=0.3,
+        request_budget_s=3.0,
+        answer_timeout_s=1.0,
+        answer_prompt_trim=False,
+    )
+    result = await graph(composer, settings).run("세종 신혼부부 특별공급 경쟁률 알려줘")
+    (seen,) = composer.inputs
+    assert result.answer is not None
+    assert seen.source_ids == {c.id for c in result.answer.citations}
+
+
+def test_answer_focus_reads_conditions_and_correction_words() -> None:
+    from housing_rag.agent.graph import answer_focus
+
+    plain = QueryConditions(region="세종", wants_competition=True)
+    assert answer_focus("세종 경쟁률", plain) == AnswerFocus(wants_competition=True)
+    household = QueryConditions(household_situations=("맞벌이",))
+    focus = answer_focus("정정공고로 바뀐 소득 기준 있어?", household)
+    assert focus == AnswerFocus(wants_correction=True, has_household=True)
+
+
+def test_agent_settings_answer_defaults_fit_function_limit() -> None:
+    from housing_rag.agent.guard import DEFAULT_GUARD_TIMEOUT_S
+
+    s = AgentSettings()
+    # 최악 경로: 요청 예산 + 답변 생성 + 판정 검사(기본 GUARD_TIMEOUT_S) ≤ vercel maxDuration
+    assert s.request_budget_s + s.answer_timeout_s + DEFAULT_GUARD_TIMEOUT_S <= 30
+    assert s.answer_prompt_trim and s.answer_competition_notice_limit == 2
+    with pytest.raises(ValueError):
+        AgentSettings(answer_competition_notice_limit=-1)

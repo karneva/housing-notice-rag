@@ -85,6 +85,7 @@ GUARD_TOOL = "judgment_guard"  # tools_called에 남는 단계 이름
 JUDGMENT_PROBLEM = "eligibility_judgment"  # answer.validate_draft와 같은 코드
 UNAVAILABLE_PROBLEM = "judgment_guard_unavailable"  # fail closed일 때 검사 실패
 GUARD_SOURCE = "llm_guard"
+DEFAULT_GUARD_TIMEOUT_S = 8.0  # GUARD_TIMEOUT_S 기본값 (graph의 30초 함수 한도 계산에 들어간다)
 
 FailMode = Literal["closed", "open"]
 GuardProvider = Literal["openai", "anthropic", "off"]
@@ -282,7 +283,7 @@ class OpenAIJudgmentClassifier:
         *,
         model: str,
         reasoning_effort: str | None = "low",
-        timeout_s: float = 8.0,
+        timeout_s: float = DEFAULT_GUARD_TIMEOUT_S,
         max_output_tokens: int = 2000,
         explicit_cache: bool | None = None,
         meter: UsageMeter | None = None,
@@ -483,7 +484,7 @@ class JudgmentGuard:
         classifier: JudgmentClassifier | None = None,
         *,
         fail_mode: FailMode = "closed",
-        timeout_s: float = 8.0,
+        timeout_s: float = DEFAULT_GUARD_TIMEOUT_S,
         regex_addressed_default: bool | None = None,
         provider: str = "off",
         model: str | None = None,
@@ -722,7 +723,7 @@ class GuardSettings:
             openai_model=_text(env, "OPENAI_GUARD_MODEL") or answer_model,
             anthropic_model=_text(env, "ANTHROPIC_GUARD_MODEL") or None,
             reasoning_effort="low" if effort_raw is None else (effort_raw.strip() or None),
-            timeout_s=_positive(env, "GUARD_TIMEOUT_S", 8.0, float),
+            timeout_s=_positive(env, "GUARD_TIMEOUT_S", DEFAULT_GUARD_TIMEOUT_S, float),
             max_output_tokens=_positive(env, "GUARD_MAX_OUTPUT_TOKENS", 2000, int),
             fail_mode=fail_mode,  # type: ignore[arg-type]
             regex_addressed=_regex_setting(env),

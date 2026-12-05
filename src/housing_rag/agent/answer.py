@@ -8,6 +8,10 @@
 
 원칙
 - LLM 입력은 검증을 통과한 카드뿐이다. 질문 원문은 보내지 않는다(카드에 이미 조건이 반영됨).
+- LLM 입력 근거는 질문의 초점(AnswerFocus)에 맞춰 줄인다(trim_prompt_sources): 공고별 경쟁률 줄,
+  정정을 묻지 않은 질문의 정정 이력, 경쟁률만 물은 질문의 일반 공고 근거 일부. 근거 번호와 화면
+  인용 칩·대체 답변은 그대로다. 답변 길이가 지연의 거의 전부라(출력 토큰 비례) 지시문은 물은
+  것만 3~7문장으로 쓰게 한다.
 - 출력은 JSON 스키마(AnswerDraft)로 받는다: 문장마다 section·text·citations(근거 번호).
   화면용 글은 render_draft가 만든다: "■ 섹션" 줄 + "문장 [1][2]" 줄 + "■ 추가로 필요한 정보".
   스트리밍 중에도 같은 함수로 부분 JSON을 그려서 앞부분이 바뀌지 않는다(덧붙이기만 한다).
@@ -56,7 +60,7 @@ import time
 from collections import Counter
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping, Sequence
 from contextlib import aclosing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING, Any, Literal, Protocol
@@ -93,6 +97,10 @@ MISSING_HEADING = "추가로 필요한 정보"
 QUOTE_LIMIT = 700  # LLM에 넘기는 원문 인용 길이 상한(자). 화면 칩은 카드의 전체 인용을 쓴다
 MAX_COMMUTE_SOURCES = 8
 MAX_EXCLUSIONS_IN_SOURCE = 10
+# 답변 출력 토큰 상한 기본값. 짧은 지시문(규칙 9)에서 관측 최대 약 490토큰의 2배쯤이다(gpt-6.2-sol
+# low는 추론 토큰 0). 생성 시간 ≈ 0.6초 + 0.011초 × 출력 토큰이라 평균 지연은 지시문이 정하고,
+# 이 값은 폭주한 생성의 비용·꼬리만 끊는다.
+DEFAULT_ANSWER_MAX_OUTPUT_TOKENS = 1000
 
 # 사용자 화면에 보일 대체 사유 문구 (사유 코드 → 문장). 코드는 로그·응답에 그대로 싣는다.
 FALLBACK_MESSAGES: dict[str, str] = {
@@ -186,6 +194,35 @@ class AnswerInput:
     competition_lead_lines: tuple[str, ...] = ()  # 요약 근거 글의 문장들 (대체 답변용)
     competition_lead_citations: tuple[tuple[int, ...], ...] = ()
     lead_requirements: tuple[LeadRequirement, ...] = ()
+    # LLM에 보내지 않는 근거 번호 (trim_prompt_sources). 화면 인용 칩과 대체 답변은 그대로 전체를
+    # 쓰고, LLM 입력과 그 초안의 검증은 이 번호를 뺀 근거(for_prompt)로 한다.
+    prompt_excluded: frozenset[int] = frozenset()
+    # 화면 카드(전체 근거)에 정정이 있는가. for_prompt 사본이 정정 근거를 빼도 has_correction이
+    # 전체 기준으로 남아, 정정 부정(correction_denied)·정정 표시(missing_correction_label) 검사가
+    # 꺼지지 않게 한다.
+    correction_on_cards: bool = False
+    # for_prompt 사본에서 뺀 정정 이력 수 → prompt_payload에 '카드에 표시됨' 안내 한 줄을 싣는다.
+    hidden_correction_history: int = 0
+
+    def for_prompt(self) -> AnswerInput:
+        """LLM이 보는 입력: 제외한 근거를 뺀 사본. 근거 번호는 바꾸지 않는다.
+
+        정정 여부(has_correction)는 전체 근거 기준을 그대로 넘긴다.
+        """
+        if not self.prompt_excluded:
+            return self
+        return replace(
+            self,
+            sources=tuple(s for s in self.sources if s.id not in self.prompt_excluded),
+            prompt_excluded=frozenset(),
+            correction_on_cards=self.has_correction,
+            hidden_correction_history=self._excluded_history(),
+        )
+
+    def _excluded_history(self) -> int:
+        return self.hidden_correction_history + sum(
+            1 for s in self.sources if s.kind == "correction" and s.id in self.prompt_excluded
+        )
 
     @property
     def source_ids(self) -> frozenset[int]:
@@ -198,11 +235,11 @@ class AnswerInput:
 
     @property
     def has_correction(self) -> bool:
-        """정정 반영본·정정공고 문구나 정정 이력이 근거에 있는가 → 답변에 '정정' 표시가 필요."""
-        return any(
-            needs_correction_label(s) or (s.kind == "notice" and (s.notice_version or 1) > 1)
-            for s in self.sources
-        )
+        """정정 반영본·정정공고 문구나 정정 이력이 근거에 있는가 → 답변에 '정정' 표시가 필요.
+
+        for_prompt 사본은 뺀 근거까지 친 전체 기준이다(correction_on_cards).
+        """
+        return self.correction_on_cards or any(marks_correction(s) for s in self.sources)
 
     @property
     def missing(self) -> tuple[CardStatusNote, ...]:
@@ -213,7 +250,11 @@ class AnswerInput:
         """user 메시지 본문(JSON). 근거 번호·종류·글과 카드 상태만 싣는다."""
         payload = {
             "data_as_of_source": self.data_as_of_source,
-            "sources": [{"id": s.id, "kind": s.kind, "text": s.text} for s in self.sources],
+            "sources": [
+                {"id": s.id, "kind": s.kind, "text": s.text}
+                for s in self.sources
+                if s.id not in self.prompt_excluded
+            ],
             "cards": [
                 {
                     "kind": c.kind,
@@ -225,6 +266,9 @@ class AnswerInput:
                 for c in self.cards
             ],
         }
+        if self._excluded_history():
+            # 숫자를 싣지 않는다: missing_info의 숫자는 근거·카드 글에 있어야 통과한다.
+            payload["note"] = HIDDEN_HISTORY_NOTE
         return json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
 
 
@@ -816,6 +860,80 @@ def build_answer_input(cards: Sequence[Card], data_as_of: date | None) -> Answer
     )
 
 
+@dataclass(frozen=True)
+class AnswerFocus:
+    """질문이 무엇을 물었는가 (그래프가 조건·질문에서 읽는다). 질문 원문은 담지 않는다.
+
+    wants_competition: 경쟁률을 물었다 (QueryConditions.wants_competition).
+    wants_correction: 정정·변경 내용을 물었다 (conditions.wants_correction_text).
+    has_household: 가구 조건을 말했다 (QueryConditions.household_situations).
+    """
+
+    wants_competition: bool = False
+    wants_correction: bool = False
+    has_household: bool = False
+
+
+DEFAULT_COMPETITION_NOTICE_LIMIT = 2
+
+
+def trim_prompt_sources(
+    answer_input: AnswerInput,
+    focus: AnswerFocus,
+    *,
+    competition_notice_limit: int = DEFAULT_COMPETITION_NOTICE_LIMIT,
+) -> AnswerInput:
+    """LLM에 보낼 근거를 질문의 초점에 맞춰 고른다 → prompt_excluded를 채운 사본.
+
+    빼는 것 (근거 번호·화면 인용 칩·대체 답변은 그대로):
+    1. 공고별 경쟁률 줄('경쟁률 공고 …'). 범위 합계·참고·제외 요약·비교 요약은 남긴다. 대지역
+       비교에서는 수백 줄이라(경기 820개 근거, 입력 48k 토큰) 비용만 키우고, 답변은 공고별
+       경쟁률을 나열하지 않는다(지시문 규칙 9).
+    2. 정정 이력(kind=correction): 정정을 묻지 않았으면 뺀다. 정정 반영본·정정공고 문구를 쓴
+       공고 근거는 남으므로 그 문장의 '정정' 표시 의무(missing_correction_label)는 그대로다.
+    3. 경쟁률을 물었고 가구 조건이 없으면 일반 공고 근거(소득·증빙 아닌 것)는 앞에서
+       competition_notice_limit개만 남긴다 (0이면 제한 없음).
+    빼고 나서 답할 근거(데이터 기준일 말고)가 없으면 아무것도 빼지 않는다.
+
+    정정: 검증은 전체 근거의 정정 여부로 '정정' 표시를 요구하므로(AnswerInput.correction_on_cards),
+    전체 근거에 정정이 있는데 남긴 근거에 정정 표시 근거가 하나도 없으면 뺀 것 중 하나를 되살린다
+    (정정공고 문구 공고 근거 먼저, 없으면 정정 이력). LLM이 보지 못한 정정을 밝히라고 요구하거나,
+    화면에 있는 정정을 없다고 쓰는 답변이 통과하는 일을 막는다.
+    """
+    if competition_notice_limit < 0:
+        raise ValueError("competition_notice_limit는 0 이상")
+    cap_notices = (
+        focus.wants_competition and not focus.has_household and competition_notice_limit > 0
+    )
+    excluded: set[int] = set()
+    general_kept = 0
+    for s in answer_input.sources:
+        per_notice_ratio = s.kind == "competition" and s.notice_id is not None
+        unasked_history = s.kind == "correction" and not focus.wants_correction
+        if per_notice_ratio or unasked_history:
+            excluded.add(s.id)
+        elif s.kind == "notice" and cap_notices and s.topic != "소득·증빙":
+            general_kept += 1
+            if general_kept > competition_notice_limit:
+                excluded.add(s.id)
+    if not any(s.kind != "data" and s.id not in excluded for s in answer_input.sources):
+        return answer_input
+    kept_marks = any(marks_correction(s) for s in answer_input.sources if s.id not in excluded)
+    if answer_input.has_correction and not kept_marks:
+        hidden = [s for s in answer_input.sources if s.id in excluded and marks_correction(s)]
+        keep = next((s for s in hidden if s.kind == "notice"), hidden[0] if hidden else None)
+        if keep is not None:
+            excluded.discard(keep.id)
+    return replace(answer_input, prompt_excluded=frozenset(excluded))
+
+
+# trim_prompt_sources가 정정 이력을 뺐을 때 LLM 입력(prompt_payload의 note)에 싣는 안내.
+HIDDEN_HISTORY_NOTE = (
+    "정정 이력은 화면의 공고 카드에 따로 표시되어 sources에서 뺐다. 정정 이력이 없다고 쓰거나 "
+    "missing_info에서 정정 이력을 요청하지 않는다."
+)
+
+
 # ---------------------------------------------------------------------------
 # 구조화 출력 스키마와 고정 지시문
 # ---------------------------------------------------------------------------
@@ -914,6 +1032,13 @@ ANSWER_INSTRUCTIONS = (  # 고정 지시문: 요청마다 같아야 프롬프트
     "유사 지역까지 넣은 값도 함께 쓴다(둘 다 빠뜨리지 않는다). 범위 이름 '<유형> · <지역>만'은 "
     "'<지역>만 보면 <유형>은'처럼 풀어 쓴다. 확인 항목·정정 안내는 그 뒤에 쓰고, 질문과 "
     "관계가 적으면 짧게 줄인다.\n"
+    "9. 짧게, 물은 것만. 카드 자료를 모두 옮기지 않는다. 카드 종류가 질문 의도다: 경쟁률 비교 "
+    "요약 source가 있으면 경쟁률을, commute source가 있으면 통근 후보를, 소득·증빙 공고 근거가 "
+    "있으면 소득·증빙을 물은 것이므로 그 내용을 각각 한 문장 이상 반드시 쓰고 요약에서 먼저 "
+    "말한다. 그 밖의 확인 항목은 가장 관련 있는 공고 항목 1~2문장, 정정은 정정 표시가 필요한 "
+    "경우 한 문장으로 줄인다. 같은 수치·같은 내용을 두 번 쓰지 않는다(요약에서 말한 경쟁률을 "
+    "경쟁률 section에서 되풀이하지 않는다). 공고별 경쟁률을 하나씩 나열하지 않는다. "
+    "missing_info는 빠진 정보가 있을 때만 한두 줄로 쓴다.\n"
     "\n"
     "[형식]\n"
     "- section은 '요약', '확인 항목', '소득·증빙', '"
@@ -924,7 +1049,7 @@ ANSWER_INSTRUCTIONS = (  # 고정 지시문: 요청마다 같아야 프롬프트
     "- 요약은 1~3문장이다. 경쟁률 비교 요약 source가 있으면 경쟁률을 직접 말하고(규칙 8), "
     "없으면 어떤 공고의 어떤 항목을 확인하면 되는지 말한다. 요약 문장도 근거 번호를 단다.\n"
     "- 문장은 존댓말 평서문이고 한 문장에 한 가지 사실만 담는다. "
-    "전체 4~12문장.\n"
+    "전체 3~7문장.\n"
     "- 공고 문구는 짧게 요약하고 공고번호와 쪽, 항목을 함께 쓴다."
     "\n"
     "- 데이터 기준일을 말할 때는 data source를 인용한다.\n"
@@ -1186,6 +1311,16 @@ def needs_correction_label(source: AnswerCitation) -> bool:
     return source.kind == "notice" and (
         source.document_kind is DocumentKind.CORRECTION
         or "정정" in (source.applied_version_label or "")
+    )
+
+
+def marks_correction(source: AnswerCitation) -> bool:
+    """이 근거가 정정을 담는가 (정정 이력·정정공고 문구·버전 2 이상 공고 근거).
+
+    하나라도 있으면 AnswerInput.has_correction이고 답변 어딘가에 '정정'을 밝혀야 한다.
+    """
+    return needs_correction_label(source) or (
+        source.kind == "notice" and (source.notice_version or 1) > 1
     )
 
 
@@ -1655,16 +1790,19 @@ async def compose_answer(
     on_guard: LLM 검사를 한 경우 그 결과(GuardReport, 원문 없음)를 받는다.
     가드 설정이 틀렸고 fail closed면(guard.blocks_answers) 생성기를 부르지 않고 대체 답변을 낸다
     (그래프는 그 전에 답변 단계를 건너뛴다. 여기는 다른 호출자를 위한 이중 안전장치).
+    answer_input.prompt_excluded가 있으면 생성기와 검증은 그 근거를 뺀 입력(for_prompt)을 보고,
+    대체 답변과 최종 답변의 인용 목록(citations)은 전체 근거를 쓴다.
     """
     if not answer_input.has_evidence:
         return fallback_answer(answer_input, "no_sources")
     if guard is not None and guard.blocks_answers:
         return fallback_answer(answer_input, "guard_unavailable", [GUARD_UNAVAILABLE_PROBLEM])
+    prompt_input = answer_input.for_prompt()
     renderer = PartialDraftRenderer()
     done: DraftDone | None = None
     try:
         async with asyncio.timeout(timeout_s):
-            async with aclosing(composer.stream(answer_input)) as events:
+            async with aclosing(composer.stream(prompt_input)) as events:
                 async for event in events:
                     if isinstance(event, DraftDone):
                         done = event
@@ -1689,7 +1827,7 @@ async def compose_answer(
     except ValidationError:
         return fallback_answer(answer_input, "parse_error")
     addressed_default = guard.regex_addressed_default if guard is not None else True
-    problems = validate_draft(draft, answer_input, addressed_default=addressed_default)
+    problems = validate_draft(draft, prompt_input, addressed_default=addressed_default)
     # 정규식이 아무것도 못 찾은 초안만 LLM이 본다. 다른 문제가 있으면 어차피 대체 답변이다.
     if not problems and guard is not None and guard.enabled:
         report = await guard.check(guard_texts(draft))
@@ -1772,7 +1910,7 @@ class OpenAIAnswerComposer:
         *,
         model: str,
         reasoning_effort: str | None = "low",
-        max_output_tokens: int = 4000,
+        max_output_tokens: int = DEFAULT_ANSWER_MAX_OUTPUT_TOKENS,
         timeout_s: float = 20.0,
         explicit_cache: bool | None = None,
         meter: UsageMeter | None = None,
@@ -1908,7 +2046,8 @@ def build_answer_composer(
     환경 변수 (env를 주면 거기서 읽는다)
       ANSWER_PROVIDER                 openai | off (기본: OPENAI_API_KEY가 있으면 openai)
       OPENAI_ANSWER_REASONING_EFFORT  기본 low (빈 값이면 보내지 않음)
-      ANSWER_MAX_OUTPUT_TOKENS        기본 4000 (추론 토큰 포함)
+      ANSWER_MAX_OUTPUT_TOKENS        기본 1000 (추론 토큰 포함). 지연 레버가 아니라 폭주한 생성의
+                                      비용·꼬리를 끊는 상한이다. 닿으면 incomplete → 대체 답변.
       ANSWER_TIMEOUT_S                SDK 단계별 timeout (기본 20초). 전체 한도는 그래프의
                                       AgentSettings.answer_timeout_s가 지킨다.
       ANSWER_PROMPT_CACHE             explicit | implicit (기본: 모델이 gpt-5.6 이후면 explicit)
@@ -1940,7 +2079,9 @@ def build_answer_composer(
         client,
         model=settings.openai_answer_model,
         reasoning_effort=effort,
-        max_output_tokens=int((env.get("ANSWER_MAX_OUTPUT_TOKENS") or "").strip() or 4000),
+        max_output_tokens=int(
+            (env.get("ANSWER_MAX_OUTPUT_TOKENS") or "").strip() or DEFAULT_ANSWER_MAX_OUTPUT_TOKENS
+        ),
         timeout_s=float((env.get("ANSWER_TIMEOUT_S") or "").strip() or 20.0),
         explicit_cache=None if not cache else cache == "explicit",
         meter=meter,

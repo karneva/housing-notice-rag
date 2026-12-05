@@ -400,6 +400,12 @@ def agent_settings_from_env(env: Mapping[str, str]) -> AgentSettings:
         answer_max_concurrency=_int_env(
             env, "AGENT_ANSWER_MAX_CONCURRENCY", defaults.answer_max_concurrency, minimum=1
         ),
+        answer_prompt_trim=_on_flag_env(env, "AGENT_ANSWER_PROMPT_TRIM"),
+        answer_competition_notice_limit=_int_env(
+            env,
+            "AGENT_ANSWER_COMPETITION_NOTICE_LIMIT",
+            defaults.answer_competition_notice_limit,
+        ),
     )
 
 
@@ -548,6 +554,9 @@ class ServingConfig:
             "embedding_deadline_s": self.embedding_deadline_s,
             "embedding_hedge_after_s": self.embedding_hedge_after_s,
             "request_budget_s": self.agent.request_budget_s,
+            "answer_timeout_s": self.agent.answer_timeout_s,
+            "answer_prompt_trim": self.agent.answer_prompt_trim,
+            "answer_competition_notice_limit": self.agent.answer_competition_notice_limit,
             "competition_lookback_years": self.competition.lookback_years,
             "similar_region_max_distance": self.competition.similar_region_max_distance,
             "publication_lag_days": self.competition.publication_lag_days,
@@ -1483,6 +1492,9 @@ def _answer_info(composer: Any) -> dict[str, Any]:
     model = getattr(composer, "model", None)
     if composer is not None and isinstance(model, str) and model:
         info["answer_model"] = model
+    max_out = getattr(composer, "max_output_tokens", None)
+    if composer is not None and isinstance(max_out, int):
+        info["answer_max_output_tokens"] = max_out
     return info
 
 
