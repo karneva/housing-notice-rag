@@ -45,6 +45,7 @@ from langgraph.graph import END, START, StateGraph
 
 from housing_rag.agent.answer import (
     DEFAULT_COMPETITION_NOTICE_LIMIT,
+    ELIGIBILITY_FORM,
     NOTICE_NOT_INDEXED,
     AnswerBulkhead,
     AnswerComposer,
@@ -85,8 +86,13 @@ from housing_rag.agent.conditions import (
     RuleBasedExtractor,
     apply_overrides,
     asked_form,
+    asked_gap_topics,
     asked_housing_types,
     asked_topics,
+    asks_eligibility,
+    is_income_situation,
+    qualification_query_terms,
+    situation_topic,
     topic_search_terms,
     wants_correction_text,
 )
@@ -114,8 +120,12 @@ from housing_rag.domain import (
     search_evidence_batch,
 )
 from housing_rag.ingest.correction_notice import (
+    SECTION_AFTER,
+    SECTION_BEFORE,
     SECTION_LABELS,
+    SECTION_MIXED,
     CorrectionAwareCitation,
+    CorrectionEntry,
     CorrectionNote,
     DocumentCorrectionNote,
     correction_date_label,
@@ -150,6 +160,17 @@ DISTANCE_LABELS = {ROUTE: "노선 경로", STRAIGHT_LINE: "직선거리"}
 
 INCOME_PROOF_TOPIC = "소득·증빙"
 GENERAL_TOPIC = "공고 근거"
+# 자격·당첨 여부를 물은 질문(conditions.asks_eligibility)에서 그 공급 유형의 신청 자격 조항을
+# 따로 찾은 근거. 답변은 판정 대신 이 근거의 확인 항목으로 시작한다.
+QUALIFICATION_TOPIC = "신청 자격"
+# 정정 내용 자체를 물은 질문에서 읽은 정정 안내 박스(변경전·변경후). 변경전은 현재 값이 아니다.
+CORRECTION_BOX_TOPIC = "정정 전후 대조"
+CORRECTION_BOX_K = 12
+BOX_SECTION_LABELS = {
+    SECTION_BEFORE: "정정 안내 박스의 변경전 문구(정정 전 값, 현재 값 아님)",
+    SECTION_MIXED: "정정 안내 박스의 변경 전·후 대조 문구(정정 전 값 포함)",
+    SECTION_AFTER: SECTION_LABELS[SECTION_AFTER],
+}
 # 공고 근거 카드의 error_type: 질문한 단지 공고가 서비스 데이터에 없다(NOTICE_NOT_INDEXED,
 # agent.answer) / 하나로 정하지 못했다
 NOTICE_AMBIGUOUS = "notice_ambiguous"
@@ -512,17 +533,26 @@ def answer_focus(question: str, conditions: QueryConditions) -> AnswerFocus:
     근거 행을 고르는 데 필요하고, 가구 조건(소득·자산·가족)은 이 표기 꼴에 걸리지 않는다.
     """
     scoped = bool(conditions.notice_ids)
-    # 가구 조건이 있으면 질문 꼴을 정하지 않는다: '되나요?'의 결론이 자격 판정이 되기 쉽다
-    form = asked_form(question) if scoped and not conditions.household_situations else None
+    household = bool(conditions.household_situations)
+    # 자격·당첨 여부를 물었으면 질문 꼴 'eligibility': 판정 대신 그 공급 유형의 확인 항목으로
+    # 시작한다(공고를 정하지 않은 질문도). 그 밖에 가구 조건이 있으면 질문 꼴을 정하지 않는다:
+    # '되나요?'의 결론이 자격 판정이 되기 쉽다.
+    eligibility = asks_eligibility(question, household=household)
+    if eligibility:
+        form: str | None = ELIGIBILITY_FORM
+    else:
+        form = asked_form(question) if scoped and not household else None
     return AnswerFocus(
         wants_competition=conditions.wants_competition,
         wants_correction=wants_correction_text(question),
-        has_household=bool(conditions.household_situations),
+        has_household=household,
         notice_scoped=scoped,
         asked_topics=asked_topics(question) if scoped else (),
         asked_housing_types=asked_housing_types(question) if scoped else (),
         asked_form=form,
-        asked_supply_types=tuple(conditions.supply_types) if scoped else (),
+        asked_supply_types=tuple(conditions.supply_types) if scoped or eligibility else (),
+        asked_gap_topics=asked_gap_topics(question, notice_scoped=scoped),
+        notice_ids=tuple(conditions.notice_ids),
     )
 
 
@@ -1234,22 +1264,42 @@ class AskGraph:
             )
 
         scoped_notices = conditions.notice_ids
+        question = state.get("question") or ""
+        situations = conditions.household_situations
+        # 자격·당첨 여부 질문이면 그 공급 유형의 신청 자격 조항을 따로 찾는다(판정 대신 확인 항목).
+        eligibility = asks_eligibility(question, household=bool(situations))
+        qualification = qualification_query_terms(tuple(conditions.supply_types), situations)
+        # 소득 산정·증빙은 소득과 관련된 가구 사정(육아휴직·맞벌이·월 소득 등)이 있을 때만 찾는다.
+        # 나이·거주·혼인 같은 사정은 그 사정이 가리키는 공고 항목(자격 근거)에서 확인한다.
+        income_needed = any(is_income_situation(x) for x in situations) or (
+            bool(situations) and not eligibility
+        )
+        kinds: list[str] = []
         if scoped_notices:
             # 질문한 공고 안에서 질문 글(단지 이름을 뺀 것)로 찾는다. 공고가 여럿이면 공고마다
-            # 따로 순위를 매겨(per_notice) 한 공고가 근거를 독차지하지 않게 한다. 소득·증빙
-            # 검색까지 도구 호출 한 번(search_evidence_batch): 임베딩 요청 한 번, DB 연결 하나.
-            # 공고마다 따로 부르면 공고 4개 + 소득·증빙이면 연결 5개·임베딩 5번이라 서빙 풀
-            # (PG_POOL_MAX_SIZE 4)을 혼자 넘겼다.
+            # 따로 순위를 매겨(per_notice) 한 공고가 근거를 독차지하지 않게 한다. 자격 조항·소득·
+            # 증빙·정정 안내 박스까지 도구 호출 한 번(search_evidence_batch): 임베딩 요청 한 번,
+            # DB 연결 하나. 공고마다 따로 부르면 공고 4개 + 소득·증빙이면 연결 5개·임베딩 5번이라
+            # 서빙 풀(PG_POOL_MAX_SIZE 4)을 혼자 넘겼다.
+            per_notice_k = scoped_k(k, len(scoped_notices))
             queries = [
                 EvidenceQuery(
-                    scoped_query(ref, conditions),
-                    conditions,
-                    scoped_k(k, len(scoped_notices)),
-                    per_notice=True,
+                    scoped_query(ref, conditions), conditions, per_notice_k, per_notice=True
                 )
             ]
-            if conditions.household_situations:
+            kinds.append("general")
+            if eligibility:
+                queries.append(
+                    EvidenceQuery(qualification, conditions, per_notice_k, per_notice=True)
+                )
+                kinds.append("qualification")
+            if income_needed:
                 queries.append(EvidenceQuery(income_proof_query(conditions), conditions, k))
+                kinds.append("income_proof")
+            if wants_correction_text(question):
+                # 정정 내용 자체를 물었다 → 그 공고의 정정 안내 박스(변경전·변경후)를 함께 싣는다.
+                queries.append(EvidenceQuery("", conditions, CORRECTION_BOX_K, correction_box=True))
+                kinds.append("correction_box")
             value, record = await call_tool(
                 TOOL_EVIDENCE,
                 bulkhead,
@@ -1259,33 +1309,44 @@ class AskGraph:
                 timeout_s=timeout,
             )
             if record.ok:
-                results = [(found, record) for found in value]
+                results = [(hits, record) for hits in value]
             else:  # 값은 None 또는 ToolNeedsInfo (되묻기는 한 번만 센다)
                 results = [(value, record)] + [(None, record)] * (len(queries) - 1)
             records = [record]
         else:
-            calls = [search(TOOL_EVIDENCE, general_query(conditions), conditions, k)]
-            if conditions.household_situations:
+            query = general_query(conditions)
+            if eligibility:
+                query = f"{query} {qualification}"
+            calls = [search(TOOL_EVIDENCE, query, conditions, k)]
+            kinds.append("general")
+            if income_needed:
                 calls.append(
                     search(TOOL_EVIDENCE_INCOME, income_proof_query(conditions), conditions, k)
                 )
+                kinds.append("income_proof")
             results = list(await asyncio.gather(*calls))
             records = [r for _, r in results]
 
         # 실패한 호출의 값(None 또는 ToolNeedsInfo)은 근거로 쓰지 않는다.
-        # results[0]은 일반 근거, results[1](있으면)은 소득·증빙 근거.
-        general = [c for value, r in results[:1] if r.ok for c in (value or [])]
-        income = [c for value, r in results[1:] if r.ok for c in (value or [])]
+        found: dict[str, list[Citation]] = {
+            "general": [],
+            "income_proof": [],
+            "qualification": [],
+            "correction_box": [],
+        }
+        for kind, (value, r) in zip(kinds, results, strict=True):
+            if r.ok:
+                found[kind].extend(value or [])
         names = (
             {c.notice_id: c.name for c in ref.candidates}
             if ref is not None and scoped_notices
             else {}
         )
-        payload = {"general": general, "income_proof": income, "names": names}
+        payload: dict[str, Any] = {**found, "names": names}
         failed = [r for r in records if not r.ok]
         scope_note = scoped_message(ref.candidates) if ref is not None and scoped_notices else None
 
-        if payload["general"] or payload["income_proof"]:
+        if any(found.values()):
             message = scope_note
             if failed:
                 partial = "일부 근거 검색이 실패해 확인된 근거만 표시합니다."
@@ -1571,17 +1632,34 @@ def ambiguous_message(candidates: Sequence[NoticeCandidate]) -> str:
 # ---------------------------------------------------------------------------
 
 
+def is_valid_box_citation(c: Citation) -> bool:
+    """정정 안내 박스 청크(EvidenceQuery.correction_box)의 인용 검사.
+
+    박스 구역(변경전·변경후·섞인 내용)이어야 하고, 구역 말고는 is_valid_citation과 같다. 변경전·
+    섞인 내용은 현재 문구가 아니므로 카드·답변에서 '변경전(정정 전)'으로 표시한다
+    (BOX_SECTION_LABELS, answer.validate_draft의 before_value_unmarked).
+    """
+    if citation_section(c) not in BOX_SECTION_LABELS or not isinstance(c, CorrectionAwareCitation):
+        return False
+    return is_valid_citation(replace(c, section=None))
+
+
+_EVIDENCE_KINDS = ("general", "income_proof", "qualification", "correction_box")
+
+
 def _validate_evidence(outcome: BranchOutcome) -> BranchOutcome:
-    general = [c for c in outcome.payload["general"] if is_valid_citation(c)]
-    income = [c for c in outcome.payload["income_proof"] if is_valid_citation(c)]
-    total = len(outcome.payload["general"]) + len(outcome.payload["income_proof"])
-    dropped = total - len(general) - len(income)
-    payload = {
-        "general": general,
-        "income_proof": income,
-        "names": dict(outcome.payload.get("names") or {}),
+    lists = {kind: list(outcome.payload.get(kind) or []) for kind in _EVIDENCE_KINDS}
+    valid = {
+        kind: [
+            c
+            for c in items
+            if (is_valid_box_citation(c) if kind == "correction_box" else is_valid_citation(c))
+        ]
+        for kind, items in lists.items()
     }
-    if not general and not income:
+    dropped = sum(len(items) for items in lists.values()) - sum(len(v) for v in valid.values())
+    payload: dict[str, Any] = {**valid, "names": dict(outcome.payload.get("names") or {})}
+    if not any(valid.values()):
         return BranchOutcome(
             CardStatus.EMPTY,
             payload,
@@ -1687,17 +1765,74 @@ def applied_version_label(c: Citation) -> str:
     return f"{source}, {current}"
 
 
+def _norm_space(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _entry_matches(entry: CorrectionEntry, quote: str) -> bool:
+    """본문 청크(quote)가 정정 항목의 변경후 내용을 담는가.
+
+    변경후 글의 줄 중 변경전에 없는 줄(바뀐 행)을 본다. 표 행('열: 값 | 열: 값')이면 칸이 하나만
+    빠지고(최소 2칸) 모두 청크에 있어야 하고, 글 한 줄이면 12자 이상이 그대로 있어야 한다.
+    같은 쪽의 다른 표·유의사항 청크가 '정정으로 바뀐 값'으로 표시되지 않게 한다.
+    """
+    if not entry.after_text:
+        return False
+    text = _norm_space(quote)
+    before = {_norm_space(line) for line in (entry.before_text or "").splitlines()}
+    for raw in entry.after_text.splitlines():
+        line = _norm_space(raw)
+        if not line or line in before or line.startswith("열:"):
+            continue
+        cells = [c.strip() for c in line.split(" | ") if c.strip()]
+        if len(cells) >= 2:
+            if sum(1 for c in cells if c in text) >= max(2, len(cells) - 1):
+                return True
+        elif len(line) >= 12 and line in text:
+            return True
+    return False
+
+
+def correction_change_label(c: Citation) -> str | None:
+    """이 인용이 정정으로 바뀐 값을 담으면 '2026.12.02 정정으로 바뀐 항목(발코니 확장비)'.
+
+    인용 문서 자체의 정정 안내 박스(정정 반영본)에서 읽는다. 박스의 변경후 문구는 늘 바뀐 값이고,
+    박스 밖 본문은 정정된 원공고 쪽(original_page_ref)에 있으면서 변경후 행을 담을 때만이다
+    (_entry_matches). 변경전·섞인 내용은 section 표시(BOX_SECTION_LABELS)가 맡으므로 None.
+    """
+    if not isinstance(c, CorrectionAwareCitation) or c.document_note is None:
+        return None
+    note = c.document_note
+    when = correction_date_label(note) or "정정(정정일 미상)"
+    if c.section == SECTION_AFTER:
+        titles = ", ".join(dict.fromkeys(e.title for e in note.entries if e.title))
+        return f"{when}으로 바뀐 항목" + (f"({titles})" if titles else "")
+    if c.section is not None:
+        return None
+    last = c.end_page or c.page
+    for entry in note.entries:
+        ref = entry.original_page_ref
+        if ref is not None and c.page <= ref <= last and _entry_matches(entry, c.quote):
+            title = f"({entry.title})" if entry.title else ""
+            return f"{when}으로 바뀐 항목{title}"
+    return None
+
+
 def _evidence_items(
-    citations: Sequence[Citation], topic: str, names: Mapping[str, str] | None = None
+    citations: Sequence[Citation],
+    topic: str,
+    names: Mapping[str, str] | None = None,
+    seen: set[tuple[str, int, int, int | None, str, str]] | None = None,
 ) -> list[EvidenceItem]:
     """인용을 카드 항목으로 바꾼다. 완전히 같은 근거(검색 경로만 다른 같은 청크)만 합친다.
 
     키에 페이지 범위와 인용문을 넣는다. 긴 조항이 여러 청크로 나뉘면 모든 청크가 같은
     page·item_no를 가지므로, 그 둘만으로 합치면 관련 문구가 든 뒤쪽 청크가 사라진다.
     names: 질문한 공고의 주택명 (공고 ID → 이름). 있으면 항목에 싣는다.
+    seen: 여러 목록에 걸쳐 합칠 때 함께 쓰는 키 집합 (앞 목록에 있던 근거는 건너뛴다).
     """
     names = names or {}
-    seen: set[tuple[str, int, int, int | None, str, str]] = set()
+    seen = set() if seen is None else seen
     items: list[EvidenceItem] = []
     for c in citations:
         end_page = c.end_page if c.end_page != c.page else None
@@ -1705,6 +1840,7 @@ def _evidence_items(
         if key in seen:
             continue
         seen.add(key)
+        section = citation_section(c)
         items.append(
             EvidenceItem(
                 topic=topic,
@@ -1718,10 +1854,14 @@ def _evidence_items(
                 quote=c.quote,
                 valid_from_version=c.valid_from_version,
                 document_kind=c.document_kind,
-                applied_version_label=applied_version_label(c),
-                section=citation_section(c),
-                section_label=SECTION_LABELS.get(citation_section(c) or ""),
+                applied_version_label=applied_version_label(
+                    replace(c, section=None) if section in BOX_SECTION_LABELS else c
+                ),
+                section=section,
+                section_label=BOX_SECTION_LABELS.get(section or "")
+                or SECTION_LABELS.get(section or ""),
                 notice_name=names.get(c.notice_id),
+                correction_change=correction_change_label(c),
             )
         )
     return items
@@ -1785,10 +1925,18 @@ def checklist_to_confirm(
     items: list[str] = []
     named_notice = named_notice or bool(conditions.notice_ids)
     for situation in conditions.household_situations:
-        items.append(
-            f"{situation}: 소득 산정 기간과 제출할 증빙 서류를 "
-            "공고 원문의 소득·증빙 항목에서 확인하세요."
-        )
+        # 사정마다 '어느 항목에서 확인할지'만 정한다(사정과 기준을 견주지 않는다).
+        topic = situation_topic(situation)
+        if is_income_situation(situation):
+            items.append(
+                f"{situation}: 소득 산정 기간과 제출할 증빙 서류를 "
+                "공고 원문의 소득·증빙 항목에서 확인하세요."
+            )
+        else:
+            items.append(
+                f"{situation}: 공고 원문의 '{topic or QUALIFICATION_TOPIC}' 항목에서 기준을 "
+                "확인하세요."
+            )
     if not conditions.region and not named_notice:
         items.append("관심 지역을 알려 주시면 해당 지역 공고 근거로 좁혀 드립니다.")
     if not conditions.supply_types and not named_notice:
@@ -1817,9 +1965,23 @@ def build_checklist_card(
 ) -> NoticeChecklistCard:
     payload = outcome.payload or {"general": [], "income_proof": []}
     names = payload.get("names") or {}
-    general = _evidence_items(payload["general"], GENERAL_TOPIC, names)
+    box_citations = payload.get("correction_box") or []
+    qualification_citations = payload.get("qualification") or []
+    # 정정 안내 박스(정정 내용을 물음) → 신청 자격 조항(자격 질문) → 질문 글로 찾은 근거 순.
+    # 같은 청크가 여러 목록에 있으면 앞 목록의 표시(구역·주제)로 한 번만 싣는다.
+    seen: set[tuple[str, int, int, int | None, str, str]] = set()
+    general = [
+        *_evidence_items(box_citations, CORRECTION_BOX_TOPIC, names, seen),
+        *_evidence_items(qualification_citations, QUALIFICATION_TOPIC, names, seen),
+        *_evidence_items(payload["general"], GENERAL_TOPIC, names, seen),
+    ]
     income = _evidence_items(payload["income_proof"], INCOME_PROOF_TOPIC, names)
-    all_citations = [*payload["general"], *payload["income_proof"]]
+    all_citations = [
+        *box_citations,
+        *qualification_citations,
+        *payload["general"],
+        *payload["income_proof"],
+    ]
     named_notice = outcome.error_type in (NOTICE_NOT_INDEXED, NOTICE_AMBIGUOUS)
     versions = sorted({(c.notice_id, c.notice_version) for c in all_citations})
     return NoticeChecklistCard(

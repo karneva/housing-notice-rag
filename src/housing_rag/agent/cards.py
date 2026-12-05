@@ -57,11 +57,16 @@ class EvidenceItem(BaseModel):
     # 미보관, 현재 게시 버전 v1 기준"
     applied_version_label: str
     # 정정 안내 박스에서 나온 문구의 구역 (ingest.correction_notice: 'correction_after' 등).
-    # 박스 밖 문구는 None. 변경전 문구는 검색·검증에서 빠지므로 여기에 오지 않는다.
+    # 박스 밖 문구는 None. 변경전·섞인 내용('correction_before'·'correction_mixed')은 평소 검색에서
+    # 빠지고, 정정 내용 자체를 물은 질문에서만 '정정 전후 대조' 주제로 실린다. 그때 section_label이
+    # '변경전 문구(정정 전 값, 현재 값 아님)'를 밝힌다.
     section: str | None = None
     section_label: str | None = None  # 예: "정정 안내 박스의 변경후 문구"
     # 질문이 단지·공고를 가리켰을 때 그 공고의 주택명 (공고 목록 원문). 모르면 None.
     notice_name: str | None = None
+    # 이 문구가 정정으로 바뀐 값을 담으면 그 표시. 예: "2026.12.02 정정으로 바뀐 항목(발코니
+    # 확장비)" (agent.graph.correction_change_label). 모르거나 바뀌지 않았으면 None.
+    correction_change: str | None = None
 
 
 class CorrectionHistoryItem(BaseModel):

@@ -336,7 +336,7 @@ ASKED_TOPIC_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
         ("전매제한", r"전매"),
         ("재당첨 제한·부적격", r"재당첨|부적격"),
         # '우선공급'만으로는 넣지 않는다: 소득 기준의 '우선공급(50%)'과 겹친다.
-        ("거주 요건·우선공급", r"거주|해당\s*지역|지역\s*우선|살고|살아"),
+        ("거주 요건·우선공급", r"거주|해당\s*지역|지역\s*우선|살고|살아|살았"),
         ("무주택·주택 소유 기준", r"무주택|주택\s*소유|집\s*있|분양권|세대\s*구성원"),
         ("소득 기준", r"소득(?!세)"),
         ("소득세 납부", r"소득세"),
@@ -356,6 +356,7 @@ ASKED_TOPIC_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
         ("관리비", r"관리비"),
         ("거주의무기간", r"거주\s*의무"),
         ("납부 계좌", r"계좌|은행"),
+        ("친환경·절수 설비", r"절수|수도\s*꼭지|수전|친환경|에너지\s*절약|고효율|보일러"),
     )
 )
 # 주택형 표기 (예: '84A', '84DT2', '59C'). 질문 원문의 일부지만 공고 표의 열 이름이다.
@@ -397,6 +398,9 @@ TOPIC_SEARCH_TERMS: Mapping[str, str] = MappingProxyType(
         "관리비": "관리비 관리주체",
         "거주의무기간": "거주의무기간",
         "납부 계좌": "분양대금 납부계좌 은행",
+        "친환경·절수 설비": "친환경주택 성능 수준 절수형설비 수전류 적용여부",
+        # 가구 사정이 가리키는 항목 (SITUATION_TOPICS). 질문 주제 패턴은 두지 않는다.
+        "1인 가구·혼인 여부": "1인 가구 단독세대 혼인 미혼 신청 불가",
     }
 )
 
@@ -457,6 +461,163 @@ def topic_search_terms(topics: tuple[str, ...] | list[str]) -> str:
         for word in TOPIC_SEARCH_TERMS.get(topic, "").split():
             words.setdefault(word)
     return " ".join(words)
+
+
+# ---------------------------------------------------------------------------
+# 자격·당첨 여부 질문: 판정하지 않고, 그 공급 유형의 자격을 가르는 확인 항목을 먼저 안내한다
+# ---------------------------------------------------------------------------
+
+# '넣을 수 있어?', '신청해도 돼요?'. 가구 조건과 함께 나올 때만 자격 질문으로 본다
+# ('두 단지에 중복 신청할 수 있나요?'는 공고 규칙을 묻는 질문이다).
+_CAN_APPLY = re.compile(
+    r"(?:넣|신청|청약|지원|접수)(?:할|을|해도|하면)?\s*수\s*(?:있|없)"
+    r"|(?:넣어도|신청해도|넣으면|신청하면)\s*(?:돼|되|될)"
+)
+
+
+def asks_eligibility(text: str, *, household: bool = False) -> bool:
+    """질문이 사용자 본인의 자격·당첨 여부를 묻는가 (답변 질문 꼴 'eligibility').
+
+    자격·당첨 말투(asks_for_judgment)이고 값을 묻는 의문사가 없으면 참. 가구 조건을 말했으면
+    '넣을 수 있어?'(_CAN_APPLY)도 참. 답변은 판정 대신 그 공급 유형의 확인 항목으로 시작한다.
+    """
+    stripped = text.strip()
+    if not stripped:
+        return False
+    if asks_for_judgment(stripped) and not _AMOUNT_QUESTION.search(stripped):
+        return True
+    return household and _CAN_APPLY.search(stripped) is not None
+
+
+# 공급 유형마다 공고 원문이 신청 자격을 적을 때 쓰는 낱말. 자격 질문의 공고 근거 검색에 붙인다
+# (답을 미리 정하지 않도록 값·숫자는 넣지 않는다).
+SUPPLY_QUALIFICATION_TERMS: Mapping[str, str] = MappingProxyType(
+    {
+        "생애최초 특별공급": "생애최초 신청자격 무주택세대구성원 주택을 소유한 사실 소득세 납부 "
+        "혼인 자녀 1인 가구 소득기준",
+        "신혼부부 특별공급": "신혼부부 신청자격 혼인기간 무주택세대구성원 월평균소득 자녀 자산",
+        "신생아 특별공급": "신생아 신청자격 출생 자녀 무주택세대구성원 월평균소득 자산",
+        "다자녀가구 특별공급": "다자녀 신청자격 미성년 자녀 무주택세대구성원 배점",
+        "노부모부양 특별공급": "노부모부양 신청자격 직계존속 계속하여 부양 세대주 무주택",
+        "기관추천 특별공급": "기관추천 신청자격 추천기관 대상자 무주택",
+        "이전기관 특별공급": "이전기관 종사자 특별공급 신청자격 대상",
+        "청년 특별공급": "청년 신청자격 혼인 중이 아닌 소득 자산 무주택",
+        "일반공급": "일반공급 1순위 신청자격 입주자저축 청약통장 가입기간 예치기준금액 세대주 "
+        "해당지역 거주",
+        "일반공급 2순위": "일반공급 2순위 신청자격 입주자저축 청약통장",
+    }
+)
+
+# 사용자가 말한 가구 사정 → 공고에서 확인할 항목(주제 이름, TOPIC_SEARCH_TERMS의 키).
+# 앞에서부터 처음 맞는 것 하나. 사정과 기준을 견주지 않고 '어느 항목에서 확인할지'만 정한다.
+SITUATION_TOPICS: tuple[tuple[re.Pattern[str], str], ...] = tuple(
+    (re.compile(pattern), topic)
+    for pattern, topic in (
+        (r"당첨\s*(?:이력|사실|경력|된|됐|한\s*적)|재당첨", "재당첨 제한·부적격"),
+        (r"부모|부양|모시|직계존속", "부양 요건"),
+        (r"청약\s*통장|통장|납입|예치|가입\s*기간", "청약통장 요건"),
+        (r"거주|살았|살고|사는|전입", "거주 요건·우선공급"),
+        (r"무주택|유주택|\d\s*주택|주택\s*(?:보유|소유)|집|분양권|입주권", "무주택·주택 소유 기준"),
+        (r"미혼|비혼|1인\s*가구|단독\s*세대|혼자", "1인 가구·혼인 여부"),
+        (r"혼인|결혼|신혼|이혼", "혼인 기간"),
+        (r"자녀|아이|태아|입양", "자녀 요건"),
+        (r"자산|자동차|차량|부동산", "자산 기준"),
+    )
+)
+# 소득 산정·증빙을 확인해야 하는 사정. 규칙 기반 추출기의 가구 상황(HOUSEHOLD_PATTERNS) 전부와
+# 소득을 말하는 사정. 이 사정이 있을 때만 소득·증빙 근거를 한 번 더 찾는다.
+_INCOME_SITUATION = re.compile(
+    r"휴직|출산\s*휴가|소득|맞벌이|외벌이|자영업|프리랜서|연봉|월급|만\s*원|월\s*\d|근로|임신|한부모"
+)
+
+
+def is_income_situation(situation: str) -> bool:
+    """소득 산정·증빙 항목에서 확인할 가구 사정인가 (육아휴직·맞벌이·월 소득 등)."""
+    return _INCOME_SITUATION.search(situation) is not None
+
+
+def situation_topic(situation: str) -> str | None:
+    """소득과 무관한 가구 사정을 확인할 공고 항목(주제 이름). 소득 사정이거나 모르면 None."""
+    if is_income_situation(situation):
+        return None
+    return next((topic for pattern, topic in SITUATION_TOPICS if pattern.search(situation)), None)
+
+
+def qualification_query_terms(supply_types: tuple[str, ...], situations: tuple[str, ...]) -> str:
+    """자격 질문의 근거 검색 낱말: 공급 유형별 자격 낱말 + 가구 사정이 가리키는 항목의 낱말."""
+    words: dict[str, None] = {}
+    for name in supply_types:
+        for word in SUPPLY_QUALIFICATION_TERMS.get(name, f"{name} 신청자격").split():
+            words.setdefault(word)
+    topics = [t for s in situations if (t := situation_topic(s))]
+    if any(is_income_situation(s) for s in situations):
+        topics.append("소득 기준")
+    for word in topic_search_terms(topics).split():
+        words.setdefault(word)
+    if not words:
+        words.setdefault("신청자격")
+    return " ".join(words)
+
+
+# ---------------------------------------------------------------------------
+# 공고에 없는 것을 묻는 주제: 근거 글에 그 주제의 낱말이 없으면 '찾지 못했다'로 먼저 답한다
+# ---------------------------------------------------------------------------
+
+FUTURE_SUPPLY_TOPIC = "향후 분양 계획"
+# '예정' 뒤에 오면 공고 안의 값(예정 세대수·가격·일정)을 묻는 말
+_PLANNED_VALUE = r"세대|가구|물량|호수|가격|금액|분양가|공급가|주택형|타입|면적|일정|대상"
+
+# (주제 이름, 질문 패턴, 근거에 있으면 다룬 것으로 보는 낱말 패턴 또는 None = 공고가 다루지 않음)
+GAP_TOPIC_PATTERNS: tuple[tuple[str, re.Pattern[str], re.Pattern[str] | None], ...] = tuple(
+    (name, re.compile(asked), None if covered is None else re.compile(covered))
+    for name, asked, covered in (
+        (
+            "정책 대출(디딤돌·보금자리 등)",
+            r"디딤돌|보금자리|버팀목|정책\s*(?:대출|모기지)|특례\s*대출",
+            r"디딤돌|보금자리|버팀목|주택도시기금\s*(?:대출|융자)",
+        ),
+        ("대출 금리", r"금리|이율|이자율", r"금리|이율|이자율"),
+        (
+            FUTURE_SUPPLY_TOPIC,
+            # '특별공급 예정 세대수', '분양 예정 가격', '공급 예정 주택형'처럼 공고 안의 값을 묻는
+            # 말은 빼고, 앞으로 나올 분양·공고 자체를 묻는 말만 잡는다.
+            rf"(?<!특별)(?<!일반)(?<!특별\s)(?<!일반\s)(?:분양|공급)\s*예정(?!\s*(?:{_PLANNED_VALUE}))"
+            r"|예정(?:인|된)\s*(?:아파트|단지|분양|공고)|향후\s*(?:분양|공급)"
+            rf"|앞으로\s*(?:분양|공급)(?!\s*(?:{_PLANNED_VALUE}))",
+            None,
+        ),
+        # 관리비 예치금은 공고가 적는다(입주 시 납부 안내). 월 관리비 금액만 공고 밖 주제다.
+        (
+            "관리비 금액",
+            r"관리비(?!\s*예치)",
+            r"관리비\s*[:：]?\s*(?:약\s*)?[\d,]+\s*원|월\s*관리비",
+        ),
+    )
+)
+
+
+def asked_gap_topics(text: str, *, notice_scoped: bool = False) -> tuple[str, ...]:
+    """질문이 묻는, 공고가 흔히 다루지 않는 주제 (GAP_TOPIC_PATTERNS 순서).
+
+    notice_scoped: 질문이 공고를 정했는가. 정한 공고의 '예정' 값(공급 예정 세대수·일정)은 그
+    공고가 적으므로 '향후 분양 계획'으로 보지 않는다.
+    """
+    return tuple(
+        name
+        for name, asked, _ in GAP_TOPIC_PATTERNS
+        if asked.search(text) and not (notice_scoped and name == FUTURE_SUPPLY_TOPIC)
+    )
+
+
+def uncovered_topics(topics: tuple[str, ...], texts: list[str]) -> tuple[str, ...]:
+    """주제 중 근거 글(texts)에 그 주제의 낱말이 없는 것. 낱말 패턴이 없는 주제는 늘 없음."""
+    covered = {name: pattern for name, _, pattern in GAP_TOPIC_PATTERNS}
+    out: list[str] = []
+    for topic in topics:
+        pattern = covered.get(topic)
+        if pattern is None or not any(pattern.search(t) for t in texts):
+            out.append(topic)
+    return tuple(out)
 
 
 def asked_housing_types(text: str) -> tuple[str, ...]:

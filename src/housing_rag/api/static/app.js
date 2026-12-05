@@ -139,7 +139,8 @@
     ].join(" · ");
     return el("li", {},
       el("div", { class: "meta" }, where),
-      el("div", { class: "meta" }, e.applied_version_label + (e.section_label ? " · " + e.section_label : "")),
+      el("div", { class: "meta" }, e.applied_version_label + (e.section_label ? " · " + e.section_label : "")
+        + (e.correction_change ? " · " + e.correction_change : "")),
       el("blockquote", {}, e.quote));
   }
 
@@ -271,6 +272,7 @@
       add("문서", DOC_KIND[c.document_kind] || null);
       add("적용 버전", c.applied_version_label);
       add("구역", c.section_label);
+      add("정정", c.correction_change);
     }
     return el("div", { class: "cite-panel", id: panelId, hidden: true },
       el("strong", {}, "[" + c.id + "] " + c.title),

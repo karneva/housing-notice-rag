@@ -550,7 +550,11 @@ def test_with_asked_leaves_unscoped_input_untouched() -> None:
 
 def test_answer_focus_has_no_form_when_household_conditions_are_given() -> None:
     scoped = QueryConditions(notice_ids=("2026000570",), household_situations=("맞벌이",))
+    # 가구 조건과 함께 '넣어도 되나요?'는 자격 질문: 값·예/아니오가 아니라 확인 항목으로 답한다
     focus = answer_focus("맞벌이인데 L6 신혼특공 넣어도 되나요?", scoped)
-    assert focus.notice_scoped and focus.asked_form is None
+    assert focus.notice_scoped and focus.asked_form == "eligibility"
+    # 가구 조건이 있고 자격을 묻지 않으면 질문 꼴을 정하지 않는다
+    asked = answer_focus("맞벌이인데 L6 신혼특공 소득 기준 알려 주세요", scoped)
+    assert asked.notice_scoped and asked.asked_form is None
     plain = answer_focus("L6 신혼특공 넣어도 되나요?", replace(scoped, household_situations=()))
     assert plain.asked_form == "yes_no"

@@ -372,12 +372,19 @@ class EvidenceQuery:
         [c for n in notice_ids for c in search(query, replace(conditions, notice_ids=(n,)), k)]
     와 같다(한 공고가 근거를 독차지하지 않게). 거짓이거나 공고가 하나 이하면 search(query,
     conditions, k)와 같다.
+
+    correction_box: 참이면 순위 검색이 아니라 conditions.notice_ids 공고들의 정정 안내 박스
+    청크(변경전·변경후·섞인 내용, ingest.correction_notice.BOX_SECTIONS 중 안내 문구 말고)를
+    공고·쪽·순서대로 k개까지 돌려준다. 정정 내용 자체를 물은 질문에만 쓴다: 변경전 문구는 평소
+    검색에서 빠지고, 받은 쪽(agent.graph)이 '변경전(정정 전)'으로 표시해 싣는다. query는 쓰지 않고,
+    notice_ids가 없으면 빈 결과다. 도구에 correction_box(notice_ids, k)가 없으면 빈 결과다.
     """
 
     query: str
     conditions: QueryConditions
     k: int = 5
     per_notice: bool = False
+    correction_box: bool = False
 
 
 class BatchNoticeEvidenceTool(NoticeEvidenceTool, Protocol):
@@ -401,7 +408,10 @@ def search_evidence_batch(
     results: list[list[Citation]] = []
     for q in queries:
         notices = tuple(dict.fromkeys(q.conditions.notice_ids))
-        if q.per_notice and len(notices) > 1:
+        if q.correction_box:
+            box = getattr(tool, "correction_box", None)
+            results.append(list(box(notices, q.k)) if callable(box) and notices else [])
+        elif q.per_notice and len(notices) > 1:
             results.append(
                 [
                     c

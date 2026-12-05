@@ -72,7 +72,7 @@ import math
 import time
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Literal
 
 from psycopg import errors as pg_errors
@@ -92,6 +92,9 @@ from housing_rag.domain import (
 )
 from housing_rag.ingest.correction_notice import (
     META_SECTION,
+    SECTION_AFTER,
+    SECTION_BEFORE,
+    SECTION_MIXED,
     CorrectionAwareCitation,
     DocumentCorrectionNote,
 )
@@ -252,6 +255,42 @@ def supply_type_filter_params(
 # 정정 안내 박스의 변경전·섞인 내용 청크를 빼는 조건 (NON_CITABLE_SECTIONS).
 # 키가 없는 청크(박스 밖)는 COALESCE로 ''가 되어 포함된다. 검색 토큰 문서 빈도도 같은 식을 쓴다.
 SECTION_FILTER_SQL = citable_section_sql("c")
+
+# 정정 내용 자체를 물은 질문의 박스 청크 (EvidenceQuery.correction_box): 변경전·변경후·섞인 내용.
+# 안내 문구(SECTION_NOTICE)는 정정 이력 근거가 이미 싣는다. 순위가 아니라 공고·쪽·순서대로.
+CORRECTION_BOX_SECTIONS = (SECTION_BEFORE, SECTION_AFTER, SECTION_MIXED)
+
+
+def build_correction_box_query(
+    notice_ids: Sequence[str], k: int, *, current_only: bool
+) -> tuple[str, dict[str, Any]]:
+    """공고들의 정정 안내 박스 청크 (게시 범위 안, 공고·쪽·id 순, 공고마다 k개까지).
+
+    공고마다 자른다: 공고 여러 개를 한 번에 물어도 앞 공고의 박스가 k개를 다 차지하지 않는다.
+    """
+    if k < 1:
+        raise ValueError("k는 1 이상")
+    current = "AND c.valid_to_version IS NULL" if current_only else ""
+    sql = f"""
+SELECT ranked.*
+FROM (
+    SELECT {_RESULT_COLUMNS},
+        row_number() OVER (PARTITION BY c.notice_id ORDER BY c.page, c.id) AS box_rank
+    FROM chunks c
+    {_SCOPE_JOINS}
+    WHERE b.publish_seq <= sp.publish_seq
+      AND c.notice_id = ANY(%(notice_ids)s::text[])
+      AND c.metadata->>'{META_SECTION}' = ANY(%(sections)s::text[])
+      {current}
+) ranked
+WHERE ranked.box_rank <= %(limit)s
+ORDER BY ranked.notice_id, ranked.page, ranked.id"""
+    params = {
+        "notice_ids": list(dict.fromkeys(notice_ids)),
+        "sections": list(CORRECTION_BOX_SECTIONS),
+        "limit": k,
+    }
+    return sql, params
 
 
 def _filter_clauses(
@@ -1132,6 +1171,11 @@ class HybridNoticeSearch:
             for q, rows in zip(queries, ranked, strict=True)
         ]
 
+    def correction_box(self, notice_ids: Sequence[str], k: int = 12) -> list[Citation]:
+        """공고들의 정정 안내 박스 청크 (EvidenceQuery.correction_box 한 건과 같다)."""
+        query = EvidenceQuery("", QueryConditions(notice_ids=tuple(notice_ids)), k)
+        return self.search_batch([replace(query, correction_box=True)])[0]
+
     def search_scored(
         self, query: str, conditions: QueryConditions, k: int = 5
     ) -> list[ScoredChunk]:
@@ -1180,17 +1224,20 @@ class HybridNoticeSearch:
         results: list[list[tuple[dict[str, Any], float]]] = [[] for _ in queries]
 
         todo = []
+        boxes = [i for i, q in enumerate(queries) if q.correction_box and q.conditions.notice_ids]
         for i, q in enumerate(queries):
+            if q.correction_box:  # 순위 검색이 아니다 (아래 트랜잭션에서 박스 청크를 읽는다)
+                continue
             if not use_vector and not query_tokens(q.query):  # 키워드만인데 토큰이 없다
                 self.report_keyword(
                     KeywordReport(plan_keyword_query(q.query, None, None), "skipped")
                 )
             else:
                 todo.append(i)
-        if not todo:
+        if not todo and not boxes:
             return results
         vectors: dict[str, list[float]] = {}
-        if use_vector:
+        if use_vector and todo:
             texts = list(dict.fromkeys(queries[i].query for i in todo))
             vectors = dict(zip(texts, self._embedder.embed(texts), strict=True))
 
@@ -1199,9 +1246,17 @@ class HybridNoticeSearch:
             conn.transaction(),
             conn.cursor(row_factory=dict_row) as cur,
         ):
-            storage = self._resolve_storage(cur) if use_vector else None
+            for i in boxes:
+                q = queries[i]
+                cur.execute(
+                    *build_correction_box_query(
+                        q.conditions.notice_ids, q.k, current_only=self.current_only
+                    )
+                )
+                results[i] = [(row, 0.0) for row in cur.fetchall()]
+            storage = self._resolve_storage(cur) if use_vector and todo else None
             plans: list[KeywordPlan | None] = [None] * len(queries)
-            if use_keyword:
+            if use_keyword and todo:
                 planned = self.plan_keywords(
                     cur, [(queries[i].query, filters[i].scoped) for i in todo]
                 )

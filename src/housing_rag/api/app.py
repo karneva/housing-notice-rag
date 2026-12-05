@@ -511,6 +511,7 @@ _CHECKLIST_EXAMPLE = {
             "section": None,
             "section_label": None,
             "notice_name": None,
+            "correction_change": None,
         }
     ],
     "income_proof_evidence": [
@@ -530,6 +531,7 @@ _CHECKLIST_EXAMPLE = {
             "section": None,
             "section_label": None,
             "notice_name": None,
+            "correction_change": None,
         }
     ],
     "to_confirm": [

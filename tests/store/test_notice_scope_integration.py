@@ -320,3 +320,57 @@ def test_per_notice_batch_without_scoped_plan_searches_notice_by_notice(loaded):
         for c in search.search(question, replace(conditions, notice_ids=(nid,)), 2)
     ]
     assert batch == one_by_one and batch
+
+
+# --- 정정 안내 박스 대조 (EvidenceQuery.correction_box) ------------------------------
+
+
+def test_correction_box_returns_box_chunks_with_section_and_no_embedding(loaded):
+    conns, embedder = _CountingConn(loaded), _CountingEmbedder()
+    search = HybridNoticeSearch(conns, embedder)
+    conditions = QueryConditions(notice_ids=("N1", "N2"))
+
+    general, box = search.search_batch(
+        [
+            EvidenceQuery("발코니 확장비용", conditions, 4, per_notice=True),
+            EvidenceQuery("", conditions, 12, correction_box=True),
+        ]
+    )
+    assert conns.opened == 1 and embedder.calls == 1  # 박스 읽기는 임베딩하지 않는다
+    # 일반 검색에는 변경전 문구가 나오지 않고, 박스 대조에서만 섹션 표시를 달고 나온다
+    assert "x" not in {c.item_no for c in general}
+    assert [(c.notice_id, c.item_no) for c in box] == [("N1", "x")]
+    assert getattr(box[0], "section", None) == "correction_before"
+    assert search.correction_box(["N1"]) == box
+    assert search.correction_box(["N2"]) == []  # 박스가 없는 공고
+
+
+def test_correction_box_limit_applies_per_notice(loaded):
+    """공고 여러 개를 물어도 앞 공고의 박스가 k개를 다 차지하지 않는다 (공고마다 k개)."""
+    repo.upsert_documents(loaded, [_doc("N6"), _doc("N7")])
+    _load(
+        loaded,
+        "b4",
+        [
+            _version("N6", "p", "변경전 표 1", **{META_SECTION: "correction_before"}),
+            _version("N6", "q", "변경후 표 1", **{META_SECTION: "correction_after"}),
+            _version("N7", "r", "변경후 표 2", **{META_SECTION: "correction_after"}),
+        ],
+        publish=True,
+    )
+    search = HybridNoticeSearch(lambda: nullcontext(loaded), EMBEDDER)
+    box = search.correction_box(["N6", "N7"], k=1)
+    assert [(c.notice_id, c.item_no) for c in box] == [("N6", "p"), ("N7", "r")]
+    assert [c.item_no for c in search.correction_box(["N6", "N7"], k=2)] == ["p", "q", "r"]
+
+
+def test_correction_box_skips_unpublished_batches(loaded):
+    repo.upsert_documents(loaded, [_doc("N5")])
+    _load(
+        loaded,
+        "b3",
+        [_version("N5", "y", "변경후 문구", **{META_SECTION: "correction_after"})],
+        publish=False,
+    )
+    search = HybridNoticeSearch(lambda: nullcontext(loaded), EMBEDDER)
+    assert search.correction_box(["N5"]) == []

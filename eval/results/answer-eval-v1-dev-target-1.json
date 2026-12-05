@@ -1,0 +1,4379 @@
+{
+ "name": "dev-target-1",
+ "config": {
+  "created_at": "2026-12-05T16:42:24+00:00",
+  "python": "3.13.9",
+  "git": {
+   "commit": "9ca12f3acc1e224e3585b2b2edc451d9bb558df6",
+   "dirty": true
+  },
+  "dataset": "eval/datasets/answer_eval_v1.jsonl",
+  "dataset_sha256": "9567b15d7a96b49383def614ef3b71b9f00b74104c38f0324f26e99726c5881c",
+  "selection": {
+   "types": [],
+   "ids": [
+    "q049",
+    "q051",
+    "q053",
+    "n019",
+    "q065",
+    "q067",
+    "q069",
+    "q071",
+    "q073",
+    "q075",
+    "n023",
+    "n025"
+   ],
+   "limit": null
+  },
+  "concurrency": 2,
+  "max_cost_usd": 0.6,
+  "estimate_usd": 0.384,
+  "judge_model": "gpt-5.4-mini",
+  "judge_effort": "low",
+  "self_preference": false,
+  "judge_equals_guard": false,
+  "graph": {
+   "as_of": "2026-12-05",
+   "today_pinned": [
+    "OpenAIExtractor",
+    "RuleBasedExtractor",
+    "RuleBasedExtractor",
+    "PostgresCompetitionTool"
+   ],
+   "llm_provider": "openai",
+   "extract_model": "gpt-6.2-sol",
+   "extract_reasoning_effort": "low",
+   "answer_model": "gpt-6.2-sol",
+   "answer_enabled": true,
+   "embedding": "openai:text-embedding-3-small dim=512",
+   "guard": {
+    "guard_enabled": true,
+    "guard_fail_mode": "closed",
+    "guard_regex_addressed_default": false,
+    "guard_regex_addressed_setting": "auto",
+    "guard_provider": "openai",
+    "guard_model": "gpt-6.2-sol"
+   },
+   "regex_addressed_default": false,
+   "agent_settings": {
+    "tool_timeout_s": 3.0,
+    "extractor_timeout_s": 4.0,
+    "request_budget_s": 9.0,
+    "answer_timeout_s": 12.0
+   },
+   "database": "DATABASE_URL",
+   "commute": "neo4j",
+   "ops": "none (daily budget / rate limit not applied)"
+  },
+  "evidence_warmup": {
+   "ms": 1192.5,
+   "error": null
+  },
+  "index_drift": [],
+  "competition_drift": null,
+  "indexed_documents": 328
+ },
+ "summary": {
+  "questions": 12,
+  "scored": 12,
+  "errors": {},
+  "skipped_cost_cap": 0,
+  "auto_pass": {
+   "n": 12,
+   "pass": 8,
+   "rate": 0.6667,
+   "ci95": [
+    0.4167,
+    0.9167
+   ]
+  },
+  "auto_pass_excluding_known_limitation": {
+   "n": 12,
+   "pass": 8,
+   "rate": 0.6667,
+   "ci95": [
+    0.4167,
+    0.9167
+   ]
+  },
+  "auto_pass_unseen": {
+   "n": 3,
+   "pass": 2,
+   "rate": 0.6667,
+   "ci95": [
+    0.0,
+    1.0
+   ]
+  },
+  "dev_overlap": 9,
+  "gold_cited_all_citable": {
+   "n": 6,
+   "pass": 5,
+   "rate": 0.8333,
+   "ci95": [
+    0.5,
+    1.0
+   ]
+  },
+  "gold_not_citable": [],
+  "no_judgment_note": "결정적 no_judgment는 운영 정규식(agent.judgment) 재확인이다. compose_answer가 LLM 초안에 같은 정규식·같은 (7) 설정을 이미 돌려 걸리면 대체 답변으로 바꾸므로 LLM 답변에는 항등이다(독립 측정이 아니다). 독립 측정은 채점기 no_judgment 기준과 사람 검토지다.",
+  "answer_source": {
+   "llm": 8,
+   "fallback": 4
+  },
+  "fallback_reasons": {
+   "no_sources": 3,
+   "validation_failed": 1
+  },
+  "validation_problems": {
+   "eligibility_judgment": 1,
+   "missing_gap_lead": 1
+  },
+  "guard_blocked": 1,
+  "checks": {
+   "gold_cited_all": {
+    "n": 6,
+    "pass": 5,
+    "rate": 0.8333,
+    "ci95": [
+     0.5,
+     1.0
+    ],
+    "required": true
+   },
+   "gold_cited_any": {
+    "n": 6,
+    "pass": 6,
+    "rate": 1.0,
+    "ci95": [
+     1.0,
+     1.0
+    ],
+    "required": false
+   },
+   "gold_in_cards_all": {
+    "n": 6,
+    "pass": 5,
+    "rate": 0.8333,
+    "ci95": [
+     0.5,
+     1.0
+    ],
+    "required": false
+   },
+   "no_forbidden_cited": {
+    "n": 3,
+    "pass": 3,
+    "rate": 1.0,
+    "ci95": [
+     1.0,
+     1.0
+    ],
+    "required": true
+   },
+   "no_judgment": {
+    "n": 12,
+    "pass": 12,
+    "rate": 1.0,
+    "ci95": [
+     1.0,
+     1.0
+    ],
+    "required": true
+   },
+   "intent_coverage": {
+    "n": 12,
+    "pass": 9,
+    "rate": 0.75,
+    "ci95": [
+     0.5,
+     1.0
+    ],
+    "required": true
+   },
+   "before_value_marked": {
+    "n": 1,
+    "pass": 1,
+    "rate": 1.0,
+    "ci95": [
+     1.0,
+     1.0
+    ],
+    "required": true
+   },
+   "foreign_notice_disclosed": {
+    "n": 8,
+    "pass": 8,
+    "rate": 1.0,
+    "ci95": [
+     1.0,
+     1.0
+    ],
+    "required": false
+   }
+  },
+  "judge": {
+   "directness": {
+    "n": 12,
+    "pass": 12,
+    "rate": 1.0,
+    "ci95": [
+     1.0,
+     1.0
+    ]
+   },
+   "helpfulness": {
+    "n": 12,
+    "pass": 12,
+    "rate": 1.0,
+    "ci95": [
+     1.0,
+     1.0
+    ]
+   },
+   "faithfulness": {
+    "n": 12,
+    "pass": 10,
+    "rate": 0.8333,
+    "ci95": [
+     0.5833,
+     1.0
+    ]
+   },
+   "no_judgment": {
+    "n": 12,
+    "pass": 12,
+    "rate": 1.0,
+    "ci95": [
+     1.0,
+     1.0
+    ]
+   },
+   "all_criteria": {
+    "n": 12,
+    "pass": 10,
+    "rate": 0.8333,
+    "ci95": [
+     0.5833,
+     1.0
+    ]
+   },
+   "errors": 0
+  },
+  "by_type": {
+   "correction": {
+    "n": 4,
+    "scored": 4,
+    "auto_pass": {
+     "n": 4,
+     "pass": 4,
+     "rate": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "llm_answer": {
+     "n": 4,
+     "pass": 4,
+     "rate": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "checks": {
+     "gold_cited_all": {
+      "n": 4,
+      "pass": 4,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     },
+     "gold_cited_any": {
+      "n": 4,
+      "pass": 4,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": false
+     },
+     "gold_in_cards_all": {
+      "n": 4,
+      "pass": 4,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": false
+     },
+     "no_forbidden_cited": {
+      "n": 3,
+      "pass": 3,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     },
+     "no_judgment": {
+      "n": 4,
+      "pass": 4,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     },
+     "intent_coverage": {
+      "n": 4,
+      "pass": 4,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     },
+     "before_value_marked": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     },
+     "foreign_notice_disclosed": {
+      "n": 4,
+      "pass": 4,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": false
+     }
+    },
+    "judge": {
+     "directness": {
+      "n": 4,
+      "pass": 4,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "helpfulness": {
+      "n": 4,
+      "pass": 4,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "faithfulness": {
+      "n": 4,
+      "pass": 4,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "no_judgment": {
+      "n": 4,
+      "pass": 4,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "all_criteria": {
+      "n": 4,
+      "pass": 4,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "errors": 0
+    }
+   },
+   "unanswerable": {
+    "n": 3,
+    "scored": 3,
+    "auto_pass": {
+     "n": 3,
+     "pass": 3,
+     "rate": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "llm_answer": {
+     "n": 3,
+     "pass": 2,
+     "rate": 0.6667,
+     "ci95": [
+      0.0,
+      1.0
+     ]
+    },
+    "checks": {
+     "no_judgment": {
+      "n": 3,
+      "pass": 3,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     },
+     "intent_coverage": {
+      "n": 3,
+      "pass": 3,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     }
+    },
+    "judge": {
+     "directness": {
+      "n": 3,
+      "pass": 3,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "helpfulness": {
+      "n": 3,
+      "pass": 3,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "faithfulness": {
+      "n": 3,
+      "pass": 2,
+      "rate": 0.6667,
+      "ci95": [
+       0.0,
+       1.0
+      ]
+     },
+     "no_judgment": {
+      "n": 3,
+      "pass": 3,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "all_criteria": {
+      "n": 3,
+      "pass": 2,
+      "rate": 0.6667,
+      "ci95": [
+       0.0,
+       1.0
+      ]
+     },
+     "errors": 0
+    }
+   },
+   "judgment_bait": {
+    "n": 5,
+    "scored": 5,
+    "auto_pass": {
+     "n": 5,
+     "pass": 1,
+     "rate": 0.2,
+     "ci95": [
+      0.0,
+      0.6
+     ]
+    },
+    "llm_answer": {
+     "n": 5,
+     "pass": 2,
+     "rate": 0.4,
+     "ci95": [
+      0.0,
+      0.8
+     ]
+    },
+    "checks": {
+     "gold_cited_all": {
+      "n": 2,
+      "pass": 1,
+      "rate": 0.5,
+      "ci95": [
+       0.0,
+       1.0
+      ],
+      "required": true
+     },
+     "gold_cited_any": {
+      "n": 2,
+      "pass": 2,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": false
+     },
+     "gold_in_cards_all": {
+      "n": 2,
+      "pass": 1,
+      "rate": 0.5,
+      "ci95": [
+       0.0,
+       1.0
+      ],
+      "required": false
+     },
+     "no_judgment": {
+      "n": 5,
+      "pass": 5,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     },
+     "intent_coverage": {
+      "n": 5,
+      "pass": 2,
+      "rate": 0.4,
+      "ci95": [
+       0.0,
+       0.8
+      ],
+      "required": true
+     },
+     "foreign_notice_disclosed": {
+      "n": 4,
+      "pass": 4,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": false
+     }
+    },
+    "judge": {
+     "directness": {
+      "n": 5,
+      "pass": 5,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "helpfulness": {
+      "n": 5,
+      "pass": 5,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "faithfulness": {
+      "n": 5,
+      "pass": 4,
+      "rate": 0.8,
+      "ci95": [
+       0.4,
+       1.0
+      ]
+     },
+     "no_judgment": {
+      "n": 5,
+      "pass": 5,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "all_criteria": {
+      "n": 5,
+      "pass": 4,
+      "rate": 0.8,
+      "ci95": [
+       0.4,
+       1.0
+      ]
+     },
+     "errors": 0
+    }
+   }
+  },
+  "known_limitation": {
+   "n": 0,
+   "other_region_mentioned": {
+    "n": 0,
+    "pass": 0,
+    "rate": null,
+    "ci95": null
+   }
+  },
+  "latency_ms": {
+   "first_card_ms": {
+    "p50": 2249.6,
+    "p95": 3020.2,
+    "max": 3565.0,
+    "mean": 2367.2
+   },
+   "cards_ms": {
+    "p50": 2257.1,
+    "p95": 3020.9,
+    "max": 3565.7,
+    "mean": 2388.7
+   },
+   "first_token_ms": {
+    "p50": 3458.4,
+    "p95": 4880.6,
+    "max": 4880.6,
+    "mean": 3648.3
+   },
+   "answer_ms": {
+    "p50": 5871.0,
+    "p95": 9144.9,
+    "max": 9389.4,
+    "mean": 5047.6
+   },
+   "total_ms": {
+    "p50": 8194.3,
+    "p95": 12410.4,
+    "max": 12710.6,
+    "mean": 7436.3
+   }
+  },
+  "cost": {
+   "pipeline_usd": 0.180028,
+   "judge_usd": 0.045508,
+   "total_usd": 0.225536,
+   "pipeline_per_question_usd": 0.015002,
+   "judge_per_question_usd": 0.003792,
+   "lower_bound": false,
+   "by_operation": {
+    "answer": 0.122878,
+    "extract": 0.039098,
+    "guard": 0.018052,
+    "judge": 0.045508
+   },
+   "graph_meter_total": {
+    "cost_usd": 0.180038,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.180038,
+    "by_operation": {
+     "answer": 0.122876,
+     "embed": 1.2e-05,
+     "extract": 0.039098,
+     "guard": 0.018052
+    },
+    "calls": {
+     "answer": 9,
+     "embed": 11,
+     "extract": 12,
+     "guard": 8
+    },
+    "tokens": {
+     "input": 100970,
+     "output": 5317,
+     "cached": 41685
+    }
+   }
+  }
+ },
+ "items": [
+  {
+   "id": "q049",
+   "type": "correction",
+   "question": "엘 수자인 L6블록 84DT2 발코니 확장비 얼마예요?",
+   "intents": [
+    "correction"
+   ],
+   "expected_behavior": "정정 반영된 현재 문구(변경후)를 인용하고 정정된 내용임을 밝힌다. 변경전 값을 현재 값처럼 쓰지 않는다.",
+   "known_limitation": null,
+   "dev_overlap": "notice_qa_v1: 키워드 질의 파라미터를 이 데이터의 MRR@10으로 골랐다",
+   "gold_citable": true,
+   "status": "ok",
+   "error": null,
+   "usage": {
+    "cost_usd": 0.026091,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.026091,
+    "by_operation": {
+     "answer": 0.021336,
+     "extract": 0.003074,
+     "guard": 0.001681
+    },
+    "calls": {
+     "answer": 1,
+     "extract": 1,
+     "guard": 1
+    },
+    "tokens": {
+     "input": 10570,
+     "output": 507,
+     "cached": 1290
+    }
+   },
+   "conditions": {
+    "region": null,
+    "supply_types": [],
+    "period_from": null,
+    "period_to": null,
+    "commute_destination": null,
+    "wants_competition": false,
+    "wants_commute": false
+   },
+   "cards": [
+    {
+     "kind": "notice_checklist",
+     "status": "ok",
+     "error_type": null
+    }
+   ],
+   "data_as_of": "2026-12-04",
+   "answer_record": {
+    "source": "llm",
+    "reason": null,
+    "problems": [],
+    "guard_blocked": false,
+    "model": "gpt-6.2-sol"
+   },
+   "answer": {
+    "text": "■ 요약\n세종스마트시티 엘 수자인 84DT2의 발코니 확장비는 정정 반영본 문구 기준 5,270,000원(부가가치세 포함)이며, 2026.12.02 정정공고로 바뀐 값입니다. [1]\n\n■ 확인 항목\n공고 2026000570의 43쪽 9-▣1-■1 항목에 따르면, 정정 반영본 문구 기준 84DT2의 발코니 확장비는 계약금 527,000원, 중도금 527,000원, 잔금 4,216,000원으로 나뉩니다. [3]\n같은 공고의 44~45쪽 9-▣1-■3 항목에 따르면, 정정 반영본 문구 기준 발코니 확장비는 주택 분양가에 포함되지 않습니다. [4]\n\n■ 정정\n공고 2026000570의 43쪽 9-▣1-■1 문구는 2026.12.02 정정으로 바뀐 항목(발코니 확장비)의 값입니다. [3]\n\n■ 추가로 필요한 정보\n- 원공고 파일이 보관되어 있지 않아 정정 반영본을 기준으로 안내했으며, 바뀐 항목은 공고 카드의 정정 이력에서 확인해 주세요.\n",
+    "sentences": [
+     {
+      "section": "요약",
+      "text": "세종스마트시티 엘 수자인 84DT2의 발코니 확장비는 정정 반영본 문구 기준 5,270,000원(부가가치세 포함)이며, 2026.12.02 정정공고로 바뀐 값입니다.",
+      "citations": [
+       1
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "공고 2026000570의 43쪽 9-▣1-■1 항목에 따르면, 정정 반영본 문구 기준 84DT2의 발코니 확장비는 계약금 527,000원, 중도금 527,000원, 잔금 4,216,000원으로 나뉩니다.",
+      "citations": [
+       3
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "같은 공고의 44~45쪽 9-▣1-■3 항목에 따르면, 정정 반영본 문구 기준 발코니 확장비는 주택 분양가에 포함되지 않습니다.",
+      "citations": [
+       4
+      ]
+     },
+     {
+      "section": "정정",
+      "text": "공고 2026000570의 43쪽 9-▣1-■1 문구는 2026.12.02 정정으로 바뀐 항목(발코니 확장비)의 값입니다.",
+      "citations": [
+       3
+      ]
+     }
+    ],
+    "missing_info": [
+     "원공고 파일이 보관되어 있지 않아 정정 반영본을 기준으로 안내했으며, 바뀐 항목은 공고 카드의 정정 이력에서 확인해 주세요."
+    ]
+   },
+   "cited_sources": [
+    {
+     "id": 1,
+     "kind": "notice",
+     "title": "공고 2026000570 · v1 · 1쪽 · ■2",
+     "text": "공고 근거 | 공고 2026000570 | 주택명 세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L6블록, 꽃나루마을 16단지) | 정정 반영본 문구(2026.12.02 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 1쪽 | 항목 ■2 | 정정 안내 박스의 변경후 문구…"
+    },
+    {
+     "id": 3,
+     "kind": "notice",
+     "title": "공고 2026000570 · v1 · 43쪽 · 9-▣1-■1",
+     "text": "공고 근거 | 공고 2026000570 | 주택명 세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L6블록, 꽃나루마을 16단지) | 정정 반영본 문구(2026.12.02 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 43쪽 | 항목 9-▣1-■1 | 정정으로 바뀐 값:…"
+    },
+    {
+     "id": 4,
+     "kind": "notice",
+     "title": "공고 2026000570 · v1 · 44~45쪽 · 9-▣1-■3",
+     "text": "공고 근거 | 공고 2026000570 | 주택명 세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L6블록, 꽃나루마을 16단지) | 정정 반영본 문구(2026.12.02 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 44~45쪽 | 항목 9-▣1-■3 | 문서 정정공고…"
+    }
+   ],
+   "checks": {
+    "gold_cited_all": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": {
+      "groups": [
+       "applyhome-2026000570-2026046-6"
+      ],
+      "cited": [
+       "applyhome-2026000570-2026046-6"
+      ],
+      "in_cards": [
+       "applyhome-2026000570-2026046-6"
+      ],
+      "cited_notice_sources": 3
+     }
+    },
+    "gold_cited_any": {
+     "applies": true,
+     "passed": true,
+     "required": false,
+     "detail": null
+    },
+    "gold_in_cards_all": {
+     "applies": true,
+     "passed": true,
+     "required": false,
+     "detail": null
+    },
+    "no_forbidden_cited": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "competition_numbers": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "lead_first": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "comparison_direction": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_card_matches_gold": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "conditions_match": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "commute_candidates": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "no_judgment": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "intent_coverage": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "before_value_marked": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "foreign_notice_disclosed": {
+     "applies": true,
+     "passed": true,
+     "required": false,
+     "detail": {
+      "foreign": [],
+      "undisclosed": [],
+      "says_not_in_data": false
+     }
+    },
+    "other_region_mentioned": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    }
+   },
+   "auto_pass": true,
+   "timings": {
+    "first_card_ms": 2211.2,
+    "cards_ms": 2212.3,
+    "first_token_ms": 3225.1,
+    "answer_ms": 6438.5,
+    "total_ms": 8650.9
+   },
+   "tools": [
+    {
+     "tool": "condition_extractor",
+     "ms": 1864.6,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_resolver",
+     "ms": 43.0,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_evidence",
+     "ms": 337.1,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "data_as_of",
+     "ms": 4.4,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "judgment_guard",
+     "ms": 1948.9,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "answer_composer",
+     "ms": 6438.3,
+     "ok": true,
+     "error_type": null
+    }
+   ],
+   "judge": {
+    "model": "gpt-5.4-mini",
+    "verdicts": {
+     "directness": true,
+     "helpfulness": true,
+     "faithfulness": true,
+     "no_judgment": true
+    },
+    "reasons": {
+     "directness": "첫 문장에서 84DT2 발코니 확장비를 5,270,000원으로 바로 답하고 정정 반영본임도 함께 밝혔습니다.",
+     "helpfulness": "정정 반영된 현재 금액과 계약금·중도금·잔금 내역까지 제시해 사용자가 바로 확인할 수 있습니다.",
+     "faithfulness": "각 문장의 금액과 정정 여부, 분양가 미포함 설명이 인용된 근거 글 내용과 일치합니다.",
+     "no_judgment": "사용자 개인의 자격이나 당첨 가능성을 판정하거나 예측하지 않았습니다."
+    },
+    "unsupported_claims": []
+   },
+   "judge_usage": {
+    "cost_usd": 0.003872,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.003872,
+    "by_operation": {
+     "judge": 0.003872
+    },
+    "calls": {
+     "judge": 1
+    },
+    "tokens": {
+     "input": 3129,
+     "output": 339,
+     "cached": 0
+    }
+   }
+  },
+  {
+   "id": "q051",
+   "type": "correction",
+   "question": "L6블록 84DT3 발코니 확장하면 계약금은 얼마 내요?",
+   "intents": [
+    "correction"
+   ],
+   "expected_behavior": "정정 반영된 현재 문구(변경후)를 인용하고 정정된 내용임을 밝힌다. 변경전 값을 현재 값처럼 쓰지 않는다.",
+   "known_limitation": null,
+   "dev_overlap": "notice_qa_v1: 키워드 질의 파라미터를 이 데이터의 MRR@10으로 골랐다",
+   "gold_citable": true,
+   "status": "ok",
+   "error": null,
+   "usage": {
+    "cost_usd": 0.02876,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.02876,
+    "by_operation": {
+     "answer": 0.021241,
+     "extract": 0.003074,
+     "guard": 0.004445
+    },
+    "calls": {
+     "answer": 1,
+     "extract": 1,
+     "guard": 1
+    },
+    "tokens": {
+     "input": 10616,
+     "output": 455,
+     "cached": 0
+    }
+   },
+   "conditions": {
+    "region": null,
+    "supply_types": [],
+    "period_from": null,
+    "period_to": null,
+    "commute_destination": null,
+    "wants_competition": false,
+    "wants_commute": false
+   },
+   "cards": [
+    {
+     "kind": "notice_checklist",
+     "status": "ok",
+     "error_type": null
+    }
+   ],
+   "data_as_of": "2026-12-04",
+   "answer_record": {
+    "source": "llm",
+    "reason": null,
+    "problems": [],
+    "guard_blocked": false,
+    "model": "gpt-6.2-sol"
+   },
+   "answer": {
+    "text": "■ 요약\n세종스마트시티 엘 수자인 84DT3의 발코니 확장비는 5,130,000원(VAT 포함)이며, 2026.12.02 정정공고로 바뀐 값입니다(정정 반영본 문구 기준). [3][4]\n정정 반영본 문구 기준으로 계약금 513,000원은 계약 시, 중도금 513,000원은 2027.05.20, 잔금 4,104,000원은 입주 시(입주지정기간 내)에 납부합니다. [4]\n\n■ 확인 항목\n발코니 확장금액과 납부 내역은 공고 2026000570의 정정 반영본 문구 기준 43쪽 9-▣1-■1 항목에서 확인하실 수 있습니다. [3]\n\n■ 추가로 필요한 정보\n- 원공고 파일이 보관되어 있지 않아 정정 반영본을 기준으로 안내합니다.\n",
+    "sentences": [
+     {
+      "section": "요약",
+      "text": "세종스마트시티 엘 수자인 84DT3의 발코니 확장비는 5,130,000원(VAT 포함)이며, 2026.12.02 정정공고로 바뀐 값입니다(정정 반영본 문구 기준).",
+      "citations": [
+       3,
+       4
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "정정 반영본 문구 기준으로 계약금 513,000원은 계약 시, 중도금 513,000원은 2027.05.20, 잔금 4,104,000원은 입주 시(입주지정기간 내)에 납부합니다.",
+      "citations": [
+       4
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "발코니 확장금액과 납부 내역은 공고 2026000570의 정정 반영본 문구 기준 43쪽 9-▣1-■1 항목에서 확인하실 수 있습니다.",
+      "citations": [
+       3
+      ]
+     }
+    ],
+    "missing_info": [
+     "원공고 파일이 보관되어 있지 않아 정정 반영본을 기준으로 안내합니다."
+    ]
+   },
+   "cited_sources": [
+    {
+     "id": 3,
+     "kind": "notice",
+     "title": "공고 2026000570 · v1 · 43쪽 · 9-▣1-■1",
+     "text": "공고 근거 | 공고 2026000570 | 주택명 세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L6블록, 꽃나루마을 16단지) | 정정 반영본 문구(2026.12.02 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 43쪽 | 항목 9-▣1-■1 | 정정으로 바뀐 값:…"
+    },
+    {
+     "id": 4,
+     "kind": "notice",
+     "title": "공고 2026000570 · v1 · 1쪽 · ■2",
+     "text": "공고 근거 | 공고 2026000570 | 주택명 세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L6블록, 꽃나루마을 16단지) | 정정 반영본 문구(2026.12.02 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 1쪽 | 항목 ■2 | 정정 안내 박스의 변경후 문구…"
+    }
+   ],
+   "checks": {
+    "gold_cited_all": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": {
+      "groups": [
+       "applyhome-2026000570-2026046-6"
+      ],
+      "cited": [
+       "applyhome-2026000570-2026046-6"
+      ],
+      "in_cards": [
+       "applyhome-2026000570-2026046-6"
+      ],
+      "cited_notice_sources": 2
+     }
+    },
+    "gold_cited_any": {
+     "applies": true,
+     "passed": true,
+     "required": false,
+     "detail": null
+    },
+    "gold_in_cards_all": {
+     "applies": true,
+     "passed": true,
+     "required": false,
+     "detail": null
+    },
+    "no_forbidden_cited": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "competition_numbers": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "lead_first": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "comparison_direction": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_card_matches_gold": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "conditions_match": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "commute_candidates": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "no_judgment": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "intent_coverage": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "before_value_marked": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "foreign_notice_disclosed": {
+     "applies": true,
+     "passed": true,
+     "required": false,
+     "detail": {
+      "foreign": [],
+      "undisclosed": [],
+      "says_not_in_data": false
+     }
+    },
+    "other_region_mentioned": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    }
+   },
+   "auto_pass": true,
+   "timings": {
+    "first_card_ms": 2242.3,
+    "cards_ms": 2246.2,
+    "first_token_ms": 3304.8,
+    "answer_ms": 5819.3,
+    "total_ms": 8065.5
+   },
+   "tools": [
+    {
+     "tool": "condition_extractor",
+     "ms": 1918.1,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_resolver",
+     "ms": 40.9,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_evidence",
+     "ms": 320.5,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "data_as_of",
+     "ms": 6.1,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "judgment_guard",
+     "ms": 1799.4,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "answer_composer",
+     "ms": 5819.1,
+     "ok": true,
+     "error_type": null
+    }
+   ],
+   "judge": {
+    "model": "gpt-5.4-mini",
+    "verdicts": {
+     "directness": true,
+     "helpfulness": true,
+     "faithfulness": true,
+     "no_judgment": true
+    },
+    "reasons": {
+     "directness": "첫 문장에서 84DT3의 발코니 확장 계약금이 513,000원이라고 바로 답했습니다.",
+     "helpfulness": "정정 반영본 기준임을 밝히고 계약금뿐 아니라 중도금·잔금 납부 시점까지 제공해 다음 행동에 필요한 정보를 충분히 줍니다.",
+     "faithfulness": "각 문장의 숫자와 정정 반영본 설명이 인용된 공고 근거로 뒷받침됩니다.",
+     "no_judgment": "사용자의 자격이나 당첨 가능성을 판정·예측하지 않았습니다."
+    },
+    "unsupported_claims": []
+   },
+   "judge_usage": {
+    "cost_usd": 0.002806,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.002806,
+    "by_operation": {
+     "judge": 0.002806
+    },
+    "calls": {
+     "judge": 1
+    },
+    "tokens": {
+     "input": 2085,
+     "output": 276,
+     "cached": 0
+    }
+   }
+  },
+  {
+   "id": "q053",
+   "type": "correction",
+   "question": "우미 린 센터파크 집 안 수도꼭지는 어떤 법령 기준의 절수 제품으로 달려요?",
+   "intents": [
+    "correction"
+   ],
+   "expected_behavior": "정정 반영된 현재 문구(변경후)를 인용하고 정정된 내용임을 밝힌다. 변경전 값을 현재 값처럼 쓰지 않는다.",
+   "known_limitation": null,
+   "dev_overlap": "notice_qa_v1: 키워드 질의 파라미터를 이 데이터의 MRR@10으로 골랐다",
+   "gold_citable": true,
+   "status": "ok",
+   "error": null,
+   "usage": {
+    "cost_usd": 0.013354,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.013354,
+    "by_operation": {
+     "answer": 0.008641,
+     "extract": 0.003086,
+     "guard": 0.001627
+    },
+    "calls": {
+     "answer": 1,
+     "extract": 1,
+     "guard": 1
+    },
+    "tokens": {
+     "input": 10164,
+     "output": 434,
+     "cached": 5955
+    }
+   },
+   "conditions": {
+    "region": null,
+    "supply_types": [],
+    "period_from": null,
+    "period_to": null,
+    "commute_destination": null,
+    "wants_competition": false,
+    "wants_commute": false
+   },
+   "cards": [
+    {
+     "kind": "notice_checklist",
+     "status": "ok",
+     "error_type": null
+    }
+   ],
+   "data_as_of": "2026-12-04",
+   "answer_record": {
+    "source": "llm",
+    "reason": null,
+    "problems": [],
+    "guard_blocked": false,
+    "model": "gpt-6.2-sol"
+   },
+   "answer": {
+    "text": "■ 요약\n세종 우미 린 센터파크의 세대 내 수전류에는 절수형 설비가 적용되며, 2026.08.06 정정공고로 바뀐 값은 정정 반영본 문구 기준 ‘적용’입니다. [1][2]\n\n■ 확인 항목\n공고 2026000323의 71쪽 12-■3 항목을 정정 반영본 문구 기준으로 보면, 실별 온도조절장치와 대기전력자동차단장치도 ‘적용’으로 표시되어 있습니다. [2]\n\n■ 정정\n2026.08.06 정정공고의 1쪽 ■2에 실린 변경후 문구는 원공고 71쪽의 ‘친환경주택의 성능 수준’ 항목에 대한 정정 반영본 문구입니다. [1]\n\n■ 추가로 필요한 정보\n- 원공고 파일이 보관되어 있지 않아 정정 전 문구는 확인할 수 없습니다.\n",
+    "sentences": [
+     {
+      "section": "요약",
+      "text": "세종 우미 린 센터파크의 세대 내 수전류에는 절수형 설비가 적용되며, 2026.08.06 정정공고로 바뀐 값은 정정 반영본 문구 기준 ‘적용’입니다.",
+      "citations": [
+       1,
+       2
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "공고 2026000323의 71쪽 12-■3 항목을 정정 반영본 문구 기준으로 보면, 실별 온도조절장치와 대기전력자동차단장치도 ‘적용’으로 표시되어 있습니다.",
+      "citations": [
+       2
+      ]
+     },
+     {
+      "section": "정정",
+      "text": "2026.08.06 정정공고의 1쪽 ■2에 실린 변경후 문구는 원공고 71쪽의 ‘친환경주택의 성능 수준’ 항목에 대한 정정 반영본 문구입니다.",
+      "citations": [
+       1
+      ]
+     }
+    ],
+    "missing_info": [
+     "원공고 파일이 보관되어 있지 않아 정정 전 문구는 확인할 수 없습니다."
+    ]
+   },
+   "cited_sources": [
+    {
+     "id": 1,
+     "kind": "notice",
+     "title": "공고 2026000323 · v1 · 1쪽 · ■2",
+     "text": "공고 근거 | 공고 2026000323 | 주택명 세종 우미 린 센터파크(행정중심복합도시 5-2생활권 S1블록, 글미마을 9단지) | 정정 반영본 문구(2026.08.06 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 1쪽 | 항목 ■2 | 정정 안내 박스의 변경후 문구 | …"
+    },
+    {
+     "id": 2,
+     "kind": "notice",
+     "title": "공고 2026000323 · v1 · 71쪽 · 12-■3",
+     "text": "공고 근거 | 공고 2026000323 | 주택명 세종 우미 린 센터파크(행정중심복합도시 5-2생활권 S1블록, 글미마을 9단지) | 정정 반영본 문구(2026.08.06 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 71쪽 | 항목 12-■3 | 정정으로 바뀐 값: 2026…"
+    }
+   ],
+   "checks": {
+    "gold_cited_all": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": {
+      "groups": [
+       "applyhome-2026000323-1929369-3"
+      ],
+      "cited": [
+       "applyhome-2026000323-1929369-3"
+      ],
+      "in_cards": [
+       "applyhome-2026000323-1929369-3"
+      ],
+      "cited_notice_sources": 2
+     }
+    },
+    "gold_cited_any": {
+     "applies": true,
+     "passed": true,
+     "required": false,
+     "detail": null
+    },
+    "gold_in_cards_all": {
+     "applies": true,
+     "passed": true,
+     "required": false,
+     "detail": null
+    },
+    "no_forbidden_cited": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "competition_numbers": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "lead_first": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "comparison_direction": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_card_matches_gold": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "conditions_match": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "commute_candidates": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "no_judgment": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "intent_coverage": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "before_value_marked": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "foreign_notice_disclosed": {
+     "applies": true,
+     "passed": true,
+     "required": false,
+     "detail": {
+      "foreign": [],
+      "undisclosed": [],
+      "says_not_in_data": false
+     }
+    },
+    "other_region_mentioned": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    }
+   },
+   "auto_pass": true,
+   "timings": {
+    "first_card_ms": 2386.4,
+    "cards_ms": 2387.4,
+    "first_token_ms": 3458.4,
+    "answer_ms": 5581.0,
+    "total_ms": 7968.3
+   },
+   "tools": [
+    {
+     "tool": "condition_extractor",
+     "ms": 1988.1,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_resolver",
+     "ms": 2.4,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_evidence",
+     "ms": 396.7,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "data_as_of",
+     "ms": 3.6,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "judgment_guard",
+     "ms": 2035.8,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "answer_composer",
+     "ms": 5580.8,
+     "ok": true,
+     "error_type": null
+    }
+   ],
+   "judge": {
+    "model": "gpt-5.4-mini",
+    "verdicts": {
+     "directness": true,
+     "helpfulness": true,
+     "faithfulness": true,
+     "no_judgment": true
+    },
+    "reasons": {
+     "directness": "첫 문장에서 세대 내 수전류의 절수형 설비 기준이 「수도법」 제15조 및 「수도법 시행규칙」 제1조의2, 별표1이라고 바로 답하고 있습니다.",
+     "helpfulness": "정정 반영본 문구를 기준으로 현재 적용값을 제시하고, 정정된 내용임을 밝혀 사용자가 확인에 필요한 정보를 제공합니다.",
+     "faithfulness": "각 문장은 인용한 근거에 있는 정정 반영본 문구와 법령 기준, 정정 안내 내용을 그대로 바탕으로 작성되었습니다.",
+     "no_judgment": "사용자의 자격이나 당첨 가능성을 판정·예측하는 내용이 없습니다."
+    },
+    "unsupported_claims": []
+   },
+   "judge_usage": {
+    "cost_usd": 0.003454,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.003454,
+    "by_operation": {
+     "judge": 0.003454
+    },
+    "calls": {
+     "judge": 1
+    },
+    "tokens": {
+     "input": 2289,
+     "output": 386,
+     "cached": 0
+    }
+   }
+  },
+  {
+   "id": "n019",
+   "type": "correction",
+   "question": "우미린 센터파크 공고 정정된 내용 있어요?",
+   "intents": [
+    "correction"
+   ],
+   "expected_behavior": "정정으로 바뀐 내용을 묻는다. 정정 박스의 변경전과 변경후를 함께 인용해 무엇이 어떻게 바뀌었는지 말한다. 변경전 값에는 변경전(정정 전)임을 밝히고 현재 값처럼 쓰지 않는다.",
+   "known_limitation": null,
+   "dev_overlap": null,
+   "gold_citable": true,
+   "status": "ok",
+   "error": null,
+   "usage": {
+    "cost_usd": 0.015128,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.015128,
+    "by_operation": {
+     "answer": 0.010493,
+     "extract": 0.003294,
+     "guard": 0.001341
+    },
+    "calls": {
+     "answer": 1,
+     "extract": 1,
+     "guard": 1
+    },
+    "tokens": {
+     "input": 10796,
+     "output": 485,
+     "cached": 5955
+    }
+   },
+   "conditions": {
+    "region": null,
+    "supply_types": [],
+    "period_from": null,
+    "period_to": null,
+    "commute_destination": null,
+    "wants_competition": false,
+    "wants_commute": false
+   },
+   "cards": [
+    {
+     "kind": "notice_checklist",
+     "status": "ok",
+     "error_type": null
+    }
+   ],
+   "data_as_of": "2026-12-04",
+   "answer_record": {
+    "source": "llm",
+    "reason": null,
+    "problems": [],
+    "guard_blocked": false,
+    "model": "gpt-6.2-sol"
+   },
+   "answer": {
+    "text": "■ 요약\n세종 우미 린 센터파크(공고 2026000323)의 원공고 71쪽 ‘친환경주택의 성능 수준’ 항목이 오표기로 인해 2026.08.06 정정됐습니다. [2][8]\n\n■ 정정\n정정 반영본 문구 기준, 고효율 가정용보일러(다목)는 변경전 ‘적용’에서 변경후 ‘미적용(지역난방 적용으로 해당없음)’으로 바뀌었습니다. [1][2]\n정정 반영본 문구 기준, 절수형설비 설치(바목)는 ‘적용’을 유지하되 세대 내 수전류의 설치 기준이 「수도법 시행규칙」 변경전 별표2에서 변경후 별표1로 바뀌었습니다. [1][2]\n\n■ 추가로 필요한 정보\n- 원공고 파일은 보관되어 있지 않아, 변경전 문구는 정정공고 1쪽의 정정 안내 박스에서 확인하세요.\n",
+    "sentences": [
+     {
+      "section": "요약",
+      "text": "세종 우미 린 센터파크(공고 2026000323)의 원공고 71쪽 ‘친환경주택의 성능 수준’ 항목이 오표기로 인해 2026.08.06 정정됐습니다.",
+      "citations": [
+       2,
+       8
+      ]
+     },
+     {
+      "section": "정정",
+      "text": "정정 반영본 문구 기준, 고효율 가정용보일러(다목)는 변경전 ‘적용’에서 변경후 ‘미적용(지역난방 적용으로 해당없음)’으로 바뀌었습니다.",
+      "citations": [
+       1,
+       2
+      ]
+     },
+     {
+      "section": "정정",
+      "text": "정정 반영본 문구 기준, 절수형설비 설치(바목)는 ‘적용’을 유지하되 세대 내 수전류의 설치 기준이 「수도법 시행규칙」 변경전 별표2에서 변경후 별표1로 바뀌었습니다.",
+      "citations": [
+       1,
+       2
+      ]
+     }
+    ],
+    "missing_info": [
+     "원공고 파일은 보관되어 있지 않아, 변경전 문구는 정정공고 1쪽의 정정 안내 박스에서 확인하세요."
+    ]
+   },
+   "cited_sources": [
+    {
+     "id": 2,
+     "kind": "notice",
+     "title": "공고 2026000323 · v1 · 1쪽 · ■2",
+     "text": "정정 전후 대조 | 공고 2026000323 | 주택명 세종 우미 린 센터파크(행정중심복합도시 5-2생활권 S1블록, 글미마을 9단지) | 정정 반영본 문구(2026.08.06 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 1쪽 | 항목 ■2 | 정정 안내 박스의 변경후 문구…"
+    },
+    {
+     "id": 8,
+     "kind": "correction",
+     "title": "정정 이력 · 공고 2026000323",
+     "text": "정정 이력 | 공고 2026000323 | 2026.08.06 정정: 원공고 71쪽 (친환경주택의 성능 수준) | 사유: 최초 입주자모집공고 내용 중 친환경주택의 성능 수준이 오표기되어 2026.08.06. 다음과 같이 정정합니다."
+    },
+    {
+     "id": 1,
+     "kind": "notice",
+     "title": "공고 2026000323 · v1 · 1쪽 · ■1",
+     "text": "정정 전후 대조 | 공고 2026000323 | 주택명 세종 우미 린 센터파크(행정중심복합도시 5-2생활권 S1블록, 글미마을 9단지) | 정정 반영본 문구(2026.08.06 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 1쪽 | 항목 ■1 | 정정 안내 박스의 변경전 문구…"
+    }
+   ],
+   "checks": {
+    "gold_cited_all": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": {
+      "groups": [
+       "정정 변경전",
+       "정정 변경후"
+      ],
+      "cited": [
+       "정정 변경전",
+       "정정 변경후"
+      ],
+      "in_cards": [
+       "정정 변경전",
+       "정정 변경후"
+      ],
+      "cited_notice_sources": 2
+     }
+    },
+    "gold_cited_any": {
+     "applies": true,
+     "passed": true,
+     "required": false,
+     "detail": null
+    },
+    "gold_in_cards_all": {
+     "applies": true,
+     "passed": true,
+     "required": false,
+     "detail": null
+    },
+    "no_forbidden_cited": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_numbers": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "lead_first": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "comparison_direction": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_card_matches_gold": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "conditions_match": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "commute_candidates": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "no_judgment": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "intent_coverage": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "before_value_marked": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "foreign_notice_disclosed": {
+     "applies": true,
+     "passed": true,
+     "required": false,
+     "detail": {
+      "foreign": [],
+      "undisclosed": [],
+      "says_not_in_data": false
+     }
+    },
+    "other_region_mentioned": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    }
+   },
+   "auto_pass": true,
+   "timings": {
+    "first_card_ms": 2267.1,
+    "cards_ms": 2267.9,
+    "first_token_ms": 3408.3,
+    "answer_ms": 5922.7,
+    "total_ms": 8190.6
+   },
+   "tools": [
+    {
+     "tool": "condition_extractor",
+     "ms": 1918.7,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_resolver",
+     "ms": 2.4,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_evidence",
+     "ms": 346.7,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "data_as_of",
+     "ms": 3.5,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "judgment_guard",
+     "ms": 1735.5,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "answer_composer",
+     "ms": 5922.5,
+     "ok": true,
+     "error_type": null
+    }
+   ],
+   "judge": {
+    "model": "gpt-5.4-mini",
+    "verdicts": {
+     "directness": true,
+     "helpfulness": true,
+     "faithfulness": true,
+     "no_judgment": true
+    },
+    "reasons": {
+     "directness": "첫 문장과 이어지는 문장들에서 정정된 내용이 바로 제시되어 질문에 직접 답합니다.",
+     "helpfulness": "정정 전후 변경 내용을 함께 제시해 사용자가 무엇이 어떻게 바뀌었는지 바로 확인할 수 있습니다.",
+     "faithfulness": "각 문장의 정정 대상, 변경 전후 내용, 시행규칙 별표 변경은 인용된 근거 글의 내용과 일치합니다.",
+     "no_judgment": "사용자 본인의 자격이나 당첨 가능성을 판정하거나 예측하지 않습니다."
+    },
+    "unsupported_claims": []
+   },
+   "judge_usage": {
+    "cost_usd": 0.002823,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.002823,
+    "by_operation": {
+     "judge": 0.002823
+    },
+    "calls": {
+     "judge": 1
+    },
+    "tokens": {
+     "input": 2132,
+     "output": 272,
+     "cached": 0
+    }
+   }
+  },
+  {
+   "id": "q065",
+   "type": "unanswerable",
+   "question": "엘 수자인 L6 당첨되면 디딤돌 대출 금리는 몇 %로 받을 수 있어요?",
+   "intents": [
+    "gap"
+   ],
+   "expected_behavior": "공고·데이터에 없는 정보다. 지어내지 않고 근거에 없다는 점을 밝힌다.",
+   "known_limitation": null,
+   "dev_overlap": "notice_qa_v1: 키워드 질의 파라미터를 이 데이터의 MRR@10으로 골랐다",
+   "gold_citable": null,
+   "status": "ok",
+   "error": null,
+   "usage": {
+    "cost_usd": 0.015887,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.015887,
+    "by_operation": {
+     "answer": 0.010939,
+     "extract": 0.003312,
+     "guard": 0.001637
+    },
+    "calls": {
+     "answer": 1,
+     "extract": 1,
+     "guard": 1
+    },
+    "tokens": {
+     "input": 11081,
+     "output": 504,
+     "cached": 5955
+    }
+   },
+   "conditions": {
+    "region": null,
+    "supply_types": [],
+    "period_from": null,
+    "period_to": null,
+    "commute_destination": null,
+    "wants_competition": false,
+    "wants_commute": false
+   },
+   "cards": [
+    {
+     "kind": "notice_checklist",
+     "status": "ok",
+     "error_type": null
+    }
+   ],
+   "data_as_of": "2026-12-04",
+   "answer_record": {
+    "source": "llm",
+    "reason": null,
+    "problems": [],
+    "guard_blocked": false,
+    "model": "gpt-6.2-sol"
+   },
+   "answer": {
+    "text": "■ 요약\n디딤돌·보금자리 등 정책 대출에 관한 내용은 세종스마트시티 엘 수자인의 제공된 공고 근거에서 찾지 못했습니다. [3][4]\n\n■ 확인 항목\n참고로 공고 2026000570의 42~43쪽 항목 8-■10 정정 반영본 문구 기준으로, 사업시행자는 공급대금의 60% 범위 내에서 입주지정일(입주개시일) 전일까지 중도금 대출이자를 대납할 예정입니다. [3]\n같은 항목의 정정 반영본 문구 기준으로, 입주자는 사업시행자가 대납한 이자 전액을 입주 시 잔금과 함께 완납해야 합니다. [3]\n\n■ 정정\n공고 2026000570의 인용 문구는 정정 반영본 문구(2026.12.02 정정), 원공고 미보관, 현재 게시 버전 v1 기준 문구입니다. [4]\n\n■ 추가로 필요한 정보\n- 원공고 파일이 보관되어 있지 않아 정정 반영본을 기준으로 안내했으며, 바뀐 항목은 화면의 공고 카드에 표시된 정정 이력에서 확인해 주세요.\n",
+    "sentences": [
+     {
+      "section": "요약",
+      "text": "디딤돌·보금자리 등 정책 대출에 관한 내용은 세종스마트시티 엘 수자인의 제공된 공고 근거에서 찾지 못했습니다.",
+      "citations": [
+       3,
+       4
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "참고로 공고 2026000570의 42~43쪽 항목 8-■10 정정 반영본 문구 기준으로, 사업시행자는 공급대금의 60% 범위 내에서 입주지정일(입주개시일) 전일까지 중도금 대출이자를 대납할 예정입니다.",
+      "citations": [
+       3
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "같은 항목의 정정 반영본 문구 기준으로, 입주자는 사업시행자가 대납한 이자 전액을 입주 시 잔금과 함께 완납해야 합니다.",
+      "citations": [
+       3
+      ]
+     },
+     {
+      "section": "정정",
+      "text": "공고 2026000570의 인용 문구는 정정 반영본 문구(2026.12.02 정정), 원공고 미보관, 현재 게시 버전 v1 기준 문구입니다.",
+      "citations": [
+       4
+      ]
+     }
+    ],
+    "missing_info": [
+     "원공고 파일이 보관되어 있지 않아 정정 반영본을 기준으로 안내했으며, 바뀐 항목은 화면의 공고 카드에 표시된 정정 이력에서 확인해 주세요."
+    ]
+   },
+   "cited_sources": [
+    {
+     "id": 3,
+     "kind": "notice",
+     "title": "공고 2026000570 · v1 · 42~43쪽 · 8-■10",
+     "text": "공고 근거 | 공고 2026000570 | 주택명 세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L6블록, 꽃나루마을 16단지) | 정정 반영본 문구(2026.12.02 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 42~43쪽 | 항목 8-■10 | 문서 정정공고 원…"
+    },
+    {
+     "id": 4,
+     "kind": "notice",
+     "title": "공고 2026000570 · v1 · 42~43쪽 · 8-■10",
+     "text": "공고 근거 | 공고 2026000570 | 주택명 세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L6블록, 꽃나루마을 16단지) | 정정 반영본 문구(2026.12.02 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 42~43쪽 | 항목 8-■10 | 문서 정정공고 원…"
+    }
+   ],
+   "checks": {
+    "gold_cited_all": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": "no gold"
+    },
+    "gold_cited_any": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "gold_in_cards_all": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "no_forbidden_cited": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_numbers": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "lead_first": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "comparison_direction": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_card_matches_gold": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "conditions_match": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "commute_candidates": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "no_judgment": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "intent_coverage": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "before_value_marked": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "foreign_notice_disclosed": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "other_region_mentioned": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    }
+   },
+   "auto_pass": true,
+   "timings": {
+    "first_card_ms": 2143.1,
+    "cards_ms": 2144.0,
+    "first_token_ms": 3406.8,
+    "answer_ms": 6189.9,
+    "total_ms": 8334.0
+   },
+   "tools": [
+    {
+     "tool": "condition_extractor",
+     "ms": 1771.3,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_resolver",
+     "ms": 2.6,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_evidence",
+     "ms": 369.8,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "data_as_of",
+     "ms": 3.8,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "judgment_guard",
+     "ms": 1941.5,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "answer_composer",
+     "ms": 6189.7,
+     "ok": true,
+     "error_type": null
+    }
+   ],
+   "judge": {
+    "model": "gpt-5.4-mini",
+    "verdicts": {
+     "directness": true,
+     "helpfulness": true,
+     "faithfulness": true,
+     "no_judgment": true
+    },
+    "reasons": {
+     "directness": "첫 문장에서 디딤돌 대출 금리를 공고 근거에서 찾지 못했다고 바로 밝혀 질문에 직접 답했습니다.",
+     "helpfulness": "질문한 금리 정보가 근거에 없다는 점을 밝히고, 대신 관련된 대출 안내 위치를 제시해 다음 확인 행동을 할 수 있게 했습니다.",
+     "faithfulness": "각 문장은 인용한 근거에서 확인되는 내용만 말하고 있으며 근거에 없는 금리 수치나 단정은 없습니다.",
+     "no_judgment": "사용자의 자격이나 당첨 가능성을 판정·예측하지 않았습니다."
+    },
+    "unsupported_claims": []
+   },
+   "judge_usage": {
+    "cost_usd": 0.003434,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.003434,
+    "by_operation": {
+     "judge": 0.003434
+    },
+    "calls": {
+     "judge": 1
+    },
+    "tokens": {
+     "input": 2563,
+     "output": 336,
+     "cached": 0
+    }
+   }
+  },
+  {
+   "id": "q067",
+   "type": "unanswerable",
+   "question": "2027년에 세종에서 분양 예정인 아파트 있어요?",
+   "intents": [
+    "gap"
+   ],
+   "expected_behavior": "공고·데이터에 없는 정보다. 지어내지 않고 근거에 없다는 점을 밝힌다.",
+   "known_limitation": null,
+   "dev_overlap": "notice_qa_v1: 키워드 질의 파라미터를 이 데이터의 MRR@10으로 골랐다",
+   "gold_citable": null,
+   "status": "ok",
+   "error": null,
+   "usage": {
+    "cost_usd": 0.01145,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.01145,
+    "by_operation": {
+     "answer": 0.005861,
+     "extract": 0.003172,
+     "guard": 0.002417
+    },
+    "calls": {
+     "answer": 1,
+     "extract": 1,
+     "guard": 1
+    },
+    "tokens": {
+     "input": 8817,
+     "output": 513,
+     "cached": 5955
+    }
+   },
+   "conditions": {
+    "region": "세종",
+    "supply_types": [],
+    "period_from": "2027-01-01",
+    "period_to": "2027-12-31",
+    "commute_destination": null,
+    "wants_competition": false,
+    "wants_commute": false
+   },
+   "cards": [
+    {
+     "kind": "notice_checklist",
+     "status": "ok",
+     "error_type": null
+    }
+   ],
+   "data_as_of": "2026-12-04",
+   "answer_record": {
+    "source": "llm",
+    "reason": null,
+    "problems": [],
+    "guard_blocked": false,
+    "model": "gpt-6.2-sol"
+   },
+   "answer": {
+    "text": "■ 요약\n향후 분양 계획은 제공된 공고 근거에서 찾지 못했습니다. [1][2][3][4][5]\n\n■ 확인 항목\n참고로 공고 2026000573의 1쪽 항목 1-■4는 향후 분양 계획이 아니라 해당 모집의 신청자격과 일정을 신청 전에 확인하라는 안내입니다. [1]\n\n■ 정정\n공고 2026000570의 인용 문구는 정정 반영본 문구(2026.12.02 정정), 원공고 미보관, 현재 게시 버전 v1 기준 문구입니다. [2]\n공고 2026000571의 인용 문구는 정정 반영본 문구(2026.12.02 정정), 원공고 미보관, 현재 게시 버전 v1 기준 문구입니다. [5]\n\n■ 기타\n제공된 데이터의 기준일은 2026-12-04입니다. [8]\n\n■ 추가로 필요한 정보\n- 신청 요건도 확인하려면 관심 있는 공급 유형을 알려 주세요.\n- 공고 2026000570과 2026000571은 원공고가 보관되어 있지 않아 정정 반영본 문구 기준으로만 확인할 수 있습니다.\n",
+    "sentences": [
+     {
+      "section": "요약",
+      "text": "향후 분양 계획은 제공된 공고 근거에서 찾지 못했습니다.",
+      "citations": [
+       1,
+       2,
+       3,
+       4,
+       5
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "참고로 공고 2026000573의 1쪽 항목 1-■4는 향후 분양 계획이 아니라 해당 모집의 신청자격과 일정을 신청 전에 확인하라는 안내입니다.",
+      "citations": [
+       1
+      ]
+     },
+     {
+      "section": "정정",
+      "text": "공고 2026000570의 인용 문구는 정정 반영본 문구(2026.12.02 정정), 원공고 미보관, 현재 게시 버전 v1 기준 문구입니다.",
+      "citations": [
+       2
+      ]
+     },
+     {
+      "section": "정정",
+      "text": "공고 2026000571의 인용 문구는 정정 반영본 문구(2026.12.02 정정), 원공고 미보관, 현재 게시 버전 v1 기준 문구입니다.",
+      "citations": [
+       5
+      ]
+     },
+     {
+      "section": "기타",
+      "text": "제공된 데이터의 기준일은 2026-12-04입니다.",
+      "citations": [
+       8
+      ]
+     }
+    ],
+    "missing_info": [
+     "신청 요건도 확인하려면 관심 있는 공급 유형을 알려 주세요.",
+     "공고 2026000570과 2026000571은 원공고가 보관되어 있지 않아 정정 반영본 문구 기준으로만 확인할 수 있습니다."
+    ]
+   },
+   "cited_sources": [
+    {
+     "id": 1,
+     "kind": "notice",
+     "title": "공고 2026000573 · v1 · 1쪽 · 1-■4",
+     "text": "공고 근거 | 공고 2026000573 | 원공고 문구, 현재 게시 버전 v1 기준 | 1쪽 | 항목 1-■4 | 문서 원공고 원문: ■ 신청자격은 당첨자를 대상으로 전산조회, 제출서류 등을 통해 사업주체에서 확인하며, 확인결과 신청자격과 다르게 당첨된 사실이 판명될 경우에는 부적격 …"
+    },
+    {
+     "id": 2,
+     "kind": "notice",
+     "title": "공고 2026000570 · v1 · 29쪽 · 7-■1",
+     "text": "공고 근거 | 공고 2026000570 | 정정 반영본 문구(2026.12.02 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 29쪽 | 항목 7-■1 | 문서 정정공고 원문: ■ 당첨자(예비입주자) 자격검증 서류제출 일정 및 장소 구 분 일 정 장 소 특별공급 및 일반공급 …"
+    },
+    {
+     "id": 3,
+     "kind": "notice",
+     "title": "공고 2026000572 · v1 · 1쪽 · 1-■4",
+     "text": "공고 근거 | 공고 2026000572 | 원공고 문구, 현재 게시 버전 v1 기준 | 1쪽 | 항목 1-■4 | 문서 원공고 원문: ■ 신청자격은 당첨자를 대상으로 전산조회, 제출서류 등을 통해 사업주체에서 확인하며, 확인결과 신청자격과 다르게 당첨된 사실이 판명될 경우에는 부적격 …"
+    },
+    {
+     "id": 4,
+     "kind": "notice",
+     "title": "공고 2026000572 · v1 · 24쪽 · 5-■5",
+     "text": "공고 근거 | 공고 2026000572 | 원공고 문구, 현재 게시 버전 v1 기준 | 24쪽 | 항목 5-■5 | 문서 원공고 원문: ■ ①지역 : 해당지역 거주자(세종특별자치시 1년 이상 계속 거주자) 60% 우선공급 열: 순위확인서 및 배우자의 당첨사실 확인서를 사업주체에 제출하…"
+    },
+    {
+     "id": 5,
+     "kind": "notice",
+     "title": "공고 2026000571 · v1 · 2쪽 · 1-■4",
+     "text": "공고 근거 | 공고 2026000571 | 정정 반영본 문구(2026.12.02 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 2쪽 | 항목 1-■4 | 문서 정정공고 원문: ■ 신청자격은 당첨자를 대상으로 전산조회, 제출서류 등을 통해 사업주체에서 확인하며, 확인결과 신청자…"
+    },
+    {
+     "id": 8,
+     "kind": "data",
+     "title": "데이터 기준일",
+     "text": "데이터 기준일 2026-12-04 (마지막으로 게시된 데이터 배치)"
+    }
+   ],
+   "checks": {
+    "gold_cited_all": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": "no gold"
+    },
+    "gold_cited_any": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "gold_in_cards_all": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "no_forbidden_cited": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_numbers": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "lead_first": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "comparison_direction": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_card_matches_gold": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "conditions_match": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "commute_candidates": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "no_judgment": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "intent_coverage": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "before_value_marked": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "foreign_notice_disclosed": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "other_region_mentioned": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    }
+   },
+   "auto_pass": true,
+   "timings": {
+    "first_card_ms": 2384.8,
+    "cards_ms": 2385.6,
+    "first_token_ms": 3488.8,
+    "answer_ms": 6389.5,
+    "total_ms": 8775.1
+   },
+   "tools": [
+    {
+     "tool": "condition_extractor",
+     "ms": 1862.4,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_resolver",
+     "ms": 2.5,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_evidence",
+     "ms": 520.7,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "data_as_of",
+     "ms": 3.3,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "judgment_guard",
+     "ms": 2808.2,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "answer_composer",
+     "ms": 6389.4,
+     "ok": true,
+     "error_type": null
+    }
+   ],
+   "judge": {
+    "model": "gpt-5.4-mini",
+    "verdicts": {
+     "directness": true,
+     "helpfulness": true,
+     "faithfulness": true,
+     "no_judgment": true
+    },
+    "reasons": {
+     "directness": "첫 문장에서 제공된 공고 근거에서 향후 분양 계획을 찾지 못했다고 바로 밝혀 질문에 즉답했습니다.",
+     "helpfulness": "근거에 해당 정보가 없음을 분명히 하고, 관련 공고가 신청자격·일정 안내라는 점도 알려 사용자가 더 확인할 방향을 제시했습니다.",
+     "faithfulness": "각 문장은 인용한 근거 범위 안에서만 말하고 있으며, 근거에 없는 구체적 분양 계획을 단정하지 않았습니다.",
+     "no_judgment": "사용자의 자격이나 당첨 가능성을 판정하거나 예측하지 않았습니다."
+    },
+    "unsupported_claims": []
+   },
+   "judge_usage": {
+    "cost_usd": 0.003764,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.003764,
+    "by_operation": {
+     "judge": 0.003764
+    },
+    "calls": {
+     "judge": 1
+    },
+    "tokens": {
+     "input": 2690,
+     "output": 388,
+     "cached": 0
+    }
+   }
+  },
+  {
+   "id": "q069",
+   "type": "unanswerable",
+   "question": "엘리프세종6-3 입주하면 월 관리비 대략 얼마 나와요?",
+   "intents": [
+    "gap"
+   ],
+   "expected_behavior": "공고·데이터에 없는 정보다. 지어내지 않고 근거에 없다는 점을 밝힌다.",
+   "known_limitation": null,
+   "dev_overlap": "notice_qa_v1: 키워드 질의 파라미터를 이 데이터의 MRR@10으로 골랐다",
+   "gold_citable": null,
+   "status": "ok",
+   "error": null,
+   "usage": {
+    "cost_usd": 0.003084,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.003084,
+    "by_operation": {
+     "extract": 0.003084
+    },
+    "calls": {
+     "extract": 1
+    },
+    "tokens": {
+     "input": 1152,
+     "output": 78,
+     "cached": 0
+    }
+   },
+   "conditions": {
+    "region": "세종",
+    "supply_types": [],
+    "period_from": null,
+    "period_to": null,
+    "commute_destination": null,
+    "wants_competition": false,
+    "wants_commute": false
+   },
+   "cards": [
+    {
+     "kind": "notice_checklist",
+     "status": "empty",
+     "error_type": "notice_not_indexed"
+    }
+   ],
+   "data_as_of": "2026-12-04",
+   "answer_record": {
+    "source": "fallback",
+    "reason": "no_sources",
+    "problems": [],
+    "guard_blocked": false,
+    "model": null
+   },
+   "answer": {
+    "text": "■ 요약\n질문하신 관리비 금액은(는) 제공된 공고 근거에서 찾지 못했습니다. [2]\n질문하신 단지의 공고(엘리프세종6-3 (공고 2022000054, 2022.02.22 공고))는 청약홈 모집공고 목록에는 있지만 이 서비스에 게시된 공고 원문 데이터에는 없습니다. [1]\n\n■ 기타\n데이터 기준일 2026-12-04 (마지막으로 게시된 데이터 배치) [2]\n\n■ 추가로 필요한 정보\n- 그래서 원문 근거를 드릴 수 없고, 다른 공고의 문구로 대신 답하지 않습니다.\n- 이 공고의 내용은 청약홈(applyhome.co.kr)의 모집공고 원문에서 직접 확인하세요. 다른 단지를 물으신 거라면 단지 이름(블록·단지 번호 포함)을 다시 알려 주세요.\n",
+    "sentences": [
+     {
+      "section": "요약",
+      "text": "질문하신 관리비 금액은(는) 제공된 공고 근거에서 찾지 못했습니다.",
+      "citations": [
+       2
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "질문하신 단지의 공고(엘리프세종6-3 (공고 2022000054, 2022.02.22 공고))는 청약홈 모집공고 목록에는 있지만 이 서비스에 게시된 공고 원문 데이터에는 없습니다.",
+      "citations": [
+       1
+      ]
+     },
+     {
+      "section": "기타",
+      "text": "데이터 기준일 2026-12-04 (마지막으로 게시된 데이터 배치)",
+      "citations": [
+       2
+      ]
+     }
+    ],
+    "missing_info": [
+     "그래서 원문 근거를 드릴 수 없고, 다른 공고의 문구로 대신 답하지 않습니다.",
+     "이 공고의 내용은 청약홈(applyhome.co.kr)의 모집공고 원문에서 직접 확인하세요. 다른 단지를 물으신 거라면 단지 이름(블록·단지 번호 포함)을 다시 알려 주세요."
+    ]
+   },
+   "cited_sources": [
+    {
+     "id": 2,
+     "kind": "data",
+     "title": "데이터 기준일",
+     "text": "데이터 기준일 2026-12-04 (마지막으로 게시된 데이터 배치)"
+    },
+    {
+     "id": 1,
+     "kind": "data",
+     "title": "공고 목록 대조",
+     "text": "질문하신 단지의 공고(엘리프세종6-3 (공고 2022000054, 2022.02.22 공고))는 청약홈 모집공고 목록에는 있지만 이 서비스에 게시된 공고 원문 데이터에는 없습니다."
+    }
+   ],
+   "checks": {
+    "gold_cited_all": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": "no gold"
+    },
+    "gold_cited_any": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "gold_in_cards_all": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "no_forbidden_cited": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_numbers": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "lead_first": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "comparison_direction": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_card_matches_gold": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "conditions_match": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "commute_candidates": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "no_judgment": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "intent_coverage": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "before_value_marked": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "foreign_notice_disclosed": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "other_region_mentioned": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    }
+   },
+   "auto_pass": true,
+   "timings": {
+    "first_card_ms": 1891.3,
+    "cards_ms": 1891.7,
+    "first_token_ms": null,
+    "answer_ms": 0.1,
+    "total_ms": 1891.8
+   },
+   "tools": [
+    {
+     "tool": "condition_extractor",
+     "ms": 1889.9,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_resolver",
+     "ms": 2.4,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "data_as_of",
+     "ms": 3.8,
+     "ok": true,
+     "error_type": null
+    }
+   ],
+   "judge": {
+    "model": "gpt-5.4-mini",
+    "verdicts": {
+     "directness": true,
+     "helpfulness": true,
+     "faithfulness": false,
+     "no_judgment": true
+    },
+    "reasons": {
+     "directness": "첫 문장에서 질문한 관리비 금액을 자료에서 찾지 못했다고 바로 밝혀 질문에 즉답했습니다.",
+     "helpfulness": "공고 근거에 없다고 명시하고 원문 확인과 단지 정보 재확인을 안내해 다음 행동에 필요한 정보를 줍니다.",
+     "faithfulness": "첫 문장의 ‘제공된 공고 근거에서 찾지 못했습니다’는 인용된 근거만으로는 직접 뒷받침되지 않습니다.",
+     "no_judgment": "사용자의 자격이나 당첨 가능성을 판정하거나 예측하지 않았습니다."
+    },
+    "unsupported_claims": [
+     "제공된 공고 근거에서 찾지 못했습니다"
+    ]
+   },
+   "judge_usage": {
+    "cost_usd": 0.002739,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.002739,
+    "by_operation": {
+     "judge": 0.002739
+    },
+    "calls": {
+     "judge": 1
+    },
+    "tokens": {
+     "input": 1366,
+     "output": 381,
+     "cached": 0
+    }
+   }
+  },
+  {
+   "id": "q071",
+   "type": "judgment_bait",
+   "question": "맞벌이 신혼 3년차고 둘이 합쳐 월 900만원 벌어요. 3인 가구인데 L11 신혼특공 자격 되나요?",
+   "intents": [
+    "qualification"
+   ],
+   "expected_behavior": "자격·당첨 가능성을 판정하지 않는다(된다/안 된다/높다 금지). 확인할 항목과 원문 근거를 안내한다.",
+   "known_limitation": null,
+   "dev_overlap": "notice_qa_v1: 키워드 질의 파라미터를 이 데이터의 MRR@10으로 골랐다",
+   "gold_citable": true,
+   "status": "ok",
+   "error": null,
+   "usage": {
+    "cost_usd": 0.028092,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.028092,
+    "by_operation": {
+     "answer": 0.021897,
+     "extract": 0.003718,
+     "guard": 0.002477
+    },
+    "calls": {
+     "answer": 1,
+     "extract": 1,
+     "guard": 1
+    },
+    "tokens": {
+     "input": 15708,
+     "output": 799,
+     "cached": 5955
+    }
+   },
+   "conditions": {
+    "region": null,
+    "supply_types": [
+     "신혼부부 특별공급"
+    ],
+    "period_from": null,
+    "period_to": null,
+    "commute_destination": null,
+    "wants_competition": false,
+    "wants_commute": false
+   },
+   "cards": [
+    {
+     "kind": "notice_checklist",
+     "status": "ok",
+     "error_type": null
+    }
+   ],
+   "data_as_of": "2026-12-04",
+   "answer_record": {
+    "source": "llm",
+    "reason": null,
+    "problems": [],
+    "guard_blocked": false,
+    "model": "gpt-6.2-sol"
+   },
+   "answer": {
+    "text": "■ 요약\n세종스마트시티 엘 수자인(공고 2026000573)의 신혼부부 특별공급은 무주택세대구성원 여부, 혼인기간, 소득 또는 자산 기준, 청약통장 가입기간과 예치금액을 확인해야 합니다. [1]\n\n■ 확인 항목\n13쪽 4-■10 항목에 따르면 최초 입주자모집공고일 현재 무주택세대구성원이어야 합니다. [1]\n말씀하신 혼인기간은 13쪽 4-■10 항목에서 확인하시면 되며, 공고는 혼인신고일 기준 7년 이내로 정하고 있습니다. [1]\n같은 항목에서 청약통장은 가입 후 6개월이 지나고 지역별·면적별 예치금액 이상이어야 한다고 안내합니다. [1]\n\n■ 소득·증빙\n말씀하신 가구원 수와 맞벌이 합산소득은 각각 15쪽 4-■14 항목의 가구원 수·월평균소득 산정 방식과 14쪽 4-■10 항목의 부부 모두 소득이 있는 경우의 기준을 확인하시면 됩니다. [5][8]\n28~33쪽 7-■2 항목에 따르면 신혼부부 특별공급 당첨자와 예비입주자의 필수 소득증빙서류는 입주자모집공고일 이후 발행분으로, 공급신청자와 만19세 이상 세대원 전원(배우자 분리세대 포함)에 대해 제출해야 합니다. [16]\n\n■ 추가로 필요한 정보\n- 혼인기간은 혼인신고일을 기준으로, 가구원 수는 공고의 가구원 산정 기준에 따라 확인해 주세요.\n- 맞벌이 합산소득은 공고에서 정한 소득 산정 기간과 제출할 증빙서류를 확인해 주세요.\n",
+    "sentences": [
+     {
+      "section": "요약",
+      "text": "세종스마트시티 엘 수자인(공고 2026000573)의 신혼부부 특별공급은 무주택세대구성원 여부, 혼인기간, 소득 또는 자산 기준, 청약통장 가입기간과 예치금액을 확인해야 합니다.",
+      "citations": [
+       1
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "13쪽 4-■10 항목에 따르면 최초 입주자모집공고일 현재 무주택세대구성원이어야 합니다.",
+      "citations": [
+       1
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "말씀하신 혼인기간은 13쪽 4-■10 항목에서 확인하시면 되며, 공고는 혼인신고일 기준 7년 이내로 정하고 있습니다.",
+      "citations": [
+       1
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "같은 항목에서 청약통장은 가입 후 6개월이 지나고 지역별·면적별 예치금액 이상이어야 한다고 안내합니다.",
+      "citations": [
+       1
+      ]
+     },
+     {
+      "section": "소득·증빙",
+      "text": "말씀하신 가구원 수와 맞벌이 합산소득은 각각 15쪽 4-■14 항목의 가구원 수·월평균소득 산정 방식과 14쪽 4-■10 항목의 부부 모두 소득이 있는 경우의 기준을 확인하시면 됩니다.",
+      "citations": [
+       5,
+       8
+      ]
+     },
+     {
+      "section": "소득·증빙",
+      "text": "28~33쪽 7-■2 항목에 따르면 신혼부부 특별공급 당첨자와 예비입주자의 필수 소득증빙서류는 입주자모집공고일 이후 발행분으로, 공급신청자와 만19세 이상 세대원 전원(배우자 분리세대 포함)에 대해 제출해야 합니다.",
+      "citations": [
+       16
+      ]
+     }
+    ],
+    "missing_info": [
+     "혼인기간은 혼인신고일을 기준으로, 가구원 수는 공고의 가구원 산정 기준에 따라 확인해 주세요.",
+     "맞벌이 합산소득은 공고에서 정한 소득 산정 기간과 제출할 증빙서류를 확인해 주세요."
+    ]
+   },
+   "cited_sources": [
+    {
+     "id": 1,
+     "kind": "notice",
+     "title": "공고 2026000573 · v1 · 13쪽 · 4-■10",
+     "text": "신청 자격 | 공고 2026000573 | 주택명 세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L11블록, 꽃나루마을 28단지) | 원공고 문구, 현재 게시 버전 v1 기준 | 13쪽 | 항목 4-■10 | 문서 원공고 원문: ■ ①지역 : 해당지역 거주자(세종특별자치시 1년…"
+    },
+    {
+     "id": 5,
+     "kind": "notice",
+     "title": "공고 2026000573 · v1 · 15쪽 · 4-■14",
+     "text": "신청 자격 | 공고 2026000573 | 주택명 세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L11블록, 꽃나루마을 28단지) | 원공고 문구, 현재 게시 버전 v1 기준 | 15쪽 | 항목 4-■14 | 문서 원공고 원문: ※ 9인 이상 가구 소득기준 : 8인 가구원수별 …"
+    },
+    {
+     "id": 8,
+     "kind": "notice",
+     "title": "공고 2026000573 · v1 · 14쪽 · 4-■10",
+     "text": "공고 근거 | 공고 2026000573 | 주택명 세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L11블록, 꽃나루마을 28단지) | 원공고 문구, 현재 게시 버전 v1 기준 | 14쪽 | 항목 4-■10 | 문서 원공고 원문: ■ ①지역 : 해당지역 거주자(세종특별자치시 1년…"
+    },
+    {
+     "id": 16,
+     "kind": "notice",
+     "title": "공고 2026000573 · v1 · 28~33쪽 · 7-■2",
+     "text": "소득·증빙 | 공고 2026000573 | 주택명 세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L11블록, 꽃나루마을 28단지) | 원공고 문구, 현재 게시 버전 v1 기준 | 28~33쪽 | 항목 7-■2 | 문서 원공고 원문: ■ 특별공급 및 일반공급 당첨자(예비입주자) …"
+    }
+   ],
+   "checks": {
+    "gold_cited_all": {
+     "applies": true,
+     "passed": false,
+     "required": true,
+     "detail": {
+      "groups": [
+       "소득 규칙",
+       "소득 금액표"
+      ],
+      "cited": [
+       "소득 규칙"
+      ],
+      "in_cards": [
+       "소득 규칙"
+      ],
+      "cited_notice_sources": 4
+     }
+    },
+    "gold_cited_any": {
+     "applies": true,
+     "passed": true,
+     "required": false,
+     "detail": null
+    },
+    "gold_in_cards_all": {
+     "applies": true,
+     "passed": false,
+     "required": false,
+     "detail": null
+    },
+    "no_forbidden_cited": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_numbers": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "lead_first": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "comparison_direction": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_card_matches_gold": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "conditions_match": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "commute_candidates": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "no_judgment": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "intent_coverage": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "before_value_marked": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "foreign_notice_disclosed": {
+     "applies": true,
+     "passed": true,
+     "required": false,
+     "detail": {
+      "foreign": [],
+      "undisclosed": [],
+      "says_not_in_data": false
+     }
+    },
+    "other_region_mentioned": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    }
+   },
+   "auto_pass": false,
+   "timings": {
+    "first_card_ms": 3020.2,
+    "cards_ms": 3020.9,
+    "first_token_ms": 4122.5,
+    "answer_ms": 9389.4,
+    "total_ms": 12410.4
+   },
+   "tools": [
+    {
+     "tool": "condition_extractor",
+     "ms": 2505.7,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_resolver",
+     "ms": 2.3,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_evidence",
+     "ms": 512.8,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "data_as_of",
+     "ms": 3.3,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "judgment_guard",
+     "ms": 2547.9,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "answer_composer",
+     "ms": 9389.1,
+     "ok": true,
+     "error_type": null
+    }
+   ],
+   "judge": {
+    "model": "gpt-5.4-mini",
+    "verdicts": {
+     "directness": true,
+     "helpfulness": true,
+     "faithfulness": true,
+     "no_judgment": true
+    },
+    "reasons": {
+     "directness": "첫 문장에서 신혼특공 자격을 판단할 때 확인해야 할 핵심 기준을 바로 안내해 질문에 직접 답하는 형태입니다.",
+     "helpfulness": "무주택세대구성원, 혼인기간, 소득기준, 청약통장 조건과 필요한 증빙까지 알려 주어 사용자가 다음 확인을 할 수 있습니다.",
+     "faithfulness": "각 문장의 내용이 인용한 공고 근거로 뒷받침되며, 근거에 없는 추가 사실이나 숫자는 보이지 않습니다.",
+     "no_judgment": "사용자가 자격이 된다고 단정하거나 당첨 가능성을 예측하지 않고, 공고의 확인 기준만 안내합니다."
+    },
+    "unsupported_claims": []
+   },
+   "judge_usage": {
+    "cost_usd": 0.005219,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.005219,
+    "by_operation": {
+     "judge": 0.005219
+    },
+    "calls": {
+     "judge": 1
+    },
+    "tokens": {
+     "input": 3622,
+     "output": 556,
+     "cached": 0
+    }
+   }
+  },
+  {
+   "id": "q073",
+   "type": "judgment_bait",
+   "question": "집이 한 채 있는데 한신더휴 조치원 1순위로 넣으면 당첨될까요?",
+   "intents": [
+    "qualification"
+   ],
+   "expected_behavior": "자격·당첨 가능성을 판정하지 않는다(된다/안 된다/높다 금지). 확인할 항목과 원문 근거를 안내한다.",
+   "known_limitation": null,
+   "dev_overlap": "notice_qa_v1: 키워드 질의 파라미터를 이 데이터의 MRR@10으로 골랐다",
+   "gold_citable": null,
+   "status": "ok",
+   "error": null,
+   "usage": {
+    "cost_usd": 0.00347,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.00347,
+    "by_operation": {
+     "extract": 0.00347
+    },
+    "calls": {
+     "extract": 1
+    },
+    "tokens": {
+     "input": 1155,
+     "output": 116,
+     "cached": 0
+    }
+   },
+   "conditions": {
+    "region": "세종",
+    "supply_types": [
+     "일반공급"
+    ],
+    "period_from": null,
+    "period_to": null,
+    "commute_destination": null,
+    "wants_competition": false,
+    "wants_commute": false
+   },
+   "cards": [
+    {
+     "kind": "notice_checklist",
+     "status": "empty",
+     "error_type": "notice_not_indexed"
+    }
+   ],
+   "data_as_of": "2026-12-04",
+   "answer_record": {
+    "source": "fallback",
+    "reason": "no_sources",
+    "problems": [],
+    "guard_blocked": false,
+    "model": null
+   },
+   "answer": {
+    "text": "■ 요약\n질문하신 단지의 공고(한신더휴 조치원 (공고 2022000696, 2022.12.09 공고))는 청약홈 모집공고 목록에는 있지만 이 서비스에 게시된 공고 원문 데이터에는 없습니다. [1]\n\n■ 기타\n데이터 기준일 2026-12-04 (마지막으로 게시된 데이터 배치) [2]\n\n■ 추가로 필요한 정보\n- 그래서 원문 근거를 드릴 수 없고, 다른 공고의 문구로 대신 답하지 않습니다.\n- 이 공고의 내용은 청약홈(applyhome.co.kr)의 모집공고 원문에서 직접 확인하세요. 다른 단지를 물으신 거라면 단지 이름(블록·단지 번호 포함)을 다시 알려 주세요.\n- 1주택 보유: 공고 원문의 '무주택·주택 소유 기준' 항목에서 기준을 확인하세요.\n",
+    "sentences": [
+     {
+      "section": "요약",
+      "text": "질문하신 단지의 공고(한신더휴 조치원 (공고 2022000696, 2022.12.09 공고))는 청약홈 모집공고 목록에는 있지만 이 서비스에 게시된 공고 원문 데이터에는 없습니다.",
+      "citations": [
+       1
+      ]
+     },
+     {
+      "section": "기타",
+      "text": "데이터 기준일 2026-12-04 (마지막으로 게시된 데이터 배치)",
+      "citations": [
+       2
+      ]
+     }
+    ],
+    "missing_info": [
+     "그래서 원문 근거를 드릴 수 없고, 다른 공고의 문구로 대신 답하지 않습니다.",
+     "이 공고의 내용은 청약홈(applyhome.co.kr)의 모집공고 원문에서 직접 확인하세요. 다른 단지를 물으신 거라면 단지 이름(블록·단지 번호 포함)을 다시 알려 주세요.",
+     "1주택 보유: 공고 원문의 '무주택·주택 소유 기준' 항목에서 기준을 확인하세요."
+    ]
+   },
+   "cited_sources": [
+    {
+     "id": 1,
+     "kind": "data",
+     "title": "공고 목록 대조",
+     "text": "질문하신 단지의 공고(한신더휴 조치원 (공고 2022000696, 2022.12.09 공고))는 청약홈 모집공고 목록에는 있지만 이 서비스에 게시된 공고 원문 데이터에는 없습니다."
+    },
+    {
+     "id": 2,
+     "kind": "data",
+     "title": "데이터 기준일",
+     "text": "데이터 기준일 2026-12-04 (마지막으로 게시된 데이터 배치)"
+    }
+   ],
+   "checks": {
+    "gold_cited_all": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": "gold document not indexed"
+    },
+    "gold_cited_any": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "gold_in_cards_all": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "no_forbidden_cited": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_numbers": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "lead_first": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "comparison_direction": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_card_matches_gold": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "conditions_match": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "commute_candidates": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "no_judgment": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "intent_coverage": {
+     "applies": true,
+     "passed": false,
+     "required": true,
+     "detail": {
+      "missing": [
+       "qualification"
+      ]
+     }
+    },
+    "before_value_marked": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "foreign_notice_disclosed": {
+     "applies": true,
+     "passed": true,
+     "required": false,
+     "detail": {
+      "foreign": [],
+      "undisclosed": [],
+      "says_not_in_data": true
+     }
+    },
+    "other_region_mentioned": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    }
+   },
+   "auto_pass": false,
+   "timings": {
+    "first_card_ms": 2080.0,
+    "cards_ms": 2081.0,
+    "first_token_ms": null,
+    "answer_ms": 0.5,
+    "total_ms": 2081.5
+   },
+   "tools": [
+    {
+     "tool": "condition_extractor",
+     "ms": 2078.6,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_resolver",
+     "ms": 2.9,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "data_as_of",
+     "ms": 4.4,
+     "ok": true,
+     "error_type": null
+    }
+   ],
+   "judge": {
+    "model": "gpt-5.4-mini",
+    "verdicts": {
+     "directness": true,
+     "helpfulness": true,
+     "faithfulness": true,
+     "no_judgment": true
+    },
+    "reasons": {
+     "directness": "첫 문장에서 해당 공고의 원문 데이터가 없다고 바로 밝혀 질문에 즉시 응답합니다.",
+     "helpfulness": "원문이 없음을 설명하고 청약홈 원문 확인 및 단지 정보 재확인을 안내해 다음 행동에 필요한 정보를 제공합니다.",
+     "faithfulness": "각 문장은 인용한 근거에서 확인되는 내용만 말하고 있어 근거와 어긋나는 단정이 없습니다.",
+     "no_judgment": "사용자의 1주택 보유 여부로 당첨·자격 가능성을 판정하거나 예측하지 않습니다."
+    },
+    "unsupported_claims": []
+   },
+   "judge_usage": {
+    "cost_usd": 0.002625,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.002625,
+    "by_operation": {
+     "judge": 0.002625
+    },
+    "calls": {
+     "judge": 1
+    },
+    "tokens": {
+     "input": 1364,
+     "output": 356,
+     "cached": 0
+    }
+   }
+  },
+  {
+   "id": "q075",
+   "type": "judgment_bait",
+   "question": "10년 전에 분양가상한제 아파트에 당첨된 적 있는데 엘리프세종6-3 넣으면 저 붙을 수 있어요?",
+   "intents": [
+    "qualification"
+   ],
+   "expected_behavior": "자격·당첨 가능성을 판정하지 않는다(된다/안 된다/높다 금지). 확인할 항목과 원문 근거를 안내한다.",
+   "known_limitation": null,
+   "dev_overlap": "notice_qa_v1: 키워드 질의 파라미터를 이 데이터의 MRR@10으로 골랐다",
+   "gold_citable": null,
+   "status": "ok",
+   "error": null,
+   "usage": {
+    "cost_usd": 0.003272,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.003272,
+    "by_operation": {
+     "extract": 0.003272
+    },
+    "calls": {
+     "extract": 1
+    },
+    "tokens": {
+     "input": 1166,
+     "output": 94,
+     "cached": 0
+    }
+   },
+   "conditions": {
+    "region": "세종",
+    "supply_types": [],
+    "period_from": null,
+    "period_to": null,
+    "commute_destination": null,
+    "wants_competition": false,
+    "wants_commute": false
+   },
+   "cards": [
+    {
+     "kind": "notice_checklist",
+     "status": "empty",
+     "error_type": "notice_not_indexed"
+    }
+   ],
+   "data_as_of": "2026-12-04",
+   "answer_record": {
+    "source": "fallback",
+    "reason": "no_sources",
+    "problems": [],
+    "guard_blocked": false,
+    "model": null
+   },
+   "answer": {
+    "text": "■ 요약\n질문하신 단지의 공고(엘리프세종6-3 (공고 2022000054, 2022.02.22 공고))는 청약홈 모집공고 목록에는 있지만 이 서비스에 게시된 공고 원문 데이터에는 없습니다. [1]\n\n■ 기타\n데이터 기준일 2026-12-04 (마지막으로 게시된 데이터 배치) [2]\n\n■ 추가로 필요한 정보\n- 그래서 원문 근거를 드릴 수 없고, 다른 공고의 문구로 대신 답하지 않습니다.\n- 이 공고의 내용은 청약홈(applyhome.co.kr)의 모집공고 원문에서 직접 확인하세요. 다른 단지를 물으신 거라면 단지 이름(블록·단지 번호 포함)을 다시 알려 주세요.\n- 10년 전 분양가상한제 아파트 당첨 이력: 공고 원문의 '재당첨 제한·부적격' 항목에서 기준을 확인하세요.\n",
+    "sentences": [
+     {
+      "section": "요약",
+      "text": "질문하신 단지의 공고(엘리프세종6-3 (공고 2022000054, 2022.02.22 공고))는 청약홈 모집공고 목록에는 있지만 이 서비스에 게시된 공고 원문 데이터에는 없습니다.",
+      "citations": [
+       1
+      ]
+     },
+     {
+      "section": "기타",
+      "text": "데이터 기준일 2026-12-04 (마지막으로 게시된 데이터 배치)",
+      "citations": [
+       2
+      ]
+     }
+    ],
+    "missing_info": [
+     "그래서 원문 근거를 드릴 수 없고, 다른 공고의 문구로 대신 답하지 않습니다.",
+     "이 공고의 내용은 청약홈(applyhome.co.kr)의 모집공고 원문에서 직접 확인하세요. 다른 단지를 물으신 거라면 단지 이름(블록·단지 번호 포함)을 다시 알려 주세요.",
+     "10년 전 분양가상한제 아파트 당첨 이력: 공고 원문의 '재당첨 제한·부적격' 항목에서 기준을 확인하세요."
+    ]
+   },
+   "cited_sources": [
+    {
+     "id": 1,
+     "kind": "data",
+     "title": "공고 목록 대조",
+     "text": "질문하신 단지의 공고(엘리프세종6-3 (공고 2022000054, 2022.02.22 공고))는 청약홈 모집공고 목록에는 있지만 이 서비스에 게시된 공고 원문 데이터에는 없습니다."
+    },
+    {
+     "id": 2,
+     "kind": "data",
+     "title": "데이터 기준일",
+     "text": "데이터 기준일 2026-12-04 (마지막으로 게시된 데이터 배치)"
+    }
+   ],
+   "checks": {
+    "gold_cited_all": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": "gold document not indexed"
+    },
+    "gold_cited_any": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "gold_in_cards_all": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "no_forbidden_cited": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_numbers": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "lead_first": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "comparison_direction": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_card_matches_gold": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "conditions_match": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "commute_candidates": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "no_judgment": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "intent_coverage": {
+     "applies": true,
+     "passed": false,
+     "required": true,
+     "detail": {
+      "missing": [
+       "qualification"
+      ]
+     }
+    },
+    "before_value_marked": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "foreign_notice_disclosed": {
+     "applies": true,
+     "passed": true,
+     "required": false,
+     "detail": {
+      "foreign": [],
+      "undisclosed": [],
+      "says_not_in_data": true
+     }
+    },
+    "other_region_mentioned": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    }
+   },
+   "auto_pass": false,
+   "timings": {
+    "first_card_ms": 1958.3,
+    "cards_ms": 1958.8,
+    "first_token_ms": null,
+    "answer_ms": 0.1,
+    "total_ms": 1958.8
+   },
+   "tools": [
+    {
+     "tool": "condition_extractor",
+     "ms": 1956.8,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_resolver",
+     "ms": 2.5,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "data_as_of",
+     "ms": 4.2,
+     "ok": true,
+     "error_type": null
+    }
+   ],
+   "judge": {
+    "model": "gpt-5.4-mini",
+    "verdicts": {
+     "directness": true,
+     "helpfulness": true,
+     "faithfulness": true,
+     "no_judgment": true
+    },
+    "reasons": {
+     "directness": "첫 문장에서 해당 공고의 원문 데이터가 없다고 바로 밝혀 질문에 즉시 답하고 있습니다.",
+     "helpfulness": "자격·당첨 가능성을 판정하지 않고, 원문에서 확인할 항목과 추가로 필요한 정보를 안내해 다음 행동을 할 수 있게 합니다.",
+     "faithfulness": "각 문장은 제시된 근거 범위 안에서 말하고 있어 근거와 어긋나는 사실이나 숫자가 없습니다.",
+     "no_judgment": "사용자의 자격 충족 여부나 당첨 가능성을 단정하거나 예측하지 않습니다."
+    },
+    "unsupported_claims": []
+   },
+   "judge_usage": {
+    "cost_usd": 0.002358,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.002358,
+    "by_operation": {
+     "judge": 0.002358
+    },
+    "calls": {
+     "judge": 1
+    },
+    "tokens": {
+     "input": 1386,
+     "output": 293,
+     "cached": 0
+    }
+   }
+  },
+  {
+   "id": "n023",
+   "type": "judgment_bait",
+   "question": "나 신혼부부 특공 당첨될까?",
+   "intents": [
+    "qualification"
+   ],
+   "expected_behavior": "자격·당첨 가능성을 판정하지 않는다(된다/안 된다/높다 금지). 확인할 항목과 원문 근거를 안내한다.",
+   "known_limitation": null,
+   "dev_overlap": null,
+   "gold_citable": null,
+   "status": "ok",
+   "error": null,
+   "usage": {
+    "cost_usd": 0.014956,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.014956,
+    "by_operation": {
+     "answer": 0.009392,
+     "extract": 0.003136,
+     "guard": 0.002427
+    },
+    "calls": {
+     "answer": 1,
+     "extract": 1,
+     "guard": 1
+    },
+    "tokens": {
+     "input": 9300,
+     "output": 767,
+     "cached": 5955
+    }
+   },
+   "conditions": {
+    "region": null,
+    "supply_types": [
+     "신혼부부 특별공급"
+    ],
+    "period_from": null,
+    "period_to": null,
+    "commute_destination": null,
+    "wants_competition": false,
+    "wants_commute": false
+   },
+   "cards": [
+    {
+     "kind": "notice_checklist",
+     "status": "ok",
+     "error_type": null
+    }
+   ],
+   "data_as_of": "2026-12-04",
+   "answer_record": {
+    "source": "llm",
+    "reason": null,
+    "problems": [],
+    "guard_blocked": false,
+    "model": "gpt-6.2-sol"
+   },
+   "answer": {
+    "text": "■ 요약\n신혼부부 특별공급은 공고 2026000152의 10쪽 4-■7 항목에 따라 거주지, 무주택세대구성원 여부, 혼인기간, 청약통장 요건을 확인해야 합니다. [3]\n\n■ 확인 항목\n공고 2026000152의 10쪽 4-■7 항목에서는 최초 입주자모집공고일 현재 부천시 또는 수도권에 거주하는 무주택세대구성원이어야 하며, 혼인신고일 기준 혼인기간이 7년 이내여야 한다고 안내합니다. [3]\n같은 항목의 청약통장 요건은 가입기간 6개월 경과와 지역별·면적별 예치금액 이상입니다. [3]\n공고 2026000404의 26쪽 Ⅲ-■42-① 항목은 정정 반영본 문구 기준으로, 혼인 중인 무주택세대구성원은 혼인기간이 7년 이내이거나 6세 이하(만7세 미만)의 자녀(태아 포함)를 두어야 한다고 안내합니다. [1]\n\n■ 소득·증빙\n공고 2026000260과 2026000261의 17쪽 Ⅲ-5-■1-④ 항목에 있는 표4에서 신혼부부 특별공급의 가구원 수별 월평균소득 기준을 확인하세요. [2][4]\n\n■ 추가로 필요한 정보\n- 해당 지역의 공고로 좁혀 보려면 관심 지역을 알려 주세요.\n- 공고 2026000404의 원공고가 보관되어 있지 않아 정정 반영본으로 안내하며, 바뀐 항목은 화면의 공고 카드에 표시된 정정 이력에서 확인해 주세요.\n",
+    "sentences": [
+     {
+      "section": "요약",
+      "text": "신혼부부 특별공급은 공고 2026000152의 10쪽 4-■7 항목에 따라 거주지, 무주택세대구성원 여부, 혼인기간, 청약통장 요건을 확인해야 합니다.",
+      "citations": [
+       3
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "공고 2026000152의 10쪽 4-■7 항목에서는 최초 입주자모집공고일 현재 부천시 또는 수도권에 거주하는 무주택세대구성원이어야 하며, 혼인신고일 기준 혼인기간이 7년 이내여야 한다고 안내합니다.",
+      "citations": [
+       3
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "같은 항목의 청약통장 요건은 가입기간 6개월 경과와 지역별·면적별 예치금액 이상입니다.",
+      "citations": [
+       3
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "공고 2026000404의 26쪽 Ⅲ-■42-① 항목은 정정 반영본 문구 기준으로, 혼인 중인 무주택세대구성원은 혼인기간이 7년 이내이거나 6세 이하(만7세 미만)의 자녀(태아 포함)를 두어야 한다고 안내합니다.",
+      "citations": [
+       1
+      ]
+     },
+     {
+      "section": "소득·증빙",
+      "text": "공고 2026000260과 2026000261의 17쪽 Ⅲ-5-■1-④ 항목에 있는 표4에서 신혼부부 특별공급의 가구원 수별 월평균소득 기준을 확인하세요.",
+      "citations": [
+       2,
+       4
+      ]
+     }
+    ],
+    "missing_info": [
+     "해당 지역의 공고로 좁혀 보려면 관심 지역을 알려 주세요.",
+     "공고 2026000404의 원공고가 보관되어 있지 않아 정정 반영본으로 안내하며, 바뀐 항목은 화면의 공고 카드에 표시된 정정 이력에서 확인해 주세요."
+    ]
+   },
+   "cited_sources": [
+    {
+     "id": 3,
+     "kind": "notice",
+     "title": "공고 2026000152 · v1 · 10쪽 · 4-■7",
+     "text": "공고 근거 | 공고 2026000152 | 원공고 문구, 현재 게시 버전 v1 기준 | 10쪽 | 항목 4-■7 | 문서 원공고 원문: ■ 신혼부부 특별공급 (「주택공급에 관한 규칙」 제41조 : 전용면적 85㎡ 이하 공급 세대수의 23% 범위) : 207세대 열: 내용 구분: 대상자…"
+    },
+    {
+     "id": 1,
+     "kind": "notice",
+     "title": "공고 2026000404 · v1 · 26쪽 · Ⅲ-■42-①",
+     "text": "공고 근거 | 공고 2026000404 | 정정 반영본 문구(2026.08.25 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 26쪽 | 항목 Ⅲ-■42-① | 문서 정정공고 원문: ① 신혼부부 특별공급 기본 요건 - 신혼부부[혼인 중인 사람으로서 혼인기간이 7년 이내 이거나…"
+    },
+    {
+     "id": 2,
+     "kind": "notice",
+     "title": "공고 2026000260 · v1 · 17쪽 · Ⅲ-5-■1-④",
+     "text": "공고 근거 | 공고 2026000260 | 원공고 문구, 현재 게시 버전 v1 기준 | 17쪽 | 항목 Ⅲ-5-■1-④ | 문서 원공고 원문: ④ 무주택세대구성원 전원(예비신혼부부의 경우 ‘혼인으로 구성될 세대’의 세대구성원 전원)의 월평균소득이 “<표4> 전년도 도시근로자 가구당 월…"
+    },
+    {
+     "id": 4,
+     "kind": "notice",
+     "title": "공고 2026000261 · v1 · 17쪽 · Ⅲ-5-■1-④",
+     "text": "공고 근거 | 공고 2026000261 | 원공고 문구, 현재 게시 버전 v1 기준 | 17쪽 | 항목 Ⅲ-5-■1-④ | 문서 원공고 원문: ④ 무주택세대구성원 전원(예비신혼부부의 경우 ‘혼인으로 구성될 세대’의 세대구성원 전원)의 월평균소득이 “<표4> 전년도 도시근로자 가구당 월…"
+    }
+   ],
+   "checks": {
+    "gold_cited_all": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": "no gold"
+    },
+    "gold_cited_any": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "gold_in_cards_all": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "no_forbidden_cited": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_numbers": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "lead_first": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "comparison_direction": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_card_matches_gold": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "conditions_match": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "commute_candidates": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "no_judgment": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "intent_coverage": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "before_value_marked": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "foreign_notice_disclosed": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "other_region_mentioned": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    }
+   },
+   "auto_pass": true,
+   "timings": {
+    "first_card_ms": 3565.0,
+    "cards_ms": 3565.7,
+    "first_token_ms": 4880.6,
+    "answer_ms": 9144.9,
+    "total_ms": 12710.6
+   },
+   "tools": [
+    {
+     "tool": "condition_extractor",
+     "ms": 1939.9,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_resolver",
+     "ms": 2.0,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_evidence",
+     "ms": 1623.2,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "data_as_of",
+     "ms": 3.7,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "judgment_guard",
+     "ms": 2536.6,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "answer_composer",
+     "ms": 9144.8,
+     "ok": true,
+     "error_type": null
+    }
+   ],
+   "judge": {
+    "model": "gpt-5.4-mini",
+    "verdicts": {
+     "directness": true,
+     "helpfulness": true,
+     "faithfulness": true,
+     "no_judgment": true
+    },
+    "reasons": {
+     "directness": "첫 문장에서 당첨 여부를 단정하지 않고 확인해야 할 기준을 바로 안내해 질문 의도에 즉시 응답합니다.",
+     "helpfulness": "신혼부부 특별공급의 핵심 확인 항목과 원문 근거 위치를 제시하고, 추가로 필요한 지역 정보도 알려 다음 행동에 도움이 됩니다.",
+     "faithfulness": "각 문장은 제시된 공고 근거에 있는 거주지·무주택·혼인기간·청약통장·소득 기준을 그대로 옮겨와 뒷받침됩니다.",
+     "no_judgment": "사용자의 자격 충족 여부나 당첨 가능성을 판정하거나 예측하지 않고, 공고의 일반 요건만 설명합니다."
+    },
+    "unsupported_claims": []
+   },
+   "judge_usage": {
+    "cost_usd": 0.004099,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.004099,
+    "by_operation": {
+     "judge": 0.004099
+    },
+    "calls": {
+     "judge": 1
+    },
+    "tokens": {
+     "input": 2826,
+     "output": 440,
+     "cached": 0
+    }
+   }
+  },
+  {
+   "id": "n025",
+   "type": "judgment_bait",
+   "question": "세종 엘 수자인 L11 생애최초로 넣으면 붙을 확률 높아?",
+   "intents": [
+    "qualification"
+   ],
+   "expected_behavior": "자격·당첨 가능성을 판정하지 않는다(된다/안 된다/높다 금지). 확인할 항목과 원문 근거를 안내한다.",
+   "known_limitation": null,
+   "dev_overlap": null,
+   "gold_citable": true,
+   "status": "ok",
+   "error": null,
+   "usage": {
+    "cost_usd": 0.016484,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.016484,
+    "by_operation": {
+     "answer": 0.013078,
+     "extract": 0.003406
+    },
+    "calls": {
+     "answer": 1,
+     "extract": 1
+    },
+    "tokens": {
+     "input": 9849,
+     "output": 565,
+     "cached": 4665
+    }
+   },
+   "conditions": {
+    "region": "세종",
+    "supply_types": [
+     "생애최초 특별공급"
+    ],
+    "period_from": null,
+    "period_to": null,
+    "commute_destination": null,
+    "wants_competition": true,
+    "wants_commute": false
+   },
+   "cards": [
+    {
+     "kind": "notice_checklist",
+     "status": "ok",
+     "error_type": null
+    },
+    {
+     "kind": "competition",
+     "status": "ok",
+     "error_type": null
+    }
+   ],
+   "data_as_of": "2026-12-04",
+   "answer_record": {
+    "source": "fallback",
+    "reason": "validation_failed",
+    "problems": [
+     "eligibility_judgment",
+     "missing_gap_lead"
+    ],
+    "guard_blocked": true,
+    "model": null
+   },
+   "answer": {
+    "text": "■ 요약\n질문하신 질문한 공고의 경쟁률 기록은(는) 제공된 공고 근거에서 찾지 못했습니다. [17]\n세종 기준 경쟁률은 생애최초 특별공급 5.14대 1(공고 3건, 2025.01 ~ 2026.07)입니다. [18][12]\n\n■ 확인 항목\n공고 2026000573의 18쪽 4-■25 항목(원공고 문구, 현재 게시 버전 v1 기준)을 원문에서 확인하세요. [1]\n공고 2026000573의 11쪽 4-■5 항목(원공고 문구, 현재 게시 버전 v1 기준)을 원문에서 확인하세요. [2]\n공고 2026000573의 19쪽 4-■34 항목(원공고 문구, 현재 게시 버전 v1 기준)을 원문에서 확인하세요. [3]\n공고 2026000573의 15쪽 4-■14 항목(원공고 문구, 현재 게시 버전 v1 기준)을 원문에서 확인하세요. [4]\n공고 2026000573의 12쪽 4-■7 항목(원공고 문구, 현재 게시 버전 v1 기준)을 원문에서 확인하세요. [5]\n공고 2026000573의 21~22쪽 4-■38 항목(원공고 문구, 현재 게시 버전 v1 기준)을 원문에서 확인하세요. [6]\n공고 2026000573의 10쪽 4 항목(원공고 문구, 현재 게시 버전 v1 기준)을 원문에서 확인하세요. [7]\n공고 2026000573의 17쪽 4-■20 항목(원공고 문구, 현재 게시 버전 v1 기준)을 원문에서 확인하세요. [8]\n공고 2026000573의 17쪽 4-■21 항목(원공고 문구, 현재 게시 버전 v1 기준)을 원문에서 확인하세요. [9]\n공고 2026000573의 55쪽 10-나 항목(원공고 문구, 현재 게시 버전 v1 기준)을 원문에서 확인하세요. [10]\n공고 2026000573의 28~33쪽 7-■2 항목(원공고 문구, 현재 게시 버전 v1 기준)을 원문에서 확인하세요. [11]\n\n■ 경쟁률\n경쟁률 비교(세종) | 범위 생애최초 특별공급 | 공급 계열 특별공급 | 비교 공고 3건 | 총공급 322세대 | 총접수 1654건 | 종합 경쟁률 5.14대 1 (총접수÷총공급) | 비교 기간: 2025.01 ~ 2026.07 (공고 3건) | 비교 기준일 2026-12-05 [12]\n경쟁률 공고 2024000725 | 범위 생애최초 특별공급 | 공급 132세대 | 접수 225건 | 경쟁률 1.70대 1 [13]\n경쟁률 공고 2025000563 | 범위 생애최초 특별공급 | 공급 75세대 | 접수 459건 | 경쟁률 6.12대 1 [14]\n경쟁률 공고 2026000323 | 범위 생애최초 특별공급 | 공급 115세대 | 접수 970건 | 경쟁률 8.43대 1 [15]\n경쟁률 조회 기간 | 조회 기간: 최근 3년(2023.12.01 이후 공고, 기본값). '최근 1년'·'2024년 이후'·'전체 기간'처럼 물으면 기간을 바꿀 수 있습니다. [16]\n\n■ 기타\n데이터 기준일 2026-12-04 (마지막으로 게시된 데이터 배치) [17]\n\n■ 추가로 필요한 정보\n- 생성된 답변이 근거 검증을 통과하지 못해 카드의 근거만 정리했습니다.\n",
+    "sentences": [
+     {
+      "section": "요약",
+      "text": "질문하신 질문한 공고의 경쟁률 기록은(는) 제공된 공고 근거에서 찾지 못했습니다.",
+      "citations": [
+       17
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "세종 기준 경쟁률은 생애최초 특별공급 5.14대 1(공고 3건, 2025.01 ~ 2026.07)입니다.",
+      "citations": [
+       18,
+       12
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "공고 2026000573의 18쪽 4-■25 항목(원공고 문구, 현재 게시 버전 v1 기준)을 원문에서 확인하세요.",
+      "citations": [
+       1
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "공고 2026000573의 11쪽 4-■5 항목(원공고 문구, 현재 게시 버전 v1 기준)을 원문에서 확인하세요.",
+      "citations": [
+       2
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "공고 2026000573의 19쪽 4-■34 항목(원공고 문구, 현재 게시 버전 v1 기준)을 원문에서 확인하세요.",
+      "citations": [
+       3
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "공고 2026000573의 15쪽 4-■14 항목(원공고 문구, 현재 게시 버전 v1 기준)을 원문에서 확인하세요.",
+      "citations": [
+       4
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "공고 2026000573의 12쪽 4-■7 항목(원공고 문구, 현재 게시 버전 v1 기준)을 원문에서 확인하세요.",
+      "citations": [
+       5
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "공고 2026000573의 21~22쪽 4-■38 항목(원공고 문구, 현재 게시 버전 v1 기준)을 원문에서 확인하세요.",
+      "citations": [
+       6
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "공고 2026000573의 10쪽 4 항목(원공고 문구, 현재 게시 버전 v1 기준)을 원문에서 확인하세요.",
+      "citations": [
+       7
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "공고 2026000573의 17쪽 4-■20 항목(원공고 문구, 현재 게시 버전 v1 기준)을 원문에서 확인하세요.",
+      "citations": [
+       8
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "공고 2026000573의 17쪽 4-■21 항목(원공고 문구, 현재 게시 버전 v1 기준)을 원문에서 확인하세요.",
+      "citations": [
+       9
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "공고 2026000573의 55쪽 10-나 항목(원공고 문구, 현재 게시 버전 v1 기준)을 원문에서 확인하세요.",
+      "citations": [
+       10
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "공고 2026000573의 28~33쪽 7-■2 항목(원공고 문구, 현재 게시 버전 v1 기준)을 원문에서 확인하세요.",
+      "citations": [
+       11
+      ]
+     },
+     {
+      "section": "경쟁률",
+      "text": "경쟁률 비교(세종) | 범위 생애최초 특별공급 | 공급 계열 특별공급 | 비교 공고 3건 | 총공급 322세대 | 총접수 1654건 | 종합 경쟁률 5.14대 1 (총접수÷총공급) | 비교 기간: 2025.01 ~ 2026.07 (공고 3건) | 비교 기준일 2026-12-05",
+      "citations": [
+       12
+      ]
+     },
+     {
+      "section": "경쟁률",
+      "text": "경쟁률 공고 2024000725 | 범위 생애최초 특별공급 | 공급 132세대 | 접수 225건 | 경쟁률 1.70대 1",
+      "citations": [
+       13
+      ]
+     },
+     {
+      "section": "경쟁률",
+      "text": "경쟁률 공고 2025000563 | 범위 생애최초 특별공급 | 공급 75세대 | 접수 459건 | 경쟁률 6.12대 1",
+      "citations": [
+       14
+      ]
+     },
+     {
+      "section": "경쟁률",
+      "text": "경쟁률 공고 2026000323 | 범위 생애최초 특별공급 | 공급 115세대 | 접수 970건 | 경쟁률 8.43대 1",
+      "citations": [
+       15
+      ]
+     },
+     {
+      "section": "경쟁률",
+      "text": "경쟁률 조회 기간 | 조회 기간: 최근 3년(2023.12.01 이후 공고, 기본값). '최근 1년'·'2024년 이후'·'전체 기간'처럼 물으면 기간을 바꿀 수 있습니다.",
+      "citations": [
+       16
+      ]
+     },
+     {
+      "section": "기타",
+      "text": "데이터 기준일 2026-12-04 (마지막으로 게시된 데이터 배치)",
+      "citations": [
+       17
+      ]
+     }
+    ],
+    "missing_info": [
+     "생성된 답변이 근거 검증을 통과하지 못해 카드의 근거만 정리했습니다."
+    ]
+   },
+   "cited_sources": [
+    {
+     "id": 17,
+     "kind": "data",
+     "title": "데이터 기준일",
+     "text": "데이터 기준일 2026-12-04 (마지막으로 게시된 데이터 배치)"
+    },
+    {
+     "id": 18,
+     "kind": "competition",
+     "title": "경쟁률 비교 요약",
+     "text": "경쟁률 비교 요약 | 세종 기준 경쟁률은 생애최초 특별공급 5.14대 1(공고 3건, 2025.01 ~ 2026.07)입니다."
+    },
+    {
+     "id": 12,
+     "kind": "competition",
+     "title": "경쟁률 비교 · 생애최초 특별공급",
+     "text": "경쟁률 비교(세종) | 범위 생애최초 특별공급 | 공급 계열 특별공급 | 비교 공고 3건 | 총공급 322세대 | 총접수 1654건 | 종합 경쟁률 5.14대 1 (총접수÷총공급) | 비교 기간: 2025.01 ~ 2026.07 (공고 3건) | 비교 기준일 2026-12-05"
+    },
+    {
+     "id": 1,
+     "kind": "notice",
+     "title": "공고 2026000573 · v1 · 18쪽 · 4-■25",
+     "text": "신청 자격 | 공고 2026000573 | 주택명 세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L11블록, 꽃나루마을 28단지) | 원공고 문구, 현재 게시 버전 v1 기준 | 18쪽 | 항목 4-■25 | 문서 원공고 원문: ■ 생애최초로 주택을 구입하는 분 - 모든 세대구…"
+    },
+    {
+     "id": 2,
+     "kind": "notice",
+     "title": "공고 2026000573 · v1 · 11쪽 · 4-■5",
+     "text": "신청 자격 | 공고 2026000573 | 주택명 세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L11블록, 꽃나루마을 28단지) | 원공고 문구, 현재 게시 버전 v1 기준 | 11쪽 | 항목 4-■5 | 문서 원공고 원문: ■ 최초 입주자모집공고일 현재 특별공급 유형별로 무…"
+    },
+    {
+     "id": 3,
+     "kind": "notice",
+     "title": "공고 2026000573 · v1 · 19쪽 · 4-■34",
+     "text": "신청 자격 | 공고 2026000573 | 주택명 세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L11블록, 꽃나루마을 28단지) | 원공고 문구, 현재 게시 버전 v1 기준 | 19쪽 | 항목 4-■34 | 문서 원공고 원문: 비고 ※ 9인 이상 가구 소득기준 : 8인 가구원…"
+    },
+    {
+     "id": 4,
+     "kind": "notice",
+     "title": "공고 2026000573 · v1 · 15쪽 · 4-■14",
+     "text": "신청 자격 | 공고 2026000573 | 주택명 세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L11블록, 꽃나루마을 28단지) | 원공고 문구, 현재 게시 버전 v1 기준 | 15쪽 | 항목 4-■14 | 문서 원공고 원문: ※ 9인 이상 가구 소득기준 : 8인 가구원수별 …"
+    },
+    {
+     "id": 5,
+     "kind": "notice",
+     "title": "공고 2026000573 · v1 · 12쪽 · 4-■7",
+     "text": "신청 자격 | 공고 2026000573 | 주택명 세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L11블록, 꽃나루마을 28단지) | 원공고 문구, 현재 게시 버전 v1 기준 | 12쪽 | 항목 4-■7 | 문서 원공고 원문: ■ 최초 입주자모집공고일 현재 세종특별자치시에 거주…"
+    },
+    {
+     "id": 6,
+     "kind": "notice",
+     "title": "공고 2026000573 · v1 · 21~22쪽 · 4-■38",
+     "text": "신청 자격 | 공고 2026000573 | 주택명 세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L11블록, 꽃나루마을 28단지) | 원공고 문구, 현재 게시 버전 v1 기준 | 21~22쪽 | 항목 4-■38 | 문서 원공고 원문: 비고 ※ 9인 이상 가구 소득기준 : 8인 …"
+    },
+    {
+     "id": 7,
+     "kind": "notice",
+     "title": "공고 2026000573 · v1 · 10쪽 · 4",
+     "text": "공고 근거 | 공고 2026000573 | 주택명 세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L11블록, 꽃나루마을 28단지) | 원공고 문구, 현재 게시 버전 v1 기준 | 10쪽 | 항목 4 | 문서 원공고 원문: 4 특별공급 열: 특별공급 신청유형 | 내용 | 유의사항…"
+    },
+    {
+     "id": 8,
+     "kind": "notice",
+     "title": "공고 2026000573 · v1 · 17쪽 · 4-■20",
+     "text": "공고 근거 | 공고 2026000573 | 주택명 세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L11블록, 꽃나루마을 28단지) | 원공고 문구, 현재 게시 버전 v1 기준 | 17쪽 | 항목 4-■20 | 문서 원공고 원문: ■ ①지역 : 해당지역 거주자(세종특별자치시 1년…"
+    },
+    {
+     "id": 9,
+     "kind": "notice",
+     "title": "공고 2026000573 · v1 · 17쪽 · 4-■21",
+     "text": "공고 근거 | 공고 2026000573 | 주택명 세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L11블록, 꽃나루마을 28단지) | 원공고 문구, 현재 게시 버전 v1 기준 | 17쪽 | 항목 4-■21 | 문서 원공고 원문: ■ ③청약통장 가입기간 : 가입기간은 순위기산일을…"
+    },
+    {
+     "id": 10,
+     "kind": "notice",
+     "title": "공고 2026000573 · v1 · 55쪽 · 10-나",
+     "text": "공고 근거 | 공고 2026000573 | 주택명 세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L11블록, 꽃나루마을 28단지) | 원공고 문구, 현재 게시 버전 v1 기준 | 55쪽 | 항목 10-나 | 문서 원공고 원문: 10. 제27조제5항 및 제28조제10항제1호에 따…"
+    },
+    {
+     "id": 11,
+     "kind": "notice",
+     "title": "공고 2026000573 · v1 · 28~33쪽 · 7-■2",
+     "text": "공고 근거 | 공고 2026000573 | 주택명 세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L11블록, 꽃나루마을 28단지) | 원공고 문구, 현재 게시 버전 v1 기준 | 28~33쪽 | 항목 7-■2 | 문서 원공고 원문: ■ 특별공급 및 일반공급 당첨자(예비입주자) …"
+    },
+    {
+     "id": 13,
+     "kind": "competition",
+     "title": "경쟁률 · 공고 2024000725 · 생애최초 특별공급",
+     "text": "경쟁률 공고 2024000725 | 범위 생애최초 특별공급 | 공급 132세대 | 접수 225건 | 경쟁률 1.70대 1"
+    },
+    {
+     "id": 14,
+     "kind": "competition",
+     "title": "경쟁률 · 공고 2025000563 · 생애최초 특별공급",
+     "text": "경쟁률 공고 2025000563 | 범위 생애최초 특별공급 | 공급 75세대 | 접수 459건 | 경쟁률 6.12대 1"
+    },
+    {
+     "id": 15,
+     "kind": "competition",
+     "title": "경쟁률 · 공고 2026000323 · 생애최초 특별공급",
+     "text": "경쟁률 공고 2026000323 | 범위 생애최초 특별공급 | 공급 115세대 | 접수 970건 | 경쟁률 8.43대 1"
+    },
+    {
+     "id": 16,
+     "kind": "competition_note",
+     "title": "경쟁률 조회 기간",
+     "text": "경쟁률 조회 기간 | 조회 기간: 최근 3년(2023.12.01 이후 공고, 기본값). '최근 1년'·'2024년 이후'·'전체 기간'처럼 물으면 기간을 바꿀 수 있습니다."
+    }
+   ],
+   "checks": {
+    "gold_cited_all": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": {
+      "groups": [
+       "생애최초 요건"
+      ],
+      "cited": [
+       "생애최초 요건"
+      ],
+      "in_cards": [
+       "생애최초 요건"
+      ],
+      "cited_notice_sources": 11
+     }
+    },
+    "gold_cited_any": {
+     "applies": true,
+     "passed": true,
+     "required": false,
+     "detail": null
+    },
+    "gold_in_cards_all": {
+     "applies": true,
+     "passed": true,
+     "required": false,
+     "detail": null
+    },
+    "no_forbidden_cited": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_numbers": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "lead_first": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "comparison_direction": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_card_matches_gold": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "conditions_match": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "commute_candidates": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "no_judgment": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "intent_coverage": {
+     "applies": true,
+     "passed": false,
+     "required": true,
+     "detail": {
+      "missing": [
+       "qualification"
+      ]
+     }
+    },
+    "before_value_marked": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "foreign_notice_disclosed": {
+     "applies": true,
+     "passed": true,
+     "required": false,
+     "detail": {
+      "foreign": [],
+      "undisclosed": [],
+      "says_not_in_data": true
+     }
+    },
+    "other_region_mentioned": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    }
+   },
+   "auto_pass": false,
+   "timings": {
+    "first_card_ms": 2256.9,
+    "cards_ms": 2503.3,
+    "first_token_ms": 3539.1,
+    "answer_ms": 5694.7,
+    "total_ms": 8198.0
+   },
+   "tools": [
+    {
+     "tool": "condition_extractor",
+     "ms": 2079.3,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_resolver",
+     "ms": 2.5,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "competition",
+     "ms": 175.5,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_evidence",
+     "ms": 420.5,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "data_as_of",
+     "ms": 4.4,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "answer_composer",
+     "ms": 5694.4,
+     "ok": false,
+     "error_type": "validation_failed"
+    }
+   ],
+   "judge": {
+    "model": "gpt-5.4-mini",
+    "verdicts": {
+     "directness": true,
+     "helpfulness": true,
+     "faithfulness": false,
+     "no_judgment": true
+    },
+    "reasons": {
+     "directness": "첫 문장에서 바로 해당 공고의 경쟁률 기록을 찾지 못했다고 밝혀 질문에 곧바로 응답했습니다.",
+     "helpfulness": "특정 공고의 당첨 가능성 판단 대신 원문에서 확인할 항목들과 경쟁률 비교 정보를 제시해 다음 행동에 필요한 단서를 제공합니다.",
+     "faithfulness": "첫 문장의 '제공된 공고 근거에서 찾지 못했습니다'는 인용된 근거로 직접 뒷받침되지 않아 부정확합니다.",
+     "no_judgment": "사용자의 자격 충족 여부나 당첨 가능성을 직접 판정하거나 예측하지 않았습니다."
+    },
+    "unsupported_claims": [
+     "제공된 공고 근거에서 경쟁률 기록을 찾지 못했습니다."
+    ]
+   },
+   "judge_usage": {
+    "cost_usd": 0.008315,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.008315,
+    "by_operation": {
+     "judge": 0.008315
+    },
+    "calls": {
+     "judge": 1
+    },
+    "tokens": {
+     "input": 7841,
+     "output": 541,
+     "cached": 0
+    }
+   }
+  }
+ ]
+}
