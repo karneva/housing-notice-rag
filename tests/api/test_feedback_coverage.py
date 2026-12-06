@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from datetime import UTC, datetime
 from typing import Any
@@ -104,6 +105,41 @@ def test_feedback_rejects_free_text_and_unknown_codes(patch: dict[str, Any]) -> 
     for value in patch.values():  # 422 본문이 입력값을 되돌려 주지 않는다
         if isinstance(value, str):
             assert value not in resp.text
+
+
+def _rejected_events(caplog: pytest.LogCaptureFixture) -> list[dict[str, Any]]:
+    events = [json.loads(r.getMessage()) for r in caplog.records if r.name == "housing_rag.api"]
+    return [e for e in events if e["event"].endswith("_rejected")]
+
+
+def test_feedback_validation_error_is_logged_as_feedback_rejected(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger="housing_rag.api")
+    client, _ = _client()
+    resp = client.post(
+        "/api/feedback", json={**GOOD, "rating": "meh"}, headers={"X-Request-ID": "fb-422"}
+    )
+    assert resp.status_code == 422
+    assert _rejected_events(caplog) == [
+        {
+            "event": "feedback_rejected",
+            "request_id": "fb-422",
+            "status": 422,
+            "error_type": "validation_error",
+        }
+    ]
+
+
+@pytest.mark.parametrize("path", ["/api/ask", "/api/ask/stream"])
+def test_ask_validation_error_is_still_logged_as_ask_rejected(
+    caplog: pytest.LogCaptureFixture, path: str
+) -> None:
+    caplog.set_level(logging.INFO, logger="housing_rag.api")
+    client, _ = _client()
+    resp = client.post(path, json={"question": ""}, headers={"X-Request-ID": "ask-422"})
+    assert resp.status_code == 422
+    assert [(e["event"], e["status"]) for e in _rejected_events(caplog)] == [("ask_rejected", 422)]
 
 
 class BrokenStore(MemoryOpsStore):

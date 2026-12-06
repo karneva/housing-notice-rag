@@ -1292,7 +1292,10 @@ def create_app(
             {"loc": list(e.get("loc", ())), "type": e.get("type"), "msg": e.get("msg")}
             for e in exc.errors()
         ]
-        log_event("ask_rejected", request_id=rid, status=422, error_type="validation_error")
+        # 레이트 리밋 거절(429)과 같은 이벤트 이름: /api/feedback → feedback_rejected.
+        # 범위 밖 경로는 예전처럼 ask_rejected로 남긴다.
+        event = f"{RATE_LIMIT_SCOPES.get(request.url.path, 'ask')}_rejected"
+        log_event(event, request_id=rid, status=422, error_type="validation_error")
         body = ErrorResponse(request_id=rid, error="validation_error", detail=detail)
         return JSONResponse(body.model_dump(), status_code=422, headers={REQUEST_ID_HEADER: rid})
 
