@@ -1,7 +1,8 @@
 """결과 카드 모델 (계획서 1장 결과 카드 표).
 
 | 카드 | kind | 내용 |
-| 신청 전 확인 항목 | notice_checklist | 소득·증빙, 적용 공고 버전·원문 쪽, 정정 이력, 추가 확인 |
+| 신청 전 확인 항목 | notice_checklist | 소득·증빙, 적용 공고 버전·원문 쪽, 정정 이력, 추가 확인,
+|                  |                  | (넓은 질문만) 지역 공고 목록 |
 | 경쟁률 비교 | competition | 비교 공고, 모집·접수 건수, 표본, 제외 사유, 확장 이유, 기준일 |
 | 함께 볼 단지 | commute | 직행 후보와 승·하차 정류장(또는 직선거리), 요청 시 돌봄 시설 |
 
@@ -105,6 +106,20 @@ class AppliedNoticeVersion(BaseModel):
     notice_version: int
 
 
+class ListedNotice(BaseModel):
+    """지역 공고 목록의 공고 하나 (청약홈 모집공고 목록 원문 값, 게시본에 원문이 있는 공고)."""
+
+    notice_id: str
+    name: str  # 주택명 원문
+    notice_date: date | None = None  # 모집공고일
+    region: str | None = None  # 시도 키. 예: "세종"
+
+
+# 목록 칸 (지역 공고 목록을 물은 넓은 질문에만 채운다). 비어 있으면 응답 JSON에서 뺀다: 다른 질문의
+# 카드 응답은 예전 모양 그대로다(NoticeChecklistCard._drop_empty_listing).
+LISTING_FIELDS = ("listed_notices", "listed_total", "listed_summary")
+
+
 class NoticeChecklistCard(CardBase):
     kind: Literal["notice_checklist"] = "notice_checklist"
     title: str = "신청 전 확인 항목"
@@ -119,6 +134,23 @@ class NoticeChecklistCard(CardBase):
     disclaimer: str = (
         "자격 여부는 판정하지 않습니다. 최종 확인은 공고 원문과 사업주체 안내를 따르세요."
     )
+    # 지역 공고 목록 (넓은 질문 '세종 청약 일정 알려줘'만, agent.graph.notice_list_mode). 최근 공고
+    # 먼저 상한(notice_names.MAX_LIST)개, listed_total은 그 지역의 게시 공고 총 건수,
+    # listed_summary는 목록 안내 문장들(첫 문장: '<지역>에서 이 서비스 데이터(공고일 A ~ B)에
+    # 있는 분양 공고는 N건입니다'). 공고별 주요 일정은 evidence의 '청약 접수 일정' 근거(원문
+    # 일정 표)다.
+    listed_notices: list[ListedNotice] = Field(default_factory=list)
+    listed_total: int | None = None
+    listed_summary: list[str] = Field(default_factory=list)
+
+    # 반환 타입을 적지 않는다 (CorrectionHistoryItem._drop_unknown_source와 같은 이유).
+    @model_serializer(mode="wrap")
+    def _drop_empty_listing(self, handler: SerializerFunctionWrapHandler):
+        data = handler(self)
+        if not self.listed_notices and isinstance(data, dict):
+            for name in LISTING_FIELDS:
+                data.pop(name, None)
+        return data
 
 
 # --- 경쟁률 비교 -------------------------------------------------------------

@@ -341,6 +341,58 @@ ORDER BY ranked.notice_id, ranked.page, ranked.id"""
     return sql, params
 
 
+# 청약 일정 표 청크 (EvidenceQuery.schedule). 지역 공고 목록 질문에서 공고마다 주요 일정(특별공급·
+# 1순위 접수일, 당첨자 발표일)을 임베딩 없이 결정적으로 고른다. 조건: 표 청크, '접수'가 있고
+# '당첨자 발표' 바로 뒤(같은 칸, 40자 안)에 날짜(YYYY.MM.DD)가 있다. 공고마다 가장 앞쪽(쪽·id) 청크:
+# 보통 1쪽 요약 일정 표, 없으면 본문의 '청약 및 계약 등 주요일정' 표. 로컬 말뭉치 328개 공고 중
+# 256개 공고에서 찾는다(나머지는 표가 아닌 글이거나 발표일이 다른 칸에 있다: 목록 줄만 쓴다).
+SCHEDULE_DATE = r"20[0-9]{2}\s*[.\-]\s*[0-9]{1,2}\s*[.\-]\s*[0-9]{1,2}"
+SCHEDULE_ANNOUNCE = r"당첨자\s*발표[^|\n]{0,40}?" + SCHEDULE_DATE
+
+
+def build_schedule_query(
+    notice_ids: Sequence[str], k: int, *, current_only: bool
+) -> tuple[str, dict[str, Any]]:
+    """공고들의 청약 일정 표 청크 (게시 범위 안, 공고·쪽·id 순, 공고마다 앞쪽 k개까지).
+
+    정정 안내 박스의 변경전·섞인 내용 청크는 뺀다(SECTION_FILTER_SQL, 소득 금액표 읽기와 같은 조건).
+    """
+    if k < 1:
+        raise ValueError("k는 1 이상")
+    current = "AND c.valid_to_version IS NULL" if current_only else ""
+    sql = f"""
+SELECT ranked.*
+FROM (
+    SELECT {_RESULT_COLUMNS},
+        row_number() OVER (PARTITION BY c.notice_id ORDER BY c.page, c.id) AS schedule_rank
+    FROM chunks c
+    {_SCOPE_JOINS}
+    WHERE b.publish_seq <= sp.publish_seq
+      AND c.notice_id = ANY(%(notice_ids)s::text[])
+      AND {SECTION_FILTER_SQL}
+      AND c.kind = 'table'
+      AND c.text ~ '접수'
+      AND c.text ~ %(announce)s
+      {current}
+) ranked
+WHERE ranked.schedule_rank <= %(limit)s
+ORDER BY ranked.notice_id, ranked.page, ranked.id"""
+    params = {
+        "notice_ids": list(dict.fromkeys(notice_ids)),
+        "announce": SCHEDULE_ANNOUNCE,
+        "limit": k,
+    }
+    return sql, params
+
+
+# 순위 검색이 아닌 읽기 (EvidenceQuery.read_kind) → 질의 만들기
+READ_QUERY_BUILDERS = {
+    "correction_box": build_correction_box_query,
+    "income_table": build_income_table_query,
+    "schedule": build_schedule_query,
+}
+
+
 def _filter_clauses(
     filters: MetadataFilters,
     *,
@@ -1229,6 +1281,11 @@ class HybridNoticeSearch:
         query = EvidenceQuery("", QueryConditions(notice_ids=tuple(notice_ids)), k)
         return self.search_batch([replace(query, income_table=True)])[0]
 
+    def schedule(self, notice_ids: Sequence[str], k: int = 1) -> list[Citation]:
+        """공고들의 청약 일정 표 청크 (EvidenceQuery.schedule 한 건과 같다)."""
+        query = EvidenceQuery("", QueryConditions(notice_ids=tuple(notice_ids)), k)
+        return self.search_batch([replace(query, schedule=True)])[0]
+
     def search_scored(
         self, query: str, conditions: QueryConditions, k: int = 5
     ) -> list[ScoredChunk]:
@@ -1277,14 +1334,12 @@ class HybridNoticeSearch:
         results: list[list[tuple[dict[str, Any], float]]] = [[] for _ in queries]
 
         todo = []
-        # 순위 검색이 아닌 읽기 (아래 트랜잭션에서 정정 박스·소득 금액표 청크를 읽는다)
+        # 순위 검색이 아닌 읽기 (아래 트랜잭션에서 정정 박스·소득 금액표·일정 표 청크를 읽는다)
         reads = [
-            i
-            for i, q in enumerate(queries)
-            if (q.correction_box or q.income_table) and q.conditions.notice_ids
+            i for i, q in enumerate(queries) if q.read_kind is not None and q.conditions.notice_ids
         ]
         for i, q in enumerate(queries):
-            if q.correction_box or q.income_table:
+            if q.read_kind is not None:
                 continue
             if not use_vector and not query_tokens(q.query):  # 키워드만인데 토큰이 없다
                 self.report_keyword(
@@ -1306,7 +1361,7 @@ class HybridNoticeSearch:
         ):
             for i in reads:
                 q = queries[i]
-                build = build_correction_box_query if q.correction_box else build_income_table_query
+                build = READ_QUERY_BUILDERS[q.read_kind or ""]
                 cur.execute(*build(q.conditions.notice_ids, q.k, current_only=self.current_only))
                 results[i] = [(row, 0.0) for row in cur.fetchall()]
             storage = self._resolve_storage(cur) if use_vector and todo else None

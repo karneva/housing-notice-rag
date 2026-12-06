@@ -1030,6 +1030,106 @@ def asks_for_notices(text: str) -> bool:
     return _asks(_NOTICE_REQUEST, text)
 
 
+# 지역에서 지금 나온 공고(단지) 목록·일정을 넓게 묻는 꼴 ('세종 청약 일정 알려줘', '요즘 세종에서
+# 분양하는 아파트 뭐 있어?', '경기 공고 목록 보여줘'). '…공급하는 거예요?'(세대수 질문)가 걸리지
+# 않게 '거'는 받지 않는다. 공고를 정한 질문('엘 수자인 L6 청약 일정')도 이 꼴에 걸리므로, 목록으로
+# 답할지는 에이전트가 이름 해석·경쟁률·통근·자격·공급 유형 조건과 함께 정한다
+# (graph.notice_list_mode).
+_NOTICE_LIST_REQUEST = re.compile(
+    r"(?:분양|청약|모집|공급|입주자\s*모집)\s*(?:하는|중인|중|하고\s*있는|나온|진행\s*중인|진행하는)"
+    r"\s*(?:아파트|단지|곳|공고)"
+    r"|(?:아파트|단지|공고|분양)\s*(?:은|는|이|가)?\s*(?:뭐|무엇|어떤\s*(?:게|것)|어디)\s*(?:가\s*)?"
+    r"(?:있|나와)"
+    r"|(?:청약|분양|모집)\s*일정\s*(?:좀\s*)?(?:알려|정리|보여|있|뭐|어떻게)"
+    r"|공고\s*(?:목록|리스트)|어떤\s*(?:아파트|단지|공고)(?:가|들이)?\s*(?:있|나와)"
+    # '청약 가능한 아파트 있어?', '분양 중인 단지 있나요?'
+    r"|(?:청약|분양|신청|접수)\s*(?:가능한|할\s*수\s*있는|중인)\s*(?:아파트|단지|곳|공고)"
+    r"(?:들)?\s*(?:이|가|은|는)?\s*(?:좀\s*)?(?:있|나와)"
+)
+
+
+def asks_notice_list(text: str) -> bool:
+    """질문이 지역의 공고(단지) 목록·일정을 넓게 묻는 꼴인가 (정규식, 원문은 내보내지 않는다).
+
+    꼴만 본다. 목록으로 답할지는 agent.graph.notice_list_mode가 다른 조건과 함께 정한다.
+    """
+    return _asks(_NOTICE_LIST_REQUEST, text)
+
+
+# 사용자 본인('나·내가·제가·저·저희·우리')이 신청·청약할 수 있는지를 함께 묻는 말 ('내가 신청할 수
+# 있는 세종 아파트 뭐 있어?', '세종에 나 청약 가능한 아파트'). 목록은 자격을 걸러 주지 못하므로
+# 목록 모드에서만 뺀다(asks_eligibility는 바꾸지 않는다: 그 함수는 목록이 아닌 질문의 답변 꼴도
+# 정한다). 앞뒤가 한글이면 다른 낱말의 일부다('하나', '저렴', '우리은행').
+_FIRST_PERSON = re.compile(
+    r"(?<![가-힣])(?:내가|제가|저희|우리|나|저)(?:는|도|가|한테|에게)?(?![가-힣])"
+)
+_SELF_APPLY = re.compile(r"신청|청약|넣(?:을|어도|으면)?\s*수\s*있|가능|자격")
+
+
+# 신청자 조건 ('외국인도', '1주택자도 청약 가능한 곳'): 목록은 이 조건으로 거르지 못하는데, 목록을
+# 주면 '이 공고들에 신청할 수 있다'로 읽힌다
+_APPLICANT_TERM = re.compile(
+    r"\d\s*주택자|[무유다]\s*주택자?|주택\s*소유자|외국인|미성년자?|세대주|세대원|본인"
+    r"|자영업자|공무원|군인|대학생|직장인|고령자|장애인|유공자"
+)
+_APPLY_POSSIBLE = re.compile(r"(?:청약|신청|넣)[가-힣]*\s*(?:가능|수\s*있)|자격")
+
+
+def asks_self_application(text: str) -> bool:
+    """질문이 사용자 본인이나 조건이 붙은 신청자가 신청·청약할 수 있는 공고를 묻는가.
+
+    1인칭 + 신청·청약·가능·자격('내가 신청할 수 있는'), 또는 신청자 조건 + 신청할 수 있음
+    ('외국인도 청약 가능한 아파트', '1주택자도 넣을 수 있는 곳'). agent.graph.notice_list_mode가
+    목록 모드에서 빼는 데만 쓴다(자격 판정을 하지 않는다).
+    """
+    if _FIRST_PERSON.search(text) is not None and _SELF_APPLY.search(text) is not None:
+        return True
+    return _APPLICANT_TERM.search(text) is not None and _APPLY_POSSIBLE.search(text) is not None
+
+
+# 지역 공고 목록(graph.notice_list_mode)이 걸러 주지 못하는 조건. 목록은 시도와 게시 여부로만
+# 고른다. 주택 크기·타입('84타입', '59㎡', '30평대'; '84A' 꼴은 asked_housing_types), 주택 유형
+# ('임대'·'국민임대'·'행복주택'·'공공분양'·'민간'·'민영'), 상대 기간('이번 달', '다음 주', '12월':
+# find_period가 기간으로 읽지 않는 말).
+_LIST_UNFILTERED = re.compile(
+    r"\d{2,3}(?:\.\d+)?\s*(?:타입|type|TYPE|형|㎡|m²|m2|제곱미터|평)|평형|평수|전용\s*면적"
+    r"|임대|행복\s*주택|공공|민간|민영|오피스텔|도시형"
+    r"|(?:이번|다음|다다음|지난|저번)\s*(?:달|주|분기)|이달|금월|내달|익월|상반기|하반기|연내|연말"
+    r"|연초|오늘|내일|모레|(?<![\d.])\d{1,2}\s*월(?!\s*소득)"
+)
+# 걸리는 시간으로 단지를 고르는 말 ('버스로 30분 안에 가는 단지'): 통근 경로 질문이다
+_TRAVEL_TIME = re.compile(r"\d+\s*분\s*(?:안|이내|내|거리|걸리|정도|만에)")
+
+
+def asks_unlisted_filter(text: str) -> bool:
+    """질문이 공고 목록이 걸러 주지 못하는 조건(주택 크기·타입, 임대·공공/민간 같은 주택 유형,
+    상대 기간)을 말했는가."""
+    return _LIST_UNFILTERED.search(text) is not None
+
+
+def mentions_commute(text: str) -> bool:
+    """질문에 통근·경로 낱말(통근·출퇴근·직장·회사·버스·노선 …)이나 통근지, 걸리는 시간
+    ('30분 안에')이 있는가. 경로 요청 판정(_wants_commute)보다 넓다: 목록 모드에서 빼는 데만
+    쓴다."""
+    words = COMMUTE_INTENT_KEYWORDS + COMMUTE_PLACE_KEYWORDS + ROUTE_KEYWORDS
+    return (
+        _contains_any(text, words)
+        or _find_destination(text)[0] is not None
+        or _TRAVEL_TIME.search(text) is not None
+    )
+
+
+def mentioned_provinces(text: str) -> tuple[str, ...]:
+    """질문에 나온 지역의 시도 키 (나온 순서, 중복 제거). 통근 목적지 구간은 뺀다
+    ('정부세종청사'의 세종). 시는 그 시가 속한 시도다('충북 청주' → ('충북',))."""
+    found: list[str] = []
+    for region in _find_regions(without_destination(text)):
+        key = competition_region(region)
+        if key is not None and key not in found:
+            found.append(key)
+    return tuple(found)
+
+
 # 공고 조항(신청 자격·요건·서류·신청 방법·당첨자 선정)을 묻는 낱말. 공고 사실 주제
 # (ASKED_TOPIC_PATTERNS)에 넣지 않는다: 그 목록은 공고를 정한 질문의 첫 문장 규칙도 정한다.
 # '경쟁률이랑 자격 조건'처럼 경쟁률과 함께 물으면 경쟁률만 물은 질문이 아니다(answer_focus).

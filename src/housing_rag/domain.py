@@ -232,6 +232,11 @@ class NoticeReference:
     candidates: tuple[NoticeCandidate, ...] = ()
     search_text: str = ""
     matched_by: str = ""
+    # NONE일 때 질문에 공고 이름 조각이나 영문 블록 표기가 하나라도 맞았는가('부산 에코델타시티
+    # 청약 일정': 장소 낱말뿐이라 공고를 정하지 못했지만 단지를 말한 질문). 참이면 에이전트는 이
+    # 질문을 지역 공고 목록 질문으로 보지 않는다(agent.graph.notice_list_mode). 결과의 정체성이
+    # 아니라 같음 비교에서 뺀다.
+    name_hint: bool = field(default=False, compare=False)
 
     @property
     def notice_ids(self) -> tuple[str, ...]:
@@ -394,6 +399,13 @@ class EvidenceQuery:
     숫자뿐인 표 청크는 순위 검색에서 낱말 많은 비고 글에 밀린다. 받은 쪽(agent.graph)이 공급 유형·
     맞벌이 행으로 몇 개를 고른다. query는 쓰지 않고, notice_ids가 없으면 빈 결과다. 도구에
     income_table(notice_ids, k)가 없으면 빈 결과다. correction_box와 함께 참이면 안 된다.
+
+    schedule: 참이면 순위 검색이 아니라 conditions.notice_ids 공고들의 청약 일정 표 청크(표 청크 중
+    '접수'가 있고 '당첨자 발표' 바로 뒤에 날짜가 적힌 것)를 공고마다 가장 앞쪽(쪽·순서) k개까지
+    공고·쪽·순서대로 돌려준다(현재 버전, 정정 박스의 변경전·섞인 내용 제외). 지역 공고 목록을 물은
+    넓은 질문에만 쓴다(agent.graph.notice_list_mode): 공고마다 주요 일정을 임베딩 없이 결정적으로
+    고른다. query는 쓰지 않고, notice_ids가 없으면 빈 결과다. 도구에 schedule(notice_ids, k)가
+    없으면 빈 결과다. correction_box·income_table과 함께 참이면 안 된다.
     """
 
     query: str
@@ -402,10 +414,22 @@ class EvidenceQuery:
     per_notice: bool = False
     correction_box: bool = False
     income_table: bool = False
+    schedule: bool = False
 
     def __post_init__(self) -> None:
-        if self.correction_box and self.income_table:
-            raise ValueError("correction_box와 income_table은 함께 쓸 수 없다")
+        if self.correction_box + self.income_table + self.schedule > 1:
+            raise ValueError("correction_box·income_table·schedule은 함께 쓸 수 없다")
+
+    @property
+    def read_kind(self) -> str | None:
+        """순위 검색이 아닌 읽기면 그 이름('correction_box' | 'income_table' | 'schedule')."""
+        if self.correction_box:
+            return "correction_box"
+        if self.income_table:
+            return "income_table"
+        if self.schedule:
+            return "schedule"
+        return None
 
 
 class BatchNoticeEvidenceTool(NoticeEvidenceTool, Protocol):
@@ -429,8 +453,7 @@ def search_evidence_batch(
     results: list[list[Citation]] = []
     for q in queries:
         notices = tuple(dict.fromkeys(q.conditions.notice_ids))
-        if q.correction_box or q.income_table:
-            name = "correction_box" if q.correction_box else "income_table"
+        if (name := q.read_kind) is not None:
             read = getattr(tool, name, None)
             results.append(list(read(notices, q.k)) if callable(read) and notices else [])
         elif q.per_notice and len(notices) > 1:

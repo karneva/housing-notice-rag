@@ -291,3 +291,31 @@ def test_notice_id_only_in_the_catalog_is_not_indexed() -> None:
 )
 def test_unknown_or_partial_numbers_are_not_notice_ids(question: str) -> None:
     assert IDS.resolve(question).status is NoticeReferenceStatus.NONE
+
+
+# --- 지역 공고 목록 (넓은 질문) ---------------------------------------------------------------
+
+
+def test_list_published_is_newest_first_by_region_and_skips_unindexed() -> None:
+    catalog = NoticeCatalog(
+        [
+            NoticeCandidate("100", "세종 옛 단지", "세종", date(2026, 3, 1), True),
+            NoticeCandidate("300", "세종 새 단지", "세종", date(2026, 11, 1), True),
+            NoticeCandidate("200", "세종 같은 날 단지", "세종", date(2026, 11, 1), True),
+            NoticeCandidate("400", "세종 목록에만", "세종", date(2026, 12, 1), False),
+            NoticeCandidate("500", "대전 단지", "대전", date(2026, 12, 2), True),
+        ]
+    )
+    shown, total = catalog.list_published("세종", 2)
+    assert [c.notice_id for c in shown] == ["200", "300"] and total == 3
+    everywhere, all_total = catalog.list_published(None)
+    assert everywhere[0].notice_id == "500" and all_total == 4
+    assert catalog.list_published("제주") == ((), 0)
+
+
+def test_name_hint_marks_unresolved_questions_that_named_a_complex() -> None:
+    # q064: 이름 조각('에코델타시티')이 맞았지만 공고를 정하지 못했다 → 목록 질문으로 보지 않는다
+    assert PLACES.resolve("부산 에코델타시티 공공분양 청약 일정 알려줘").name_hint
+    for question in ("요즘 세종에서 분양하는 아파트 뭐 있어?", "세종 청약 일정 알려줘"):
+        ref = CATALOG.resolve(question)
+        assert ref.status is NoticeReferenceStatus.NONE and not ref.name_hint

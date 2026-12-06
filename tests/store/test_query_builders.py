@@ -9,6 +9,7 @@ from housing_rag.store.retrieval import (
     MetadataFilters,
     build_income_table_query,
     build_keyword_query,
+    build_schedule_query,
     build_vector_query,
     ef_search_statement,
     effective_ef_search,
@@ -406,3 +407,17 @@ def test_income_table_query_reads_table_chunks_per_notice_without_ranking():
     assert "valid_to_version IS NULL" not in sql_all
     with pytest.raises(ValueError):
         build_income_table_query(["N1"], 0, current_only=True)
+
+
+def test_schedule_query_reads_the_earliest_schedule_table_per_notice():
+    sql, params = build_schedule_query(["N1", "N2", "N1"], 1, current_only=True)
+    assert params["notice_ids"] == ["N1", "N2"] and params["limit"] == 1
+    assert re.search(params["announce"], "당첨자발표일: 2026.12.17.(목)")
+    assert re.search(params["announce"], "당첨자 발표 | 2026.12.17") is None  # 다른 칸의 날짜
+    assert "c.kind = 'table'" in sql and "PARTITION BY c.notice_id ORDER BY c.page, c.id" in sql
+    assert "c.valid_to_version IS NULL" in sql and SECTION_FILTER_SQL in sql
+    assert "embedding" not in sql
+    sql_all, _ = build_schedule_query(["N1"], 1, current_only=False)
+    assert "valid_to_version IS NULL" not in sql_all
+    with pytest.raises(ValueError):
+        build_schedule_query(["N1"], 0, current_only=True)

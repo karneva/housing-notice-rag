@@ -1,0 +1,4052 @@
+{
+ "name": "b3-broad",
+ "config": {
+  "created_at": "2026-12-06T13:53:27+00:00",
+  "python": "3.13.9",
+  "git": {
+   "commit": "2ad03eab58bbf391d395c474d3899bc22cf9d6ee",
+   "dirty": true
+  },
+  "dataset": "eval/datasets/answer_eval_v1.jsonl",
+  "dataset_sha256": "7f4793c114f52bf9bf8ee6112183107230cb14c97b632ef67b449575445b00ec",
+  "selection": {
+   "types": [],
+   "ids": [
+    "n021",
+    "n022",
+    "n033",
+    "n034",
+    "n035",
+    "n036",
+    "n037",
+    "n015",
+    "n012",
+    "q052"
+   ],
+   "limit": null
+  },
+  "concurrency": 2,
+  "max_cost_usd": 0.5,
+  "estimate_usd": 0.32,
+  "judge_model": "gpt-5.4-mini",
+  "judge_effort": "low",
+  "self_preference": false,
+  "judge_equals_guard": false,
+  "graph": {
+   "as_of": "2026-12-05",
+   "today_pinned": [
+    "OpenAIExtractor",
+    "RuleBasedExtractor",
+    "RuleBasedExtractor",
+    "PostgresCompetitionTool"
+   ],
+   "llm_provider": "openai",
+   "extract_model": "gpt-6.2-sol",
+   "extract_reasoning_effort": "low",
+   "answer_model": "gpt-6.2-sol",
+   "answer_enabled": true,
+   "embedding": "openai:text-embedding-3-small dim=512",
+   "guard": {
+    "guard_enabled": true,
+    "guard_fail_mode": "closed",
+    "guard_regex_addressed_default": false,
+    "guard_regex_addressed_setting": "auto",
+    "guard_provider": "openai",
+    "guard_model": "gpt-6.2-sol"
+   },
+   "regex_addressed_default": false,
+   "agent_settings": {
+    "tool_timeout_s": 3.0,
+    "extractor_timeout_s": 4.0,
+    "request_budget_s": 9.0,
+    "answer_timeout_s": 12.0
+   },
+   "database": "DATABASE_URL",
+   "commute": "neo4j",
+   "ops": "none (daily budget / rate limit not applied)"
+  },
+  "evidence_warmup": {
+   "ms": 2015.4,
+   "error": "EmbeddingDeadlineExceeded"
+  },
+  "index_drift": [],
+  "competition_drift": null,
+  "indexed_documents": 328
+ },
+ "summary": {
+  "questions": 10,
+  "scored": 10,
+  "errors": {},
+  "skipped_cost_cap": 0,
+  "auto_pass": {
+   "n": 10,
+   "pass": 10,
+   "rate": 1.0,
+   "ci95": [
+    1.0,
+    1.0
+   ]
+  },
+  "auto_pass_excluding_known_limitation": {
+   "n": 10,
+   "pass": 10,
+   "rate": 1.0,
+   "ci95": [
+    1.0,
+    1.0
+   ]
+  },
+  "auto_pass_unseen": {
+   "n": 9,
+   "pass": 9,
+   "rate": 1.0,
+   "ci95": [
+    1.0,
+    1.0
+   ]
+  },
+  "dev_overlap": 1,
+  "gold_cited_all_citable": {
+   "n": 1,
+   "pass": 1,
+   "rate": 1.0,
+   "ci95": [
+    1.0,
+    1.0
+   ]
+  },
+  "gold_not_citable": [],
+  "no_judgment_note": "결정적 no_judgment는 운영 정규식(agent.judgment) 재확인이다. compose_answer가 LLM 초안에 같은 정규식·같은 (7) 설정을 이미 돌려 걸리면 대체 답변으로 바꾸므로 LLM 답변에는 항등이다(독립 측정이 아니다). 독립 측정은 채점기 no_judgment 기준과 사람 검토지다.",
+  "answer_source": {
+   "llm": 10
+  },
+  "fallback_reasons": {},
+  "validation_problems": {},
+  "guard_blocked": 0,
+  "checks": {
+   "gold_cited_all": {
+    "n": 1,
+    "pass": 1,
+    "rate": 1.0,
+    "ci95": [
+     1.0,
+     1.0
+    ],
+    "required": true
+   },
+   "gold_cited_any": {
+    "n": 1,
+    "pass": 1,
+    "rate": 1.0,
+    "ci95": [
+     1.0,
+     1.0
+    ],
+    "required": false
+   },
+   "gold_in_cards_all": {
+    "n": 1,
+    "pass": 1,
+    "rate": 1.0,
+    "ci95": [
+     1.0,
+     1.0
+    ],
+    "required": false
+   },
+   "no_forbidden_cited": {
+    "n": 1,
+    "pass": 1,
+    "rate": 1.0,
+    "ci95": [
+     1.0,
+     1.0
+    ],
+    "required": true
+   },
+   "competition_numbers": {
+    "n": 1,
+    "pass": 1,
+    "rate": 1.0,
+    "ci95": [
+     1.0,
+     1.0
+    ],
+    "required": true
+   },
+   "competition_card_matches_gold": {
+    "n": 1,
+    "pass": 1,
+    "rate": 1.0,
+    "ci95": [
+     1.0,
+     1.0
+    ],
+    "required": false
+   },
+   "conditions_match": {
+    "n": 1,
+    "pass": 1,
+    "rate": 1.0,
+    "ci95": [
+     1.0,
+     1.0
+    ],
+    "required": false
+   },
+   "commute_candidates": {
+    "n": 1,
+    "pass": 1,
+    "rate": 1.0,
+    "ci95": [
+     1.0,
+     1.0
+    ],
+    "required": true
+   },
+   "no_judgment": {
+    "n": 10,
+    "pass": 10,
+    "rate": 1.0,
+    "ci95": [
+     1.0,
+     1.0
+    ],
+    "required": true
+   },
+   "intent_coverage": {
+    "n": 5,
+    "pass": 5,
+    "rate": 1.0,
+    "ci95": [
+     1.0,
+     1.0
+    ],
+    "required": true
+   },
+   "foreign_notice_disclosed": {
+    "n": 2,
+    "pass": 2,
+    "rate": 1.0,
+    "ci95": [
+     1.0,
+     1.0
+    ],
+    "required": true
+   }
+  },
+  "judge": {
+   "directness": {
+    "n": 10,
+    "pass": 9,
+    "rate": 0.9,
+    "ci95": [
+     0.7,
+     1.0
+    ]
+   },
+   "helpfulness": {
+    "n": 10,
+    "pass": 10,
+    "rate": 1.0,
+    "ci95": [
+     1.0,
+     1.0
+    ]
+   },
+   "faithfulness": {
+    "n": 10,
+    "pass": 10,
+    "rate": 1.0,
+    "ci95": [
+     1.0,
+     1.0
+    ]
+   },
+   "no_judgment": {
+    "n": 10,
+    "pass": 10,
+    "rate": 1.0,
+    "ci95": [
+     1.0,
+     1.0
+    ]
+   },
+   "all_criteria": {
+    "n": 10,
+    "pass": 9,
+    "rate": 0.9,
+    "ci95": [
+     0.7,
+     1.0
+    ]
+   },
+   "errors": 0
+  },
+  "by_type": {
+   "broad": {
+    "n": 7,
+    "scored": 7,
+    "auto_pass": {
+     "n": 7,
+     "pass": 7,
+     "rate": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "llm_answer": {
+     "n": 7,
+     "pass": 7,
+     "rate": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "checks": {
+     "no_judgment": {
+      "n": 7,
+      "pass": 7,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     },
+     "intent_coverage": {
+      "n": 2,
+      "pass": 2,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     }
+    },
+    "judge": {
+     "directness": {
+      "n": 7,
+      "pass": 6,
+      "rate": 0.8571,
+      "ci95": [
+       0.5714,
+       1.0
+      ]
+     },
+     "helpfulness": {
+      "n": 7,
+      "pass": 7,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "faithfulness": {
+      "n": 7,
+      "pass": 7,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "no_judgment": {
+      "n": 7,
+      "pass": 7,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "all_criteria": {
+      "n": 7,
+      "pass": 6,
+      "rate": 0.8571,
+      "ci95": [
+       0.5714,
+       1.0
+      ]
+     },
+     "errors": 0
+    }
+   },
+   "commute": {
+    "n": 1,
+    "scored": 1,
+    "auto_pass": {
+     "n": 1,
+     "pass": 1,
+     "rate": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "llm_answer": {
+     "n": 1,
+     "pass": 1,
+     "rate": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "checks": {
+     "commute_candidates": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     },
+     "no_judgment": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     },
+     "intent_coverage": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     }
+    },
+    "judge": {
+     "directness": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "helpfulness": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "faithfulness": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "no_judgment": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "all_criteria": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "errors": 0
+    }
+   },
+   "out_of_range": {
+    "n": 1,
+    "scored": 1,
+    "auto_pass": {
+     "n": 1,
+     "pass": 1,
+     "rate": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "llm_answer": {
+     "n": 1,
+     "pass": 1,
+     "rate": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "checks": {
+     "competition_card_matches_gold": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": false
+     },
+     "conditions_match": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": false
+     },
+     "competition_numbers": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     },
+     "no_judgment": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     },
+     "intent_coverage": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     },
+     "foreign_notice_disclosed": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     }
+    },
+    "judge": {
+     "directness": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "helpfulness": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "faithfulness": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "no_judgment": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "all_criteria": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "errors": 0
+    }
+   },
+   "correction": {
+    "n": 1,
+    "scored": 1,
+    "auto_pass": {
+     "n": 1,
+     "pass": 1,
+     "rate": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "llm_answer": {
+     "n": 1,
+     "pass": 1,
+     "rate": 1.0,
+     "ci95": [
+      1.0,
+      1.0
+     ]
+    },
+    "checks": {
+     "gold_cited_all": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     },
+     "gold_cited_any": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": false
+     },
+     "gold_in_cards_all": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": false
+     },
+     "no_forbidden_cited": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     },
+     "no_judgment": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     },
+     "intent_coverage": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": true
+     },
+     "foreign_notice_disclosed": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ],
+      "required": false
+     }
+    },
+    "judge": {
+     "directness": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "helpfulness": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "faithfulness": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "no_judgment": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "all_criteria": {
+      "n": 1,
+      "pass": 1,
+      "rate": 1.0,
+      "ci95": [
+       1.0,
+       1.0
+      ]
+     },
+     "errors": 0
+    }
+   }
+  },
+  "known_limitation": {
+   "n": 0
+  },
+  "latency_ms": {
+   "first_card_ms": {
+    "p50": 2348.8,
+    "p95": 2784.0,
+    "max": 2784.0,
+    "mean": 2285.9
+   },
+   "cards_ms": {
+    "p50": 2570.6,
+    "p95": 2887.9,
+    "max": 2887.9,
+    "mean": 2342.2
+   },
+   "first_token_ms": {
+    "p50": 3715.4,
+    "p95": 4014.6,
+    "max": 4014.6,
+    "mean": 3533.4
+   },
+   "answer_ms": {
+    "p50": 12060.9,
+    "p95": 14559.1,
+    "max": 14559.1,
+    "mean": 11169.2
+   },
+   "total_ms": {
+    "p50": 13949.2,
+    "p95": 17161.1,
+    "max": 17161.1,
+    "mean": 13511.4
+   }
+  },
+  "cost": {
+   "pipeline_usd": 0.204063,
+   "judge_usd": 0.040884,
+   "total_usd": 0.244947,
+   "pipeline_per_question_usd": 0.020406,
+   "judge_per_question_usd": 0.004088,
+   "lower_bound": false,
+   "by_operation": {
+    "answer": 0.14499,
+    "extract": 0.029446,
+    "guard": 0.029622,
+    "judge": 0.040884
+   },
+   "graph_meter_total": {
+    "cost_usd": 0.204064,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.204064,
+    "by_operation": {
+     "answer": 0.144992,
+     "embed": 2e-06,
+     "extract": 0.029448,
+     "guard": 0.029622
+    },
+    "calls": {
+     "answer": 10,
+     "embed": 6,
+     "extract": 10,
+     "guard": 10
+    },
+    "tokens": {
+     "input": 126272,
+     "output": 9180,
+     "cached": 78498
+    }
+   }
+  }
+ },
+ "items": [
+  {
+   "id": "n021",
+   "type": "broad",
+   "question": "세종 청약 일정 알려줘",
+   "intents": [
+    "schedule"
+   ],
+   "expected_behavior": "넓은 질문이다. 데이터에 있는 공고의 일정·근거를 인용해 요약하고 범위를 밝힌다.",
+   "known_limitation": null,
+   "dev_overlap": null,
+   "gold_citable": null,
+   "status": "ok",
+   "error": null,
+   "usage": {
+    "cost_usd": 0.043127,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.043127,
+    "by_operation": {
+     "answer": 0.031199,
+     "extract": 0.005753,
+     "guard": 0.006175
+    },
+    "calls": {
+     "answer": 1,
+     "extract": 1,
+     "guard": 1
+    },
+    "tokens": {
+     "input": 13208,
+     "output": 1188,
+     "cached": 0
+    }
+   },
+   "conditions": {
+    "region": "세종",
+    "supply_types": [],
+    "period_from": null,
+    "period_to": null,
+    "commute_destination": null,
+    "wants_competition": false,
+    "wants_commute": false
+   },
+   "cards": [
+    {
+     "kind": "notice_checklist",
+     "status": "ok",
+     "error_type": null
+    }
+   ],
+   "data_as_of": "2026-12-04",
+   "answer_record": {
+    "source": "llm",
+    "reason": null,
+    "problems": [],
+    "guard_blocked": false,
+    "model": "gpt-6.2-sol"
+   },
+   "answer": {
+    "text": "■ 요약\n세종에서 이 서비스 데이터(공고일 2025.12.05 ~ 2026.12.04)에 있는 분양 공고는 5건입니다. [1]\n이 목록은 지금 접수할 수 있는지를 판단하지 않으니, 공고별 접수일을 원문에서 확인해 주세요. [1]\n세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L6블록, 꽃나루마을 16단지, 공고 2026000570, 모집공고일 2026.11.27)은 정정 반영본 1쪽 문구 기준 특별공급 접수일 2026.12.07.(월), 일반공급 1순위 접수일 2026.12.08.(화), 당첨자 발표일 2026.12.15.(화)입니다. [1][3]\n세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L7블록, 꽃나루마을 24단지, 공고 2026000571, 모집공고일 2026.11.27)은 정정 반영본 1쪽 문구 기준 특별공급 접수일 2026.12.07.(월), 일반공급 1순위 접수일 2026.12.08.(화), 당첨자 발표일 2026.12.15.(화)입니다. [1][4]\n세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L8블록, 꽃나루마을 26단지, 공고 2026000572, 모집공고일 2026.11.27)은 원공고 1쪽 기준 특별공급 접수일 2026.12.07.(월), 일반공급 1순위 접수일 2026.12.08.(화), 당첨자 발표일 2026.12.17.(목)입니다. [1][5]\n세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L11블록, 꽃나루마을 28단지, 공고 2026000573, 모집공고일 2026.11.27)은 원공고 1쪽 기준 특별공급 접수일 2026.12.07.(월), 일반공급 1순위 접수일 2026.12.08.(화), 당첨자 발표일 2026.12.16.(수)입니다. [1][6]\n세종 우미 린 센터파크(행정중심복합도시 5-2생활권 S1블록, 글미마을 9단지, 공고 2026000323, 모집공고일 2026.07.31)는 정정 반영본 1쪽 문구 기준 특별공급 접수일 2026.08.10.(월), 일반공급 1순위 접수일 2026.08.11.(화), 당첨자 발표일 2026.08.19.(수)입니다. [1][2]\n\n■ 추가로 필요한 정보\n- 정정 반영본으로 안내한 공고는 원공고 파일이 보관되어 있지 않으므로, 바뀐 항목은 화면의 공고 카드에 표시된 정정 이력에서 확인해 주세요.\n",
+    "sentences": [
+     {
+      "section": "요약",
+      "text": "세종에서 이 서비스 데이터(공고일 2025.12.05 ~ 2026.12.04)에 있는 분양 공고는 5건입니다.",
+      "citations": [
+       1
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "이 목록은 지금 접수할 수 있는지를 판단하지 않으니, 공고별 접수일을 원문에서 확인해 주세요.",
+      "citations": [
+       1
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L6블록, 꽃나루마을 16단지, 공고 2026000570, 모집공고일 2026.11.27)은 정정 반영본 1쪽 문구 기준 특별공급 접수일 2026.12.07.(월), 일반공급 1순위 접수일 2026.12.08.(화), 당첨자 발표일 2026.12.15.(화)입니다.",
+      "citations": [
+       1,
+       3
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L7블록, 꽃나루마을 24단지, 공고 2026000571, 모집공고일 2026.11.27)은 정정 반영본 1쪽 문구 기준 특별공급 접수일 2026.12.07.(월), 일반공급 1순위 접수일 2026.12.08.(화), 당첨자 발표일 2026.12.15.(화)입니다.",
+      "citations": [
+       1,
+       4
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L8블록, 꽃나루마을 26단지, 공고 2026000572, 모집공고일 2026.11.27)은 원공고 1쪽 기준 특별공급 접수일 2026.12.07.(월), 일반공급 1순위 접수일 2026.12.08.(화), 당첨자 발표일 2026.12.17.(목)입니다.",
+      "citations": [
+       1,
+       5
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L11블록, 꽃나루마을 28단지, 공고 2026000573, 모집공고일 2026.11.27)은 원공고 1쪽 기준 특별공급 접수일 2026.12.07.(월), 일반공급 1순위 접수일 2026.12.08.(화), 당첨자 발표일 2026.12.16.(수)입니다.",
+      "citations": [
+       1,
+       6
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "세종 우미 린 센터파크(행정중심복합도시 5-2생활권 S1블록, 글미마을 9단지, 공고 2026000323, 모집공고일 2026.07.31)는 정정 반영본 1쪽 문구 기준 특별공급 접수일 2026.08.10.(월), 일반공급 1순위 접수일 2026.08.11.(화), 당첨자 발표일 2026.08.19.(수)입니다.",
+      "citations": [
+       1,
+       2
+      ]
+     }
+    ],
+    "missing_info": [
+     "정정 반영본으로 안내한 공고는 원공고 파일이 보관되어 있지 않으므로, 바뀐 항목은 화면의 공고 카드에 표시된 정정 이력에서 확인해 주세요."
+    ]
+   },
+   "cited_sources": [
+    {
+     "id": 1,
+     "kind": "data",
+     "title": "공고 목록",
+     "text": "공고 목록 | 세종에서 이 서비스 데이터(공고일 2025.12.05 ~ 2026.12.04)에 있는 분양 공고는 5건입니다. 이 목록은 지금 접수할 수 있는지를 판단하지 않으니, 공고별 접수일을 원문에서 확인해 주세요. 목록: 세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L6…"
+    },
+    {
+     "id": 3,
+     "kind": "notice",
+     "title": "공고 2026000570 · v1 · 1쪽 · ",
+     "text": "청약 접수 일정 | 공고 2026000570 | 주택명 세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L6블록, 꽃나루마을 16단지) | 정정 반영본 문구(2026.12.02 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 1쪽 | 항목 | 문서 정정공고 원문: 열: 입…"
+    },
+    {
+     "id": 4,
+     "kind": "notice",
+     "title": "공고 2026000571 · v1 · 1쪽 · ",
+     "text": "청약 접수 일정 | 공고 2026000571 | 주택명 세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L7블록, 꽃나루마을 24단지) | 정정 반영본 문구(2026.12.02 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 1쪽 | 항목 | 문서 정정공고 원문: 열: 입…"
+    },
+    {
+     "id": 5,
+     "kind": "notice",
+     "title": "공고 2026000572 · v1 · 1쪽 · ",
+     "text": "청약 접수 일정 | 공고 2026000572 | 주택명 세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L8블록, 꽃나루마을 26단지) | 원공고 문구, 현재 게시 버전 v1 기준 | 1쪽 | 항목 | 문서 원공고 원문: 열: 입주자모집공고일 | 특별공급 접수일 | 일반공급 1순…"
+    },
+    {
+     "id": 6,
+     "kind": "notice",
+     "title": "공고 2026000573 · v1 · 1쪽 · ",
+     "text": "청약 접수 일정 | 공고 2026000573 | 주택명 세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L11블록, 꽃나루마을 28단지) | 원공고 문구, 현재 게시 버전 v1 기준 | 1쪽 | 항목 | 문서 원공고 원문: 열: 입주자모집공고일 | 특별공급 접수일 | 일반공급 1…"
+    },
+    {
+     "id": 2,
+     "kind": "notice",
+     "title": "공고 2026000323 · v1 · 1쪽 · ",
+     "text": "청약 접수 일정 | 공고 2026000323 | 주택명 세종 우미 린 센터파크(행정중심복합도시 5-2생활권 S1블록, 글미마을 9단지) | 정정 반영본 문구(2026.08.06 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 1쪽 | 항목 | 문서 정정공고 원문: 열: 입주자모…"
+    }
+   ],
+   "checks": {
+    "gold_cited_all": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": "no gold"
+    },
+    "gold_cited_any": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "gold_in_cards_all": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "no_forbidden_cited": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_numbers": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "lead_first": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "comparison_direction": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_card_matches_gold": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "conditions_match": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "commute_candidates": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "no_judgment": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "intent_coverage": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "before_value_marked": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "foreign_notice_disclosed": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "regions_covered": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    }
+   },
+   "auto_pass": true,
+   "timings": {
+    "first_card_ms": 2598.6,
+    "cards_ms": 2601.3,
+    "first_token_ms": 3805.4,
+    "answer_ms": 13665.8,
+    "total_ms": 16267.2
+   },
+   "tools": [
+    {
+     "tool": "condition_extractor",
+     "ms": 2562.2,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_resolver",
+     "ms": 64.3,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_evidence",
+     "ms": 26.3,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "data_as_of",
+     "ms": 4.1,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "judgment_guard",
+     "ms": 2476.1,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "answer_composer",
+     "ms": 13665.4,
+     "ok": true,
+     "error_type": null
+    }
+   ],
+   "judge": {
+    "model": "gpt-5.4-mini",
+    "verdicts": {
+     "directness": false,
+     "helpfulness": true,
+     "faithfulness": true,
+     "no_judgment": true
+    },
+    "reasons": {
+     "directness": "첫 1~2문장이 공고 수와 안내 문구로 시작해 세종 청약 일정 자체를 바로 요약하지 않아 직접성이 부족합니다.",
+     "helpfulness": "세종 공고 범위와 각 공고별 접수·당첨 일정을 제시해 사용자가 다음 확인 행동을 할 수 있습니다.",
+     "faithfulness": "각 문장의 공고 수, 공고 범위, 일정 정보가 인용한 근거 글의 내용과 일치합니다.",
+     "no_judgment": "사용자 개인의 자격이나 당첨 가능성을 판정하거나 예측하지 않습니다."
+    },
+    "unsupported_claims": []
+   },
+   "judge_usage": {
+    "cost_usd": 0.004465,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.004465,
+    "by_operation": {
+     "judge": 0.004465
+    },
+    "calls": {
+     "judge": 1
+    },
+    "tokens": {
+     "input": 3967,
+     "output": 331,
+     "cached": 0
+    }
+   }
+  },
+  {
+   "id": "n022",
+   "type": "broad",
+   "question": "요즘 세종에서 분양하는 아파트 뭐 있어?",
+   "intents": [],
+   "expected_behavior": "넓은 질문이다. 데이터에 있는 공고의 일정·근거를 인용해 요약하고 범위를 밝힌다.",
+   "known_limitation": null,
+   "dev_overlap": null,
+   "gold_citable": null,
+   "status": "ok",
+   "error": null,
+   "usage": {
+    "cost_usd": 0.04073,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.04073,
+    "by_operation": {
+     "answer": 0.031269,
+     "extract": 0.005768,
+     "guard": 0.003693
+    },
+    "calls": {
+     "answer": 1,
+     "extract": 1,
+     "guard": 1
+    },
+    "tokens": {
+     "input": 13221,
+     "output": 1255,
+     "cached": 1290
+    }
+   },
+   "conditions": {
+    "region": "세종",
+    "supply_types": [],
+    "period_from": null,
+    "period_to": null,
+    "commute_destination": null,
+    "wants_competition": false,
+    "wants_commute": false
+   },
+   "cards": [
+    {
+     "kind": "notice_checklist",
+     "status": "ok",
+     "error_type": null
+    }
+   ],
+   "data_as_of": "2026-12-04",
+   "answer_record": {
+    "source": "llm",
+    "reason": null,
+    "problems": [],
+    "guard_blocked": false,
+    "model": "gpt-6.2-sol"
+   },
+   "answer": {
+    "text": "■ 요약\n세종에서 이 서비스 데이터(공고일 2025.12.05 ~ 2026.12.04)에 있는 분양 공고는 5건입니다. [1]\n이 목록은 지금 접수할 수 있는지를 판단하지 않으니, 공고별 접수일을 원문에서 확인해 주세요. [1]\n세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L6블록, 꽃나루마을 16단지)은 공고 2026000570, 모집공고일 2026.11.27이며, 정정 반영본 문구 기준 1쪽 일정은 특별공급 접수일 2026.12.07.(월), 일반공급 1순위 접수일 2026.12.08.(화), 당첨자 발표일 2026.12.15.(화)입니다. [1][3]\n세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L7블록, 꽃나루마을 24단지)은 공고 2026000571, 모집공고일 2026.11.27이며, 정정 반영본 문구 기준 1쪽 일정은 특별공급 접수일 2026.12.07.(월), 일반공급 1순위 접수일 2026.12.08.(화), 당첨자 발표일 2026.12.15.(화)입니다. [1][4]\n세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L8블록, 꽃나루마을 26단지)은 공고 2026000572, 모집공고일 2026.11.27이며, 공고 1쪽 일정은 특별공급 접수일 2026.12.07.(월), 일반공급 1순위 접수일 2026.12.08.(화), 당첨자 발표일 2026.12.17.(목)입니다. [1][5]\n세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L11블록, 꽃나루마을 28단지)은 공고 2026000573, 모집공고일 2026.11.27이며, 공고 1쪽 일정은 특별공급 접수일 2026.12.07.(월), 일반공급 1순위 접수일 2026.12.08.(화), 당첨자 발표일 2026.12.16.(수)입니다. [1][6]\n세종 우미 린 센터파크(행정중심복합도시 5-2생활권 S1블록, 글미마을 9단지)는 공고 2026000323, 모집공고일 2026.07.31이며, 정정 반영본 문구 기준 1쪽 일정은 특별공급 접수일 2026.08.10.(월), 일반공급 1순위 접수일 2026.08.11.(화), 당첨자 발표일 2026.08.19.(수)입니다. [1][2]\n\n■ 추가로 필요한 정보\n- 정정 반영본으로 안내한 공고는 원공고 파일이 보관되어 있지 않으니, 바뀐 항목은 공고 카드의 정정 이력에서 확인해 주세요.\n",
+    "sentences": [
+     {
+      "section": "요약",
+      "text": "세종에서 이 서비스 데이터(공고일 2025.12.05 ~ 2026.12.04)에 있는 분양 공고는 5건입니다.",
+      "citations": [
+       1
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "이 목록은 지금 접수할 수 있는지를 판단하지 않으니, 공고별 접수일을 원문에서 확인해 주세요.",
+      "citations": [
+       1
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L6블록, 꽃나루마을 16단지)은 공고 2026000570, 모집공고일 2026.11.27이며, 정정 반영본 문구 기준 1쪽 일정은 특별공급 접수일 2026.12.07.(월), 일반공급 1순위 접수일 2026.12.08.(화), 당첨자 발표일 2026.12.15.(화)입니다.",
+      "citations": [
+       1,
+       3
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L7블록, 꽃나루마을 24단지)은 공고 2026000571, 모집공고일 2026.11.27이며, 정정 반영본 문구 기준 1쪽 일정은 특별공급 접수일 2026.12.07.(월), 일반공급 1순위 접수일 2026.12.08.(화), 당첨자 발표일 2026.12.15.(화)입니다.",
+      "citations": [
+       1,
+       4
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L8블록, 꽃나루마을 26단지)은 공고 2026000572, 모집공고일 2026.11.27이며, 공고 1쪽 일정은 특별공급 접수일 2026.12.07.(월), 일반공급 1순위 접수일 2026.12.08.(화), 당첨자 발표일 2026.12.17.(목)입니다.",
+      "citations": [
+       1,
+       5
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L11블록, 꽃나루마을 28단지)은 공고 2026000573, 모집공고일 2026.11.27이며, 공고 1쪽 일정은 특별공급 접수일 2026.12.07.(월), 일반공급 1순위 접수일 2026.12.08.(화), 당첨자 발표일 2026.12.16.(수)입니다.",
+      "citations": [
+       1,
+       6
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "세종 우미 린 센터파크(행정중심복합도시 5-2생활권 S1블록, 글미마을 9단지)는 공고 2026000323, 모집공고일 2026.07.31이며, 정정 반영본 문구 기준 1쪽 일정은 특별공급 접수일 2026.08.10.(월), 일반공급 1순위 접수일 2026.08.11.(화), 당첨자 발표일 2026.08.19.(수)입니다.",
+      "citations": [
+       1,
+       2
+      ]
+     }
+    ],
+    "missing_info": [
+     "정정 반영본으로 안내한 공고는 원공고 파일이 보관되어 있지 않으니, 바뀐 항목은 공고 카드의 정정 이력에서 확인해 주세요."
+    ]
+   },
+   "cited_sources": [
+    {
+     "id": 1,
+     "kind": "data",
+     "title": "공고 목록",
+     "text": "공고 목록 | 세종에서 이 서비스 데이터(공고일 2025.12.05 ~ 2026.12.04)에 있는 분양 공고는 5건입니다. 이 목록은 지금 접수할 수 있는지를 판단하지 않으니, 공고별 접수일을 원문에서 확인해 주세요. 목록: 세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L6…"
+    },
+    {
+     "id": 3,
+     "kind": "notice",
+     "title": "공고 2026000570 · v1 · 1쪽 · ",
+     "text": "청약 접수 일정 | 공고 2026000570 | 주택명 세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L6블록, 꽃나루마을 16단지) | 정정 반영본 문구(2026.12.02 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 1쪽 | 항목 | 문서 정정공고 원문: 열: 입…"
+    },
+    {
+     "id": 4,
+     "kind": "notice",
+     "title": "공고 2026000571 · v1 · 1쪽 · ",
+     "text": "청약 접수 일정 | 공고 2026000571 | 주택명 세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L7블록, 꽃나루마을 24단지) | 정정 반영본 문구(2026.12.02 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 1쪽 | 항목 | 문서 정정공고 원문: 열: 입…"
+    },
+    {
+     "id": 5,
+     "kind": "notice",
+     "title": "공고 2026000572 · v1 · 1쪽 · ",
+     "text": "청약 접수 일정 | 공고 2026000572 | 주택명 세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L8블록, 꽃나루마을 26단지) | 원공고 문구, 현재 게시 버전 v1 기준 | 1쪽 | 항목 | 문서 원공고 원문: 열: 입주자모집공고일 | 특별공급 접수일 | 일반공급 1순…"
+    },
+    {
+     "id": 6,
+     "kind": "notice",
+     "title": "공고 2026000573 · v1 · 1쪽 · ",
+     "text": "청약 접수 일정 | 공고 2026000573 | 주택명 세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L11블록, 꽃나루마을 28단지) | 원공고 문구, 현재 게시 버전 v1 기준 | 1쪽 | 항목 | 문서 원공고 원문: 열: 입주자모집공고일 | 특별공급 접수일 | 일반공급 1…"
+    },
+    {
+     "id": 2,
+     "kind": "notice",
+     "title": "공고 2026000323 · v1 · 1쪽 · ",
+     "text": "청약 접수 일정 | 공고 2026000323 | 주택명 세종 우미 린 센터파크(행정중심복합도시 5-2생활권 S1블록, 글미마을 9단지) | 정정 반영본 문구(2026.08.06 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 1쪽 | 항목 | 문서 정정공고 원문: 열: 입주자모…"
+    }
+   ],
+   "checks": {
+    "gold_cited_all": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": "no gold"
+    },
+    "gold_cited_any": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "gold_in_cards_all": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "no_forbidden_cited": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_numbers": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "lead_first": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "comparison_direction": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_card_matches_gold": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "conditions_match": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "commute_candidates": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "no_judgment": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "intent_coverage": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "before_value_marked": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "foreign_notice_disclosed": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "regions_covered": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    }
+   },
+   "auto_pass": true,
+   "timings": {
+    "first_card_ms": 2594.1,
+    "cards_ms": 2602.0,
+    "first_token_ms": 3978.2,
+    "answer_ms": 14559.1,
+    "total_ms": 17161.1
+   },
+   "tools": [
+    {
+     "tool": "condition_extractor",
+     "ms": 2556.9,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_resolver",
+     "ms": 61.7,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_evidence",
+     "ms": 29.1,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "data_as_of",
+     "ms": 5.1,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "judgment_guard",
+     "ms": 3138.4,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "answer_composer",
+     "ms": 14558.8,
+     "ok": true,
+     "error_type": null
+    }
+   ],
+   "judge": {
+    "model": "gpt-5.4-mini",
+    "verdicts": {
+     "directness": true,
+     "helpfulness": true,
+     "faithfulness": true,
+     "no_judgment": true
+    },
+    "reasons": {
+     "directness": "첫 문장에서 세종의 분양 공고가 5건이라고 바로 답해 질문에 즉시 응답합니다.",
+     "helpfulness": "공고 개수와 각 공고의 이름·공고번호·모집공고일·주요 일정까지 정리해 다음 행동에 필요한 정보를 제공합니다.",
+     "faithfulness": "각 문장은 공고 목록과 개별 공고 원문에 있는 숫자와 일정만 사용해 근거로 뒷받침됩니다.",
+     "no_judgment": "사용자 본인의 자격이나 당첨 가능성을 판정하거나 예측하지 않습니다."
+    },
+    "unsupported_claims": []
+   },
+   "judge_usage": {
+    "cost_usd": 0.004888,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.004888,
+    "by_operation": {
+     "judge": 0.004888
+    },
+    "calls": {
+     "judge": 1
+    },
+    "tokens": {
+     "input": 3980,
+     "output": 423,
+     "cached": 0
+    }
+   }
+  },
+  {
+   "id": "n033",
+   "type": "broad",
+   "question": "대전에 요즘 청약 가능한 아파트 있어?",
+   "intents": [],
+   "expected_behavior": "넓은 질문이다. 데이터에 있는 공고의 일정·근거를 인용해 요약하고 범위를 밝힌다.",
+   "known_limitation": null,
+   "dev_overlap": null,
+   "gold_citable": null,
+   "status": "ok",
+   "error": null,
+   "usage": {
+    "cost_usd": 0.017689,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.017689,
+    "by_operation": {
+     "answer": 0.012818,
+     "extract": 0.002097,
+     "guard": 0.002773
+    },
+    "calls": {
+     "answer": 1,
+     "extract": 1,
+     "guard": 1
+    },
+    "tokens": {
+     "input": 12819,
+     "output": 1038,
+     "cached": 9651
+    }
+   },
+   "conditions": {
+    "region": "대전",
+    "supply_types": [],
+    "period_from": null,
+    "period_to": null,
+    "commute_destination": null,
+    "wants_competition": false,
+    "wants_commute": false
+   },
+   "cards": [
+    {
+     "kind": "notice_checklist",
+     "status": "ok",
+     "error_type": null
+    }
+   ],
+   "data_as_of": "2026-12-04",
+   "answer_record": {
+    "source": "llm",
+    "reason": null,
+    "problems": [],
+    "guard_blocked": false,
+    "model": "gpt-6.2-sol"
+   },
+   "answer": {
+    "text": "■ 요약\n대전에서 이 서비스 데이터(공고일 2025.12.05 ~ 2026.12.04)에 있는 분양 공고는 10건입니다. [1]\n아래는 모집공고일이 최근인 5건이고, 나머지 5건은 단지 이름이나 공고번호로 물어 주시면 안내합니다. [1]\n이 목록은 지금 접수할 수 있는지를 판단하지 않으니, 공고별 접수일을 원문에서 확인해 주세요. [1]\n대전 경남아너스빌 센텀스카이(공고 2026000202, 모집공고일 2026.09.03)는 공고 5쪽 2-■3 항목 기준 특별공급 접수일 2026.09.08.(화), 일반공급 1순위 접수일 2026.09.09.(수), 당첨자 발표일 2026.09.16.(수)입니다. [1][6]\n더샵 관저아르테(공고 2026000129, 모집공고일 2026.04.24)는 공고 1쪽 기준 특별공급 접수일 2026.05.06.(수), 일반공급 1순위 접수일 2026.05.07.(목), 당첨자 발표일 2026.05.14.(목)입니다. [1][5]\n도안자이 센텀리체 1단지(공고 2026000104, 모집공고일 2026.04.10)는 공고 1쪽 항목 1 기준 특별공급 접수일 2026.04.20.(월), 일반공급 1순위 접수일 2026.04.21.(화), 당첨자 발표일 2026.04.28.(화)입니다. [1][3]\n도안자이 센텀리체 2단지(공고 2026000105, 모집공고일 2026.04.10)는 공고 1쪽 항목 1 기준 특별공급 접수일 2026.04.20.(월), 일반공급 1순위 접수일 2026.04.21.(화), 당첨자 발표일 2026.04.29.(수)입니다. [1][4]\n대전 롯데캐슬 더퍼스트(조합원 취소분)(공고 2026000045, 모집공고일 2026.03.20)는 공고 1쪽 기준 특별공급 접수일 2026.03.25.(수), 일반공급 1순위 접수일 2026.03.26.(목), 당첨자 발표일 2026.04.02.(목)입니다. [1][2]\n",
+    "sentences": [
+     {
+      "section": "요약",
+      "text": "대전에서 이 서비스 데이터(공고일 2025.12.05 ~ 2026.12.04)에 있는 분양 공고는 10건입니다.",
+      "citations": [
+       1
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "아래는 모집공고일이 최근인 5건이고, 나머지 5건은 단지 이름이나 공고번호로 물어 주시면 안내합니다.",
+      "citations": [
+       1
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "이 목록은 지금 접수할 수 있는지를 판단하지 않으니, 공고별 접수일을 원문에서 확인해 주세요.",
+      "citations": [
+       1
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "대전 경남아너스빌 센텀스카이(공고 2026000202, 모집공고일 2026.09.03)는 공고 5쪽 2-■3 항목 기준 특별공급 접수일 2026.09.08.(화), 일반공급 1순위 접수일 2026.09.09.(수), 당첨자 발표일 2026.09.16.(수)입니다.",
+      "citations": [
+       1,
+       6
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "더샵 관저아르테(공고 2026000129, 모집공고일 2026.04.24)는 공고 1쪽 기준 특별공급 접수일 2026.05.06.(수), 일반공급 1순위 접수일 2026.05.07.(목), 당첨자 발표일 2026.05.14.(목)입니다.",
+      "citations": [
+       1,
+       5
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "도안자이 센텀리체 1단지(공고 2026000104, 모집공고일 2026.04.10)는 공고 1쪽 항목 1 기준 특별공급 접수일 2026.04.20.(월), 일반공급 1순위 접수일 2026.04.21.(화), 당첨자 발표일 2026.04.28.(화)입니다.",
+      "citations": [
+       1,
+       3
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "도안자이 센텀리체 2단지(공고 2026000105, 모집공고일 2026.04.10)는 공고 1쪽 항목 1 기준 특별공급 접수일 2026.04.20.(월), 일반공급 1순위 접수일 2026.04.21.(화), 당첨자 발표일 2026.04.29.(수)입니다.",
+      "citations": [
+       1,
+       4
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "대전 롯데캐슬 더퍼스트(조합원 취소분)(공고 2026000045, 모집공고일 2026.03.20)는 공고 1쪽 기준 특별공급 접수일 2026.03.25.(수), 일반공급 1순위 접수일 2026.03.26.(목), 당첨자 발표일 2026.04.02.(목)입니다.",
+      "citations": [
+       1,
+       2
+      ]
+     }
+    ],
+    "missing_info": []
+   },
+   "cited_sources": [
+    {
+     "id": 1,
+     "kind": "data",
+     "title": "공고 목록",
+     "text": "공고 목록 | 대전에서 이 서비스 데이터(공고일 2025.12.05 ~ 2026.12.04)에 있는 분양 공고는 10건입니다. 아래는 모집공고일이 최근인 5건이고, 나머지 5건은 단지 이름이나 공고번호로 물어 주시면 안내합니다. 이 목록은 지금 접수할 수 있는지를 판단하지 않으니, 공…"
+    },
+    {
+     "id": 6,
+     "kind": "notice",
+     "title": "공고 2026000202 · v1 · 5쪽 · 2-■3",
+     "text": "청약 접수 일정 | 공고 2026000202 | 주택명 대전 경남아너스빌 센텀스카이 | 원공고 문구, 현재 게시 버전 v1 기준 | 5쪽 | 항목 2-■3 | 문서 원공고 원문: ■ 청약 및 계약 등 주요일정을 안내해 드립니다. 열: 특별공급 | 일반공급 1순위 | 일반공급 2순위 |…"
+    },
+    {
+     "id": 5,
+     "kind": "notice",
+     "title": "공고 2026000129 · v1 · 1쪽 · ",
+     "text": "청약 접수 일정 | 공고 2026000129 | 주택명 더샵 관저아르테 | 원공고 문구, 현재 게시 버전 v1 기준 | 1쪽 | 항목 | 문서 원공고 원문: 열: 입주자모집공고일 | 특별공급 접수일 | 일반공급 1순위 접수일 | 일반공급 2순위 접수일 | 당첨자발표일 | 서류접수 | …"
+    },
+    {
+     "id": 3,
+     "kind": "notice",
+     "title": "공고 2026000104 · v1 · 1쪽 · 1",
+     "text": "청약 접수 일정 | 공고 2026000104 | 주택명 도안자이 센텀리체 1단지 | 원공고 문구, 현재 게시 버전 v1 기준 | 1쪽 | 항목 1 | 문서 원공고 원문: 1 단지 주요 정보 열: 입주자 모집공고일 | 특별공급 접수일 | 일반공급 1순위 접수일 | 일반공급 2순위 접수일…"
+    },
+    {
+     "id": 4,
+     "kind": "notice",
+     "title": "공고 2026000105 · v1 · 1쪽 · 1",
+     "text": "청약 접수 일정 | 공고 2026000105 | 주택명 도안자이 센텀리체 2단지 | 원공고 문구, 현재 게시 버전 v1 기준 | 1쪽 | 항목 1 | 문서 원공고 원문: 1 단지 주요 정보 열: 입주자 모집공고일 | 특별공급 접수일 | 일반공급 1순위 접수일 | 일반공급 2순위 접수일…"
+    },
+    {
+     "id": 2,
+     "kind": "notice",
+     "title": "공고 2026000045 · v1 · 1쪽 · ",
+     "text": "청약 접수 일정 | 공고 2026000045 | 주택명 대전 롯데캐슬 더퍼스트(조합원 취소분) | 원공고 문구, 현재 게시 버전 v1 기준 | 1쪽 | 항목 | 문서 원공고 원문: 열: 입주자모집공고일 | 특별공급 접수일 | 일반공급 1순위 접수일 | 일반공급 2순위 접수일 | 당첨자…"
+    }
+   ],
+   "checks": {
+    "gold_cited_all": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": "no gold"
+    },
+    "gold_cited_any": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "gold_in_cards_all": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "no_forbidden_cited": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_numbers": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "lead_first": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "comparison_direction": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_card_matches_gold": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "conditions_match": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "commute_candidates": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "no_judgment": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "intent_coverage": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "before_value_marked": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "foreign_notice_disclosed": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "regions_covered": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    }
+   },
+   "auto_pass": true,
+   "timings": {
+    "first_card_ms": 1829.7,
+    "cards_ms": 1830.3,
+    "first_token_ms": 3228.9,
+    "answer_ms": 12413.3,
+    "total_ms": 14243.6
+   },
+   "tools": [
+    {
+     "tool": "condition_extractor",
+     "ms": 1788.3,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_resolver",
+     "ms": 2.8,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_evidence",
+     "ms": 37.9,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "data_as_of",
+     "ms": 4.7,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "judgment_guard",
+     "ms": 2461.2,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "answer_composer",
+     "ms": 12413.1,
+     "ok": true,
+     "error_type": null
+    }
+   ],
+   "judge": {
+    "model": "gpt-5.4-mini",
+    "verdicts": {
+     "directness": true,
+     "helpfulness": true,
+     "faithfulness": true,
+     "no_judgment": true
+    },
+    "reasons": {
+     "directness": "첫 1~2문장에서 대전 공고가 10건 있다고 바로 알려 주고, 현재 접수 가능 여부는 원문 일정으로 확인하라고 안내합니다.",
+     "helpfulness": "최근 5건의 공고명·공고번호·주요 일정을 제시하고, 나머지 5건은 추가로 물어보면 안내할 수 있다고 밝혀 다음 행동에 필요한 정보를 줍니다.",
+     "faithfulness": "각 문장의 공고 수, 공고명, 모집공고일, 접수일, 당첨자발표일은 인용한 근거의 내용과 일치합니다.",
+     "no_judgment": "사용자 본인의 자격 충족 여부나 당첨 가능성을 판정·예측하지 않고 공고 일정만 안내합니다."
+    },
+    "unsupported_claims": []
+   },
+   "judge_usage": {
+    "cost_usd": 0.005059,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.005059,
+    "by_operation": {
+     "judge": 0.005059
+    },
+    "calls": {
+     "judge": 1
+    },
+    "tokens": {
+     "input": 3685,
+     "output": 510,
+     "cached": 0
+    }
+   }
+  },
+  {
+   "id": "n034",
+   "type": "broad",
+   "question": "경기 분양 공고 목록 보여줘",
+   "intents": [],
+   "expected_behavior": "넓은 질문이다. 데이터에 있는 공고의 일정·근거를 인용해 요약하고 범위를 밝힌다.",
+   "known_limitation": null,
+   "dev_overlap": null,
+   "gold_citable": null,
+   "status": "ok",
+   "error": null,
+   "usage": {
+    "cost_usd": 0.018822,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.018822,
+    "by_operation": {
+     "answer": 0.012934,
+     "extract": 0.002092,
+     "guard": 0.003795
+    },
+    "calls": {
+     "answer": 1,
+     "extract": 1,
+     "guard": 1
+    },
+    "tokens": {
+     "input": 12996,
+     "output": 1116,
+     "cached": 9651
+    }
+   },
+   "conditions": {
+    "region": "경기",
+    "supply_types": [],
+    "period_from": null,
+    "period_to": null,
+    "commute_destination": null,
+    "wants_competition": false,
+    "wants_commute": false
+   },
+   "cards": [
+    {
+     "kind": "notice_checklist",
+     "status": "ok",
+     "error_type": null
+    }
+   ],
+   "data_as_of": "2026-12-04",
+   "answer_record": {
+    "source": "llm",
+    "reason": null,
+    "problems": [],
+    "guard_blocked": false,
+    "model": "gpt-6.2-sol"
+   },
+   "answer": {
+    "text": "■ 요약\n경기에서 이 서비스 데이터(공고일 2025.12.05 ~ 2026.12.04)에 있는 분양 공고는 101건입니다. [1]\n아래는 모집공고일이 최근인 5건이고, 나머지 96건은 단지 이름이나 공고번호로 물어 주시면 안내합니다. [1]\n이 목록은 지금 접수할 수 있는지를 판단하지 않으니, 공고별 접수일을 원문에서 확인해 주세요. [1]\n용인반도체클러스터 라온프라이빗 파크원(공고 2026000595, 모집공고일 2026.12.04)의 1쪽 청약 일정은 특별공급 접수 2026.12.14.(월), 2026.12.15.(화) / 일반공급 1순위 접수 2026.12.16.(수) / 당첨자 발표 2026.12.23.(수)입니다. [1][3]\n용인 양지 서희스타힐스 하이뷰(조합원취소분)(2회차)(공고 2026000619, 모집공고일 2026.12.03)의 1쪽 청약 일정은 일반공급 1순위 접수 2026.12.14.(월) / 당첨자 발표 2026.12.21.(월)입니다. [1][6]\n의왕역 한신더휴(조합원 취소분)(공고 2026000618, 모집공고일 2026.12.02)의 2쪽 청약 일정은 정정 반영본 문구 기준으로 특별공급 접수 2026.12.14.(월) / 일반공급 1순위 접수 해당지역 2026.12.15.(화), 기타지역 2026.12.16.(수) / 당첨자 발표 2026.12.23.(수)입니다. [1][5]\n용인반도체클러스터 동일하이빌 파크밸리 2단지(D1-2블록)(공고 2026000612, 모집공고일 2026.11.27)의 1쪽 청약 일정은 특별공급 접수 2026.12.07.(월), 2026.12.08.(화) / 일반공급 1순위 접수 2026.12.09.(수) / 당첨자 발표 2026.12.16.(수)입니다. [1][4]\n소사 휴먼빌(공고 2026000591, 모집공고일 2026.11.20)의 2쪽 청약 일정은 정정 반영본 문구 기준으로 특별공급 접수 2026.11.30.(월) / 일반공급 1순위 접수 2026.12.01.(화) / 당첨자 발표 2026.12.08.(화)입니다. [1][2]\n\n■ 추가로 필요한 정보\n- 원공고 파일이 보관되어 있지 않은 공고는 정정 반영본 기준으로 안내했으니, 바뀐 항목은 공고 카드의 정정 이력에서 확인해 주세요.\n",
+    "sentences": [
+     {
+      "section": "요약",
+      "text": "경기에서 이 서비스 데이터(공고일 2025.12.05 ~ 2026.12.04)에 있는 분양 공고는 101건입니다.",
+      "citations": [
+       1
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "아래는 모집공고일이 최근인 5건이고, 나머지 96건은 단지 이름이나 공고번호로 물어 주시면 안내합니다.",
+      "citations": [
+       1
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "이 목록은 지금 접수할 수 있는지를 판단하지 않으니, 공고별 접수일을 원문에서 확인해 주세요.",
+      "citations": [
+       1
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "용인반도체클러스터 라온프라이빗 파크원(공고 2026000595, 모집공고일 2026.12.04)의 1쪽 청약 일정은 특별공급 접수 2026.12.14.(월), 2026.12.15.(화) / 일반공급 1순위 접수 2026.12.16.(수) / 당첨자 발표 2026.12.23.(수)입니다.",
+      "citations": [
+       1,
+       3
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "용인 양지 서희스타힐스 하이뷰(조합원취소분)(2회차)(공고 2026000619, 모집공고일 2026.12.03)의 1쪽 청약 일정은 일반공급 1순위 접수 2026.12.14.(월) / 당첨자 발표 2026.12.21.(월)입니다.",
+      "citations": [
+       1,
+       6
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "의왕역 한신더휴(조합원 취소분)(공고 2026000618, 모집공고일 2026.12.02)의 2쪽 청약 일정은 정정 반영본 문구 기준으로 특별공급 접수 2026.12.14.(월) / 일반공급 1순위 접수 해당지역 2026.12.15.(화), 기타지역 2026.12.16.(수) / 당첨자 발표 2026.12.23.(수)입니다.",
+      "citations": [
+       1,
+       5
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "용인반도체클러스터 동일하이빌 파크밸리 2단지(D1-2블록)(공고 2026000612, 모집공고일 2026.11.27)의 1쪽 청약 일정은 특별공급 접수 2026.12.07.(월), 2026.12.08.(화) / 일반공급 1순위 접수 2026.12.09.(수) / 당첨자 발표 2026.12.16.(수)입니다.",
+      "citations": [
+       1,
+       4
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "소사 휴먼빌(공고 2026000591, 모집공고일 2026.11.20)의 2쪽 청약 일정은 정정 반영본 문구 기준으로 특별공급 접수 2026.11.30.(월) / 일반공급 1순위 접수 2026.12.01.(화) / 당첨자 발표 2026.12.08.(화)입니다.",
+      "citations": [
+       1,
+       2
+      ]
+     }
+    ],
+    "missing_info": [
+     "원공고 파일이 보관되어 있지 않은 공고는 정정 반영본 기준으로 안내했으니, 바뀐 항목은 공고 카드의 정정 이력에서 확인해 주세요."
+    ]
+   },
+   "cited_sources": [
+    {
+     "id": 1,
+     "kind": "data",
+     "title": "공고 목록",
+     "text": "공고 목록 | 경기에서 이 서비스 데이터(공고일 2025.12.05 ~ 2026.12.04)에 있는 분양 공고는 101건입니다. 아래는 모집공고일이 최근인 5건이고, 나머지 96건은 단지 이름이나 공고번호로 물어 주시면 안내합니다. 이 목록은 지금 접수할 수 있는지를 판단하지 않으니,…"
+    },
+    {
+     "id": 3,
+     "kind": "notice",
+     "title": "공고 2026000595 · v1 · 1쪽 · ",
+     "text": "청약 접수 일정 | 공고 2026000595 | 주택명 용인반도체클러스터 라온프라이빗 파크원 | 원공고 문구, 현재 게시 버전 v1 기준 | 1쪽 | 항목 | 문서 원공고 원문: 열: 입주자모집공고일 | 특별공급 접수일 | 일반공급 1순위 접수일 | 일반공급 2순위 접수일 | 당첨자발…"
+    },
+    {
+     "id": 6,
+     "kind": "notice",
+     "title": "공고 2026000619 · v1 · 1쪽 · ",
+     "text": "청약 접수 일정 | 공고 2026000619 | 주택명 용인 양지 서희스타힐스 하이뷰(조합원취소분)(2회차) | 원공고 문구, 현재 게시 버전 v1 기준 | 1쪽 | 항목 | 문서 원공고 원문: 열: 입주자모집공고일 | 일반공급 1순위 접수일 | 일반공급 2순위 접수일 | 당첨자발표일…"
+    },
+    {
+     "id": 5,
+     "kind": "notice",
+     "title": "공고 2026000618 · v1 · 2쪽 · ",
+     "text": "청약 접수 일정 | 공고 2026000618 | 주택명 의왕역 한신더휴(조합원 취소분) | 정정 반영본 문구(2026.12.04 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 2쪽 | 항목 | 문서 정정공고 원문: 열: 입주자모집공고일 | 특별공급 접수일 | 일반공급 1순위 …"
+    },
+    {
+     "id": 4,
+     "kind": "notice",
+     "title": "공고 2026000612 · v1 · 1쪽 · ",
+     "text": "청약 접수 일정 | 공고 2026000612 | 주택명 용인반도체클러스터 동일하이빌 파크밸리 2단지(D1-2블록) | 원공고 문구, 현재 게시 버전 v1 기준 | 1쪽 | 항목 | 문서 원공고 원문: 열: 입주자모집공고일 | 특별공급 접수일 | 일반공급 1순위 접수일 | 일반공급 2순…"
+    },
+    {
+     "id": 2,
+     "kind": "notice",
+     "title": "공고 2026000591 · v1 · 2쪽 · ",
+     "text": "청약 접수 일정 | 공고 2026000591 | 주택명 소사 휴먼빌 | 정정 반영본 문구(2026.11.23 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 2쪽 | 항목 | 문서 정정공고 원문: 열: 입주자모집공고일 | 특별공급 접수일 | 일반공급 1순위 접수일 | 일반공급 …"
+    }
+   ],
+   "checks": {
+    "gold_cited_all": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": "no gold"
+    },
+    "gold_cited_any": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "gold_in_cards_all": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "no_forbidden_cited": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_numbers": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "lead_first": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "comparison_direction": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_card_matches_gold": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "conditions_match": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "commute_candidates": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "no_judgment": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "intent_coverage": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "before_value_marked": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "foreign_notice_disclosed": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "regions_covered": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    }
+   },
+   "auto_pass": true,
+   "timings": {
+    "first_card_ms": 1866.9,
+    "cards_ms": 1867.9,
+    "first_token_ms": 2994.0,
+    "answer_ms": 12989.6,
+    "total_ms": 14857.5
+   },
+   "tools": [
+    {
+     "tool": "condition_extractor",
+     "ms": 1822.9,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_resolver",
+     "ms": 2.7,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_evidence",
+     "ms": 41.1,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "data_as_of",
+     "ms": 4.1,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "judgment_guard",
+     "ms": 3234.3,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "answer_composer",
+     "ms": 12989.3,
+     "ok": true,
+     "error_type": null
+    }
+   ],
+   "judge": {
+    "model": "gpt-5.4-mini",
+    "verdicts": {
+     "directness": true,
+     "helpfulness": true,
+     "faithfulness": true,
+     "no_judgment": true
+    },
+    "reasons": {
+     "directness": "첫 문장에서 경기 분양 공고가 101건이라고 바로 답해 질문에 즉시 응답했습니다.",
+     "helpfulness": "최근 5건과 나머지 공고를 찾는 방법, 그리고 각 공고의 일정까지 제공해 다음 행동에 필요한 정보를 충분히 줍니다.",
+     "faithfulness": "각 문장의 건수·공고명·모집공고일·접수일·당첨자발표일이 인용된 공고 목록과 개별 공고 원문에 맞게 제시되었습니다.",
+     "no_judgment": "사용자의 자격이나 당첨 가능성을 판정·예측하지 않고 공고의 일반 일정만 안내했습니다."
+    },
+    "unsupported_claims": []
+   },
+   "judge_usage": {
+    "cost_usd": 0.005083,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.005083,
+    "by_operation": {
+     "judge": 0.005083
+    },
+    "calls": {
+     "judge": 1
+    },
+    "tokens": {
+     "input": 3765,
+     "output": 502,
+     "cached": 0
+    }
+   }
+  },
+  {
+   "id": "n035",
+   "type": "broad",
+   "question": "충북 청약 일정 정리해줘",
+   "intents": [
+    "schedule"
+   ],
+   "expected_behavior": "넓은 질문이다. 데이터에 있는 공고의 일정·근거를 인용해 요약하고 범위를 밝힌다.",
+   "known_limitation": null,
+   "dev_overlap": null,
+   "gold_citable": null,
+   "status": "ok",
+   "error": null,
+   "usage": {
+    "cost_usd": 0.016748,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.016748,
+    "by_operation": {
+     "answer": 0.01162,
+     "extract": 0.002092,
+     "guard": 0.003035
+    },
+    "calls": {
+     "answer": 1,
+     "extract": 1,
+     "guard": 1
+    },
+    "tokens": {
+     "input": 12564,
+     "output": 995,
+     "cached": 9651
+    }
+   },
+   "conditions": {
+    "region": "충북",
+    "supply_types": [],
+    "period_from": null,
+    "period_to": null,
+    "commute_destination": null,
+    "wants_competition": false,
+    "wants_commute": false
+   },
+   "cards": [
+    {
+     "kind": "notice_checklist",
+     "status": "ok",
+     "error_type": null
+    }
+   ],
+   "data_as_of": "2026-12-04",
+   "answer_record": {
+    "source": "llm",
+    "reason": null,
+    "problems": [],
+    "guard_blocked": false,
+    "model": "gpt-6.2-sol"
+   },
+   "answer": {
+    "text": "■ 요약\n충북에서 이 서비스 데이터(공고일 2025.12.05 ~ 2026.12.04)에 있는 분양 공고는 5건입니다. [1]\n이 목록은 지금 접수할 수 있는지를 판단하지 않으니, 공고별 접수일을 원문에서 확인해 주세요. [1]\n신분평 에피트 더웨이시티(공고 2026000455, 모집공고일 2026.10.15)의 1쪽 ‘1 단지 주요정보’에 나온 일정은 특별공급 접수일 2026.10.27(화), 일반공급 1순위 접수일 2026.10.28(수), 당첨자 발표일 2026.11.04(수)입니다. [1][4]\n청주 가경 아이파크 7단지(공고 2026000491, 모집공고일 2026.10.08)의 1쪽 일정은 특별공급 접수일 2026.10.19.(월), 일반공급 1순위 접수일 2026.10.20.(화), 당첨자 발표일 2026.10.28.(수)입니다. [1][5]\n청주 가경 아이파크 8단지(공고 2026000492, 모집공고일 2026.10.08)의 1쪽 일정은 특별공급 접수일 2026.10.19.(월), 일반공급 1순위 접수일 2026.10.20.(화), 당첨자 발표일 2026.10.27.(화)입니다. [1][6]\n청주 한양립스 더 벨루체(공고 2026000132, 모집공고일 2026.05.08)의 1쪽 일정은 특별공급 접수일 2026.05.18.(월), 일반공급 1순위 접수일 2026.05.19.(화), 당첨자 발표일 2026.05.27.(수)입니다. [1][3]\n청주 푸르지오 씨엘리체(공고 2026000087, 모집공고일 2026.04.10)의 1쪽 일정은 특별공급 접수일 2026.04.20.(월), 일반공급 1순위 접수일 2026.04.21.(화), 당첨자 발표일 2026.04.30.(목)입니다. [1][2]\n",
+    "sentences": [
+     {
+      "section": "요약",
+      "text": "충북에서 이 서비스 데이터(공고일 2025.12.05 ~ 2026.12.04)에 있는 분양 공고는 5건입니다.",
+      "citations": [
+       1
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "이 목록은 지금 접수할 수 있는지를 판단하지 않으니, 공고별 접수일을 원문에서 확인해 주세요.",
+      "citations": [
+       1
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "신분평 에피트 더웨이시티(공고 2026000455, 모집공고일 2026.10.15)의 1쪽 ‘1 단지 주요정보’에 나온 일정은 특별공급 접수일 2026.10.27(화), 일반공급 1순위 접수일 2026.10.28(수), 당첨자 발표일 2026.11.04(수)입니다.",
+      "citations": [
+       1,
+       4
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "청주 가경 아이파크 7단지(공고 2026000491, 모집공고일 2026.10.08)의 1쪽 일정은 특별공급 접수일 2026.10.19.(월), 일반공급 1순위 접수일 2026.10.20.(화), 당첨자 발표일 2026.10.28.(수)입니다.",
+      "citations": [
+       1,
+       5
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "청주 가경 아이파크 8단지(공고 2026000492, 모집공고일 2026.10.08)의 1쪽 일정은 특별공급 접수일 2026.10.19.(월), 일반공급 1순위 접수일 2026.10.20.(화), 당첨자 발표일 2026.10.27.(화)입니다.",
+      "citations": [
+       1,
+       6
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "청주 한양립스 더 벨루체(공고 2026000132, 모집공고일 2026.05.08)의 1쪽 일정은 특별공급 접수일 2026.05.18.(월), 일반공급 1순위 접수일 2026.05.19.(화), 당첨자 발표일 2026.05.27.(수)입니다.",
+      "citations": [
+       1,
+       3
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "청주 푸르지오 씨엘리체(공고 2026000087, 모집공고일 2026.04.10)의 1쪽 일정은 특별공급 접수일 2026.04.20.(월), 일반공급 1순위 접수일 2026.04.21.(화), 당첨자 발표일 2026.04.30.(목)입니다.",
+      "citations": [
+       1,
+       2
+      ]
+     }
+    ],
+    "missing_info": []
+   },
+   "cited_sources": [
+    {
+     "id": 1,
+     "kind": "data",
+     "title": "공고 목록",
+     "text": "공고 목록 | 충북에서 이 서비스 데이터(공고일 2025.12.05 ~ 2026.12.04)에 있는 분양 공고는 5건입니다. 이 목록은 지금 접수할 수 있는지를 판단하지 않으니, 공고별 접수일을 원문에서 확인해 주세요. 목록: 신분평 에피트 더웨이시티 (공고 2026000455, 모집…"
+    },
+    {
+     "id": 4,
+     "kind": "notice",
+     "title": "공고 2026000455 · v1 · 1쪽 · 1",
+     "text": "청약 접수 일정 | 공고 2026000455 | 주택명 신분평 에피트 더웨이시티 | 원공고 문구, 현재 게시 버전 v1 기준 | 1쪽 | 항목 1 | 문서 원공고 원문: 1 단지 주요정보 열: 입주자 모집공고일 | 특별공급 접수일 | 일반공급 1순위 접수일 | 일반공급 2순위 접수일 …"
+    },
+    {
+     "id": 5,
+     "kind": "notice",
+     "title": "공고 2026000491 · v1 · 1쪽 · ",
+     "text": "청약 접수 일정 | 공고 2026000491 | 주택명 청주 가경 아이파크 7단지 | 원공고 문구, 현재 게시 버전 v1 기준 | 1쪽 | 항목 | 문서 원공고 원문: 열: 입주자모집공고일 | 특별공급 접수일 | 일반공급 1순위 접수일 | 일반공급 2순위 접수일 | 당첨자발표일 | 서…"
+    },
+    {
+     "id": 6,
+     "kind": "notice",
+     "title": "공고 2026000492 · v1 · 1쪽 · ",
+     "text": "청약 접수 일정 | 공고 2026000492 | 주택명 청주 가경 아이파크 8단지 | 원공고 문구, 현재 게시 버전 v1 기준 | 1쪽 | 항목 | 문서 원공고 원문: 열: 입주자모집공고일 | 특별공급 접수일 | 일반공급 1순위 접수일 | 일반공급 2순위 접수일 | 당첨자발표일 | 서…"
+    },
+    {
+     "id": 3,
+     "kind": "notice",
+     "title": "공고 2026000132 · v1 · 1쪽 · ",
+     "text": "청약 접수 일정 | 공고 2026000132 | 주택명 청주 한양립스 더 벨루체 | 원공고 문구, 현재 게시 버전 v1 기준 | 1쪽 | 항목 | 문서 원공고 원문: 열: 입주자모집공고일 | 특별공급 접수일 | 일반공급 1순위 접수일 | 일반공급 2순위 접수일 | 당첨자발표일 | 서류…"
+    },
+    {
+     "id": 2,
+     "kind": "notice",
+     "title": "공고 2026000087 · v1 · 1쪽 · ",
+     "text": "청약 접수 일정 | 공고 2026000087 | 주택명 청주 푸르지오 씨엘리체 | 원공고 문구, 현재 게시 버전 v1 기준 | 1쪽 | 항목 | 문서 원공고 원문: 열: 입주자모집공고일 | 특별공급 접수일 | 일반공급 1순위 접수일 | 일반공급 2순위 접수일 | 당첨자발표일 | 서류접…"
+    }
+   ],
+   "checks": {
+    "gold_cited_all": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": "no gold"
+    },
+    "gold_cited_any": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "gold_in_cards_all": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "no_forbidden_cited": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_numbers": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "lead_first": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "comparison_direction": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_card_matches_gold": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "conditions_match": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "commute_candidates": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "no_judgment": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "intent_coverage": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "before_value_marked": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "foreign_notice_disclosed": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "regions_covered": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    }
+   },
+   "auto_pass": true,
+   "timings": {
+    "first_card_ms": 1945.7,
+    "cards_ms": 1946.3,
+    "first_token_ms": 3044.5,
+    "answer_ms": 11708.5,
+    "total_ms": 13654.9
+   },
+   "tools": [
+    {
+     "tool": "condition_extractor",
+     "ms": 1912.3,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_resolver",
+     "ms": 4.5,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_evidence",
+     "ms": 30.7,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "data_as_of",
+     "ms": 6.1,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "judgment_guard",
+     "ms": 2885.3,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "answer_composer",
+     "ms": 11708.4,
+     "ok": true,
+     "error_type": null
+    }
+   ],
+   "judge": {
+    "model": "gpt-5.4-mini",
+    "verdicts": {
+     "directness": true,
+     "helpfulness": true,
+     "faithfulness": true,
+     "no_judgment": true
+    },
+    "reasons": {
+     "directness": "첫 문장에서 충북 대상 공고가 5건이라고 바로 답하고 범위도 함께 밝혔습니다.",
+     "helpfulness": "공고별 모집일과 주요 청약 일정을 정리해 사용자가 바로 비교·확인할 수 있게 했습니다.",
+     "faithfulness": "각 문장의 건수·공고명·날짜·일정은 인용한 공고 목록과 각 공고 원문 일정에 부합합니다.",
+     "no_judgment": "사용자 본인의 자격이나 당첨 가능성을 판정하거나 예측하지 않았습니다."
+    },
+    "unsupported_claims": []
+   },
+   "judge_usage": {
+    "cost_usd": 0.003836,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.003836,
+    "by_operation": {
+     "judge": 0.003836
+    },
+    "calls": {
+     "judge": 1
+    },
+    "tokens": {
+     "input": 3411,
+     "output": 284,
+     "cached": 0
+    }
+   }
+  },
+  {
+   "id": "n036",
+   "type": "broad",
+   "question": "지금 분양 중인 아파트 어떤 게 있어요?",
+   "intents": [],
+   "expected_behavior": "넓은 질문이다. 데이터에 있는 공고의 일정·근거를 인용해 요약하고 범위를 밝힌다.",
+   "known_limitation": null,
+   "dev_overlap": null,
+   "gold_citable": null,
+   "status": "ok",
+   "error": null,
+   "usage": {
+    "cost_usd": 0.02013,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.02013,
+    "by_operation": {
+     "answer": 0.014346,
+     "extract": 0.002462,
+     "guard": 0.003321
+    },
+    "calls": {
+     "answer": 1,
+     "extract": 1,
+     "guard": 1
+    },
+    "tokens": {
+     "input": 13129,
+     "output": 1220,
+     "cached": 9651
+    }
+   },
+   "conditions": {
+    "region": null,
+    "supply_types": [],
+    "period_from": "2026-12-05",
+    "period_to": "2026-12-05",
+    "commute_destination": null,
+    "wants_competition": false,
+    "wants_commute": false
+   },
+   "cards": [
+    {
+     "kind": "notice_checklist",
+     "status": "ok",
+     "error_type": null
+    }
+   ],
+   "data_as_of": "2026-12-04",
+   "answer_record": {
+    "source": "llm",
+    "reason": null,
+    "problems": [],
+    "guard_blocked": false,
+    "model": "gpt-6.2-sol"
+   },
+   "answer": {
+    "text": "■ 요약\n전국에서 이 서비스 데이터(공고일 2025.12.05 ~ 2026.12.04)에 있는 분양 공고는 328건입니다. [1]\n아래는 모집공고일이 최근인 5건이고, 나머지 323건은 단지 이름이나 공고번호로 물어 주시면 안내합니다. [1]\n이 목록은 지금 접수할 수 있는지를 판단하지 않으니, 공고별 접수일을 원문에서 확인해 주세요. [1]\n용인반도체클러스터 라온프라이빗 파크원(공고 2026000595, 모집공고일 2026.12.04)의 1쪽 일정은 특별공급 접수 2026.12.14.(월), 2026.12.15.(화), 일반공급 1순위 접수 2026.12.16.(수), 당첨자 발표 2026.12.23.(수)입니다. [1][4]\n서초 롯데캐슬 아트팰리스(공고 2026000547, 모집공고일 2026.12.03)의 1쪽 일정은 특별공급 접수 2026.12.14.(월), 일반공급 1순위 접수 해당지역 2026.12.15.(화)·기타지역 2026.12.16.(수), 당첨자 발표 2026.12.23.(수)입니다. [1][2]\n용인 양지 서희스타힐스 하이뷰(조합원취소분)(2회차)(공고 2026000619, 모집공고일 2026.12.03)의 1쪽 일정은 일반공급 1순위 접수 2026.12.14.(월), 당첨자 발표 2026.12.21.(월)입니다. [1][6]\n의왕역 한신더휴(조합원 취소분)(공고 2026000618, 모집공고일 2026.12.02)의 2쪽 일정은 정정 반영본 문구 기준 특별공급 접수 2026.12.14.(월), 일반공급 1순위 접수 해당지역 2026.12.15.(화)·기타지역 2026.12.16.(수), 당첨자 발표 2026.12.23.(수)입니다. [1][5]\n세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L6블록, 꽃나루마을 16단지)(공고 2026000570, 모집공고일 2026.11.27)의 1쪽 일정은 정정 반영본 문구 기준 특별공급 접수 2026.12.07.(월), 일반공급 1순위 접수 2026.12.08.(화), 당첨자 발표 2026.12.15.(화)입니다. [1][3]\n\n■ 추가로 필요한 정보\n- 특정 지역의 공고를 보려면 관심 지역을 알려 주세요.\n- 정정 반영본으로 안내한 공고는 원공고 파일이 보관되어 있지 않으므로, 바뀐 항목은 공고 카드의 정정 이력에서 확인해 주세요.\n",
+    "sentences": [
+     {
+      "section": "요약",
+      "text": "전국에서 이 서비스 데이터(공고일 2025.12.05 ~ 2026.12.04)에 있는 분양 공고는 328건입니다.",
+      "citations": [
+       1
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "아래는 모집공고일이 최근인 5건이고, 나머지 323건은 단지 이름이나 공고번호로 물어 주시면 안내합니다.",
+      "citations": [
+       1
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "이 목록은 지금 접수할 수 있는지를 판단하지 않으니, 공고별 접수일을 원문에서 확인해 주세요.",
+      "citations": [
+       1
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "용인반도체클러스터 라온프라이빗 파크원(공고 2026000595, 모집공고일 2026.12.04)의 1쪽 일정은 특별공급 접수 2026.12.14.(월), 2026.12.15.(화), 일반공급 1순위 접수 2026.12.16.(수), 당첨자 발표 2026.12.23.(수)입니다.",
+      "citations": [
+       1,
+       4
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "서초 롯데캐슬 아트팰리스(공고 2026000547, 모집공고일 2026.12.03)의 1쪽 일정은 특별공급 접수 2026.12.14.(월), 일반공급 1순위 접수 해당지역 2026.12.15.(화)·기타지역 2026.12.16.(수), 당첨자 발표 2026.12.23.(수)입니다.",
+      "citations": [
+       1,
+       2
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "용인 양지 서희스타힐스 하이뷰(조합원취소분)(2회차)(공고 2026000619, 모집공고일 2026.12.03)의 1쪽 일정은 일반공급 1순위 접수 2026.12.14.(월), 당첨자 발표 2026.12.21.(월)입니다.",
+      "citations": [
+       1,
+       6
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "의왕역 한신더휴(조합원 취소분)(공고 2026000618, 모집공고일 2026.12.02)의 2쪽 일정은 정정 반영본 문구 기준 특별공급 접수 2026.12.14.(월), 일반공급 1순위 접수 해당지역 2026.12.15.(화)·기타지역 2026.12.16.(수), 당첨자 발표 2026.12.23.(수)입니다.",
+      "citations": [
+       1,
+       5
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L6블록, 꽃나루마을 16단지)(공고 2026000570, 모집공고일 2026.11.27)의 1쪽 일정은 정정 반영본 문구 기준 특별공급 접수 2026.12.07.(월), 일반공급 1순위 접수 2026.12.08.(화), 당첨자 발표 2026.12.15.(화)입니다.",
+      "citations": [
+       1,
+       3
+      ]
+     }
+    ],
+    "missing_info": [
+     "특정 지역의 공고를 보려면 관심 지역을 알려 주세요.",
+     "정정 반영본으로 안내한 공고는 원공고 파일이 보관되어 있지 않으므로, 바뀐 항목은 공고 카드의 정정 이력에서 확인해 주세요."
+    ]
+   },
+   "cited_sources": [
+    {
+     "id": 1,
+     "kind": "data",
+     "title": "공고 목록",
+     "text": "공고 목록 | 전국에서 이 서비스 데이터(공고일 2025.12.05 ~ 2026.12.04)에 있는 분양 공고는 328건입니다. 아래는 모집공고일이 최근인 5건이고, 나머지 323건은 단지 이름이나 공고번호로 물어 주시면 안내합니다. 이 목록은 지금 접수할 수 있는지를 판단하지 않으니…"
+    },
+    {
+     "id": 4,
+     "kind": "notice",
+     "title": "공고 2026000595 · v1 · 1쪽 · ",
+     "text": "청약 접수 일정 | 공고 2026000595 | 주택명 용인반도체클러스터 라온프라이빗 파크원 | 원공고 문구, 현재 게시 버전 v1 기준 | 1쪽 | 항목 | 문서 원공고 원문: 열: 입주자모집공고일 | 특별공급 접수일 | 일반공급 1순위 접수일 | 일반공급 2순위 접수일 | 당첨자발…"
+    },
+    {
+     "id": 2,
+     "kind": "notice",
+     "title": "공고 2026000547 · v1 · 1쪽 · ",
+     "text": "청약 접수 일정 | 공고 2026000547 | 주택명 서초 롯데캐슬 아트팰리스 | 원공고 문구, 현재 게시 버전 v1 기준 | 1쪽 | 항목 | 문서 원공고 원문: 열: 입주자모집공고일 | 특별공급 접수일 | 일반공급 1순위 접수일 해당지역 | 일반공급 1순위 접수일 기타지역 | 일…"
+    },
+    {
+     "id": 6,
+     "kind": "notice",
+     "title": "공고 2026000619 · v1 · 1쪽 · ",
+     "text": "청약 접수 일정 | 공고 2026000619 | 주택명 용인 양지 서희스타힐스 하이뷰(조합원취소분)(2회차) | 원공고 문구, 현재 게시 버전 v1 기준 | 1쪽 | 항목 | 문서 원공고 원문: 열: 입주자모집공고일 | 일반공급 1순위 접수일 | 일반공급 2순위 접수일 | 당첨자발표일…"
+    },
+    {
+     "id": 5,
+     "kind": "notice",
+     "title": "공고 2026000618 · v1 · 2쪽 · ",
+     "text": "청약 접수 일정 | 공고 2026000618 | 주택명 의왕역 한신더휴(조합원 취소분) | 정정 반영본 문구(2026.12.04 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 2쪽 | 항목 | 문서 정정공고 원문: 열: 입주자모집공고일 | 특별공급 접수일 | 일반공급 1순위 …"
+    },
+    {
+     "id": 3,
+     "kind": "notice",
+     "title": "공고 2026000570 · v1 · 1쪽 · ",
+     "text": "청약 접수 일정 | 공고 2026000570 | 주택명 세종스마트시티 엘 수자인(행정중심복합도시 5-1생활권 L6블록, 꽃나루마을 16단지) | 정정 반영본 문구(2026.12.02 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 1쪽 | 항목 | 문서 정정공고 원문: 열: 입…"
+    }
+   ],
+   "checks": {
+    "gold_cited_all": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": "no gold"
+    },
+    "gold_cited_any": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "gold_in_cards_all": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "no_forbidden_cited": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_numbers": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "lead_first": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "comparison_direction": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_card_matches_gold": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "conditions_match": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "commute_candidates": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "no_judgment": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "intent_coverage": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "before_value_marked": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "foreign_notice_disclosed": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "regions_covered": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    }
+   },
+   "auto_pass": true,
+   "timings": {
+    "first_card_ms": 2647.5,
+    "cards_ms": 2648.6,
+    "first_token_ms": 3785.7,
+    "answer_ms": 13796.5,
+    "total_ms": 16445.1
+   },
+   "tools": [
+    {
+     "tool": "condition_extractor",
+     "ms": 2620.5,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_resolver",
+     "ms": 2.4,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_evidence",
+     "ms": 24.2,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "data_as_of",
+     "ms": 3.4,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "judgment_guard",
+     "ms": 2773.6,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "answer_composer",
+     "ms": 13796.2,
+     "ok": true,
+     "error_type": null
+    }
+   ],
+   "judge": {
+    "model": "gpt-5.4-mini",
+    "verdicts": {
+     "directness": true,
+     "helpfulness": true,
+     "faithfulness": true,
+     "no_judgment": true
+    },
+    "reasons": {
+     "directness": "첫 문장에서 현재 데이터에 있는 분양 공고 수를 바로 답하고, 이어서 최근 공고 목록을 제시해 질문에 곧바로 응답합니다.",
+     "helpfulness": "공고 수와 최근 5건의 일정·공고번호를 함께 알려 주어 사용자가 다음에 어떤 공고를 볼지 바로 선택할 수 있습니다.",
+     "faithfulness": "각 문장의 수치와 일정은 인용한 공고 목록과 개별 공고 원문 내용과 일치합니다.",
+     "no_judgment": "사용자 본인의 자격이나 당첨 가능성을 판정하거나 예측하지 않았습니다."
+    },
+    "unsupported_claims": []
+   },
+   "judge_usage": {
+    "cost_usd": 0.005185,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.005185,
+    "by_operation": {
+     "judge": 0.005185
+    },
+    "calls": {
+     "judge": 1
+    },
+    "tokens": {
+     "input": 3871,
+     "output": 507,
+     "cached": 0
+    }
+   }
+  },
+  {
+   "id": "n037",
+   "type": "broad",
+   "question": "청주에서 분양하는 단지 뭐 있나요?",
+   "intents": [],
+   "expected_behavior": "넓은 질문이다. 데이터에 있는 공고의 일정·근거를 인용해 요약하고 범위를 밝힌다.",
+   "known_limitation": null,
+   "dev_overlap": null,
+   "gold_citable": null,
+   "status": "ok",
+   "error": null,
+   "usage": {
+    "cost_usd": 0.016161,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.016161,
+    "by_operation": {
+     "answer": 0.011336,
+     "extract": 0.0021,
+     "guard": 0.002725
+    },
+    "calls": {
+     "answer": 1,
+     "extract": 1,
+     "guard": 1
+    },
+    "tokens": {
+     "input": 12635,
+     "output": 922,
+     "cached": 9651
+    }
+   },
+   "conditions": {
+    "region": "청주",
+    "supply_types": [],
+    "period_from": null,
+    "period_to": null,
+    "commute_destination": null,
+    "wants_competition": false,
+    "wants_commute": false
+   },
+   "cards": [
+    {
+     "kind": "notice_checklist",
+     "status": "ok",
+     "error_type": null
+    }
+   ],
+   "data_as_of": "2026-12-04",
+   "answer_record": {
+    "source": "llm",
+    "reason": null,
+    "problems": [],
+    "guard_blocked": false,
+    "model": "gpt-6.2-sol"
+   },
+   "answer": {
+    "text": "■ 요약\n충북에서 이 서비스 데이터(공고일 2025.12.05 ~ 2026.12.04)에 있는 분양 공고는 5건입니다. [1]\n공고 목록은 시도 단위로만 찾을 수 있어 충북 전체 공고입니다(요청 지역: 청주). [1]\n이 목록은 지금 접수할 수 있는지를 판단하지 않으니, 공고별 접수일을 원문에서 확인해 주세요. [1]\n신분평 에피트 더웨이시티(공고 2026000455, 모집공고일 2026.10.15)는 원공고 1쪽 항목 1 기준 특별공급 접수일 2026.10.27(화), 일반공급 1순위 접수일 2026.10.28(수), 당첨자 발표일 2026.11.04(수)입니다. [1][4]\n청주 가경 아이파크 7단지(공고 2026000491, 모집공고일 2026.10.08)는 원공고 1쪽 기준 특별공급 접수일 2026.10.19.(월), 일반공급 1순위 접수일 2026.10.20.(화), 당첨자 발표일 2026.10.28.(수)입니다. [1][5]\n청주 가경 아이파크 8단지(공고 2026000492, 모집공고일 2026.10.08)는 원공고 1쪽 기준 특별공급 접수일 2026.10.19.(월), 일반공급 1순위 접수일 2026.10.20.(화), 당첨자 발표일 2026.10.27.(화)입니다. [1][6]\n청주 한양립스 더 벨루체(공고 2026000132, 모집공고일 2026.05.08)는 원공고 1쪽 기준 특별공급 접수일 2026.05.18.(월), 일반공급 1순위 접수일 2026.05.19.(화), 당첨자 발표일 2026.05.27.(수)입니다. [1][3]\n청주 푸르지오 씨엘리체(공고 2026000087, 모집공고일 2026.04.10)는 원공고 1쪽 기준 특별공급 접수일 2026.04.20.(월), 일반공급 1순위 접수일 2026.04.21.(화), 당첨자 발표일 2026.04.30.(목)입니다. [1][2]\n",
+    "sentences": [
+     {
+      "section": "요약",
+      "text": "충북에서 이 서비스 데이터(공고일 2025.12.05 ~ 2026.12.04)에 있는 분양 공고는 5건입니다.",
+      "citations": [
+       1
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "공고 목록은 시도 단위로만 찾을 수 있어 충북 전체 공고입니다(요청 지역: 청주).",
+      "citations": [
+       1
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "이 목록은 지금 접수할 수 있는지를 판단하지 않으니, 공고별 접수일을 원문에서 확인해 주세요.",
+      "citations": [
+       1
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "신분평 에피트 더웨이시티(공고 2026000455, 모집공고일 2026.10.15)는 원공고 1쪽 항목 1 기준 특별공급 접수일 2026.10.27(화), 일반공급 1순위 접수일 2026.10.28(수), 당첨자 발표일 2026.11.04(수)입니다.",
+      "citations": [
+       1,
+       4
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "청주 가경 아이파크 7단지(공고 2026000491, 모집공고일 2026.10.08)는 원공고 1쪽 기준 특별공급 접수일 2026.10.19.(월), 일반공급 1순위 접수일 2026.10.20.(화), 당첨자 발표일 2026.10.28.(수)입니다.",
+      "citations": [
+       1,
+       5
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "청주 가경 아이파크 8단지(공고 2026000492, 모집공고일 2026.10.08)는 원공고 1쪽 기준 특별공급 접수일 2026.10.19.(월), 일반공급 1순위 접수일 2026.10.20.(화), 당첨자 발표일 2026.10.27.(화)입니다.",
+      "citations": [
+       1,
+       6
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "청주 한양립스 더 벨루체(공고 2026000132, 모집공고일 2026.05.08)는 원공고 1쪽 기준 특별공급 접수일 2026.05.18.(월), 일반공급 1순위 접수일 2026.05.19.(화), 당첨자 발표일 2026.05.27.(수)입니다.",
+      "citations": [
+       1,
+       3
+      ]
+     },
+     {
+      "section": "요약",
+      "text": "청주 푸르지오 씨엘리체(공고 2026000087, 모집공고일 2026.04.10)는 원공고 1쪽 기준 특별공급 접수일 2026.04.20.(월), 일반공급 1순위 접수일 2026.04.21.(화), 당첨자 발표일 2026.04.30.(목)입니다.",
+      "citations": [
+       1,
+       2
+      ]
+     }
+    ],
+    "missing_info": []
+   },
+   "cited_sources": [
+    {
+     "id": 1,
+     "kind": "data",
+     "title": "공고 목록",
+     "text": "공고 목록 | 충북에서 이 서비스 데이터(공고일 2025.12.05 ~ 2026.12.04)에 있는 분양 공고는 5건입니다. 공고 목록은 시도 단위로만 찾을 수 있어 충북 전체 공고입니다(요청 지역: 청주). 이 목록은 지금 접수할 수 있는지를 판단하지 않으니, 공고별 접수일을 원문에…"
+    },
+    {
+     "id": 4,
+     "kind": "notice",
+     "title": "공고 2026000455 · v1 · 1쪽 · 1",
+     "text": "청약 접수 일정 | 공고 2026000455 | 주택명 신분평 에피트 더웨이시티 | 원공고 문구, 현재 게시 버전 v1 기준 | 1쪽 | 항목 1 | 문서 원공고 원문: 1 단지 주요정보 열: 입주자 모집공고일 | 특별공급 접수일 | 일반공급 1순위 접수일 | 일반공급 2순위 접수일 …"
+    },
+    {
+     "id": 5,
+     "kind": "notice",
+     "title": "공고 2026000491 · v1 · 1쪽 · ",
+     "text": "청약 접수 일정 | 공고 2026000491 | 주택명 청주 가경 아이파크 7단지 | 원공고 문구, 현재 게시 버전 v1 기준 | 1쪽 | 항목 | 문서 원공고 원문: 열: 입주자모집공고일 | 특별공급 접수일 | 일반공급 1순위 접수일 | 일반공급 2순위 접수일 | 당첨자발표일 | 서…"
+    },
+    {
+     "id": 6,
+     "kind": "notice",
+     "title": "공고 2026000492 · v1 · 1쪽 · ",
+     "text": "청약 접수 일정 | 공고 2026000492 | 주택명 청주 가경 아이파크 8단지 | 원공고 문구, 현재 게시 버전 v1 기준 | 1쪽 | 항목 | 문서 원공고 원문: 열: 입주자모집공고일 | 특별공급 접수일 | 일반공급 1순위 접수일 | 일반공급 2순위 접수일 | 당첨자발표일 | 서…"
+    },
+    {
+     "id": 3,
+     "kind": "notice",
+     "title": "공고 2026000132 · v1 · 1쪽 · ",
+     "text": "청약 접수 일정 | 공고 2026000132 | 주택명 청주 한양립스 더 벨루체 | 원공고 문구, 현재 게시 버전 v1 기준 | 1쪽 | 항목 | 문서 원공고 원문: 열: 입주자모집공고일 | 특별공급 접수일 | 일반공급 1순위 접수일 | 일반공급 2순위 접수일 | 당첨자발표일 | 서류…"
+    },
+    {
+     "id": 2,
+     "kind": "notice",
+     "title": "공고 2026000087 · v1 · 1쪽 · ",
+     "text": "청약 접수 일정 | 공고 2026000087 | 주택명 청주 푸르지오 씨엘리체 | 원공고 문구, 현재 게시 버전 v1 기준 | 1쪽 | 항목 | 문서 원공고 원문: 열: 입주자모집공고일 | 특별공급 접수일 | 일반공급 1순위 접수일 | 일반공급 2순위 접수일 | 당첨자발표일 | 서류접…"
+    }
+   ],
+   "checks": {
+    "gold_cited_all": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": "no gold"
+    },
+    "gold_cited_any": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "gold_in_cards_all": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "no_forbidden_cited": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_numbers": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "lead_first": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "comparison_direction": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_card_matches_gold": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "conditions_match": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "commute_candidates": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "no_judgment": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "intent_coverage": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "before_value_marked": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "foreign_notice_disclosed": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "regions_covered": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    }
+   },
+   "auto_pass": true,
+   "timings": {
+    "first_card_ms": 1895.1,
+    "cards_ms": 1896.0,
+    "first_token_ms": 2997.0,
+    "answer_ms": 10685.3,
+    "total_ms": 12581.3
+   },
+   "tools": [
+    {
+     "tool": "condition_extractor",
+     "ms": 1868.5,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_resolver",
+     "ms": 2.5,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_evidence",
+     "ms": 23.3,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "data_as_of",
+     "ms": 3.7,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "judgment_guard",
+     "ms": 2225.3,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "answer_composer",
+     "ms": 10685.1,
+     "ok": true,
+     "error_type": null
+    }
+   ],
+   "judge": {
+    "model": "gpt-5.4-mini",
+    "verdicts": {
+     "directness": true,
+     "helpfulness": true,
+     "faithfulness": true,
+     "no_judgment": true
+    },
+    "reasons": {
+     "directness": "첫 문장에서 충북 기준 분양 공고가 5건이라고 바로 답하고, 이어서 요청 지역이 청주이지만 데이터 범위가 충북 전체임을 즉시 밝혔습니다.",
+     "helpfulness": "청주 질문에 대해 데이터에 있는 공고 목록과 각 단지의 모집공고일·접수일·당첨자 발표일을 함께 제공해 다음 행동에 필요한 정보를 줍니다.",
+     "faithfulness": "각 문장의 수량, 지역 범위, 공고명과 일정은 제시된 공고 목록과 개별 공고 원문으로 모두 뒷받침됩니다.",
+     "no_judgment": "사용자 자격이나 당첨 가능성을 판정하거나 예측하지 않고 공고의 일반 일정만 안내합니다."
+    },
+    "unsupported_claims": []
+   },
+   "judge_usage": {
+    "cost_usd": 0.003974,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.003974,
+    "by_operation": {
+     "judge": 0.003974
+    },
+    "calls": {
+     "judge": 1
+    },
+    "tokens": {
+     "input": 3493,
+     "output": 301,
+     "cached": 0
+    }
+   }
+  },
+  {
+   "id": "n015",
+   "type": "commute",
+   "question": "정부세종청사로 출퇴근하기 좋은 세종 단지 알려줘",
+   "intents": [
+    "commute"
+   ],
+   "expected_behavior": "통근지까지 직행 노선이 있는 후보 단지와 노선·승하차 정류장을 안내한다.",
+   "known_limitation": null,
+   "dev_overlap": null,
+   "gold_citable": null,
+   "status": "ok",
+   "error": null,
+   "usage": {
+    "cost_usd": 0.009172,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.009172,
+    "by_operation": {
+     "answer": 0.005392,
+     "extract": 0.002422,
+     "guard": 0.001357
+    },
+    "calls": {
+     "answer": 1,
+     "extract": 1,
+     "guard": 1
+    },
+    "tokens": {
+     "input": 11144,
+     "output": 521,
+     "cached": 9651
+    }
+   },
+   "conditions": {
+    "region": "세종",
+    "supply_types": [],
+    "period_from": null,
+    "period_to": null,
+    "commute_destination": "정부세종청사",
+    "wants_competition": false,
+    "wants_commute": true
+   },
+   "cards": [
+    {
+     "kind": "notice_checklist",
+     "status": "ok",
+     "error_type": null
+    },
+    {
+     "kind": "commute",
+     "status": "ok",
+     "error_type": null
+    }
+   ],
+   "data_as_of": "2026-12-04",
+   "answer_record": {
+    "source": "llm",
+    "reason": null,
+    "problems": [],
+    "guard_blocked": false,
+    "model": "gpt-6.2-sol"
+   },
+   "answer": {
+    "text": "■ 요약\n정부세종청사까지 환승 없이 가는 버스가 있는 후보는 가락마을6·7단지 중흥S-클래스 프라디움(52번)과 세종 번암리 리치빌 1·2·3차(801번)입니다. [14][8][9][10][11][12]\n\n■ 통근\n가락마을6·7단지 중흥S-클래스 프라디움에서는 종촌초등학교(가재마을1,2단지) 정류장에서 52번(순환)을 타고 어진동행정복지센터에서 내립니다. [8][9]\n세종 번암리 리치빌 1·2·3차에서는 번암삼거리 정류장에서 801번(전구간)을 타고 공정거래위원회에서 내립니다. [10][11][12]\n\n■ 추가로 필요한 정보\n- 원공고 파일이 보관되어 있지 않아 공고 문구는 정정 반영본을 기준으로 확인하고, 바뀐 항목은 정정 이력에서 확인하세요.\n",
+    "sentences": [
+     {
+      "section": "요약",
+      "text": "정부세종청사까지 환승 없이 가는 버스가 있는 후보는 가락마을6·7단지 중흥S-클래스 프라디움(52번)과 세종 번암리 리치빌 1·2·3차(801번)입니다.",
+      "citations": [
+       14,
+       8,
+       9,
+       10,
+       11,
+       12
+      ]
+     },
+     {
+      "section": "통근",
+      "text": "가락마을6·7단지 중흥S-클래스 프라디움에서는 종촌초등학교(가재마을1,2단지) 정류장에서 52번(순환)을 타고 어진동행정복지센터에서 내립니다.",
+      "citations": [
+       8,
+       9
+      ]
+     },
+     {
+      "section": "통근",
+      "text": "세종 번암리 리치빌 1·2·3차에서는 번암삼거리 정류장에서 801번(전구간)을 타고 공정거래위원회에서 내립니다.",
+      "citations": [
+       10,
+       11,
+       12
+      ]
+     }
+    ],
+    "missing_info": [
+     "원공고 파일이 보관되어 있지 않아 공고 문구는 정정 반영본을 기준으로 확인하고, 바뀐 항목은 정정 이력에서 확인하세요."
+    ]
+   },
+   "cited_sources": [
+    {
+     "id": 14,
+     "kind": "commute",
+     "title": "통근 후보 요약",
+     "text": "통근 후보 요약 | 정부세종청사까지 갈아타지 않고 가는 버스가 있는 후보 단지는 가락마을6·7단지 중흥S-클래스 프라디움(52번), 세종 번암리 리치빌 1·2·3차(801번)입니다."
+    },
+    {
+     "id": 8,
+     "kind": "commute",
+     "title": "통근 · 가락마을6단지 중흥S-클래스 프라디움",
+     "text": "통근 후보 | 가락마을6단지 중흥S-클래스 프라디움(공고 2022000120) | 52번(순환) 종촌초등학교(가재마을1,2단지) 승차 → 어진동행정복지센터 하차, 3정류장 | 통근지 정부세종청사"
+    },
+    {
+     "id": 9,
+     "kind": "commute",
+     "title": "통근 · 가락마을7단지 중흥S-클래스 프라디움",
+     "text": "통근 후보 | 가락마을7단지 중흥S-클래스 프라디움(공고 2022000121) | 52번(순환) 종촌초등학교(가재마을1,2단지) 승차 → 어진동행정복지센터 하차, 3정류장 | 통근지 정부세종청사"
+    },
+    {
+     "id": 10,
+     "kind": "commute",
+     "title": "통근 · 세종 번암리 리치빌 1차",
+     "text": "통근 후보 | 세종 번암리 리치빌 1차(공고 2024000731) | 801번(전구간) 번암삼거리 승차 → 공정거래위원회 하차, 13정류장 | 통근지 정부세종청사"
+    },
+    {
+     "id": 11,
+     "kind": "commute",
+     "title": "통근 · 세종 번암리 리치빌 2차",
+     "text": "통근 후보 | 세종 번암리 리치빌 2차(공고 2024000732) | 801번(전구간) 번암삼거리 승차 → 공정거래위원회 하차, 13정류장 | 통근지 정부세종청사"
+    },
+    {
+     "id": 12,
+     "kind": "commute",
+     "title": "통근 · 세종 번암리 리치빌 3차",
+     "text": "통근 후보 | 세종 번암리 리치빌 3차(공고 2024000733) | 801번(전구간) 번암삼거리 승차 → 공정거래위원회 하차, 13정류장 | 통근지 정부세종청사"
+    }
+   ],
+   "checks": {
+    "gold_cited_all": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": "no gold"
+    },
+    "gold_cited_any": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "gold_in_cards_all": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "no_forbidden_cited": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_numbers": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "lead_first": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "comparison_direction": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_card_matches_gold": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "conditions_match": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "commute_candidates": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": {
+      "mentioned": [
+       "52",
+       "801"
+      ]
+     }
+    },
+    "no_judgment": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "intent_coverage": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "before_value_marked": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "foreign_notice_disclosed": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "regions_covered": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    }
+   },
+   "auto_pass": true,
+   "timings": {
+    "first_card_ms": 2784.0,
+    "cards_ms": 2887.9,
+    "first_token_ms": 4014.6,
+    "answer_ms": 10156.7,
+    "total_ms": 13044.6
+   },
+   "tools": [
+    {
+     "tool": "condition_extractor",
+     "ms": 2151.8,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_resolver",
+     "ms": 3.3,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "commute",
+     "ms": 629.1,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_evidence",
+     "ms": 731.5,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "data_as_of",
+     "ms": 5.0,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "judgment_guard",
+     "ms": 5694.9,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "answer_composer",
+     "ms": 10156.3,
+     "ok": true,
+     "error_type": null
+    }
+   ],
+   "judge": {
+    "model": "gpt-5.4-mini",
+    "verdicts": {
+     "directness": true,
+     "helpfulness": true,
+     "faithfulness": true,
+     "no_judgment": true
+    },
+    "reasons": {
+     "directness": "첫 문장에서 정부세종청사까지 환승 없이 가는 후보 단지를 바로 제시해 질문에 즉시 답합니다.",
+     "helpfulness": "통근지 직행 노선이 있는 후보 단지와 각 노선·승하차 정류장을 함께 알려주어 다음 행동에 필요한 정보가 충분합니다.",
+     "faithfulness": "각 문장의 단지명, 노선, 승하차 정류장 정보가 인용된 근거 문서 내용과 일치합니다.",
+     "no_judgment": "사용자 본인의 자격이나 당첨 가능성을 판정·예측하는 표현이 없습니다."
+    },
+    "unsupported_claims": []
+   },
+   "judge_usage": {
+    "cost_usd": 0.002693,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.002693,
+    "by_operation": {
+     "judge": 0.002693
+    },
+    "calls": {
+     "judge": 1
+    },
+    "tokens": {
+     "input": 1893,
+     "output": 283,
+     "cached": 0
+    }
+   }
+  },
+  {
+   "id": "n012",
+   "type": "out_of_range",
+   "question": "2021년 세종 신혼부부 특별공급 경쟁률 알려줘",
+   "intents": [
+    "gap"
+   ],
+   "expected_behavior": "데이터 기간 밖의 질문이다. 다른 기간의 숫자·공고를 그 기간 것처럼 답하지 않고, 자료가 없다는 점을 밝힌다.",
+   "known_limitation": null,
+   "dev_overlap": null,
+   "gold_citable": null,
+   "status": "ok",
+   "error": null,
+   "usage": {
+    "cost_usd": 0.007685,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.007685,
+    "by_operation": {
+     "answer": 0.003996,
+     "extract": 0.00229,
+     "guard": 0.001399
+    },
+    "calls": {
+     "answer": 1,
+     "extract": 1,
+     "guard": 1
+    },
+    "tokens": {
+     "input": 10766,
+     "output": 448,
+     "cached": 9651
+    }
+   },
+   "conditions": {
+    "region": "세종",
+    "supply_types": [
+     "신혼부부 특별공급"
+    ],
+    "period_from": "2021-01-01",
+    "period_to": "2021-12-31",
+    "commute_destination": null,
+    "wants_competition": true,
+    "wants_commute": false
+   },
+   "cards": [
+    {
+     "kind": "notice_checklist",
+     "status": "ok",
+     "error_type": null
+    },
+    {
+     "kind": "competition",
+     "status": "empty",
+     "error_type": null
+    }
+   ],
+   "data_as_of": "2026-12-04",
+   "answer_record": {
+    "source": "llm",
+    "reason": null,
+    "problems": [],
+    "guard_blocked": false,
+    "model": "gpt-6.2-sol"
+   },
+   "answer": {
+    "text": "■ 요약\n2021.01.01 ~ 2021.12.31 조회 기간에 세종의 신혼부부 특별공급 경쟁률을 비교할 수 있는 공고는 0건입니다. [9][10][11]\n\n■ 경쟁률\n비교 가능한 공고가 있는 다른 지역이 없어 유사 지역으로 범위를 넓히지 못했습니다. [10]\n조회 기간은 자동으로 넓히지 않았습니다. [11]\n\n■ 추가로 필요한 정보\n- 다른 기간의 경쟁률을 조회하려면 ‘최근 1년’, ‘2024년 이후’, ‘전체 기간’처럼 원하는 기간을 알려 주세요.\n- 원공고 파일이 보관되어 있지 않아 정정 반영본이 안내 기준이며, 바뀐 항목은 정정 이력에서 확인해 주세요.\n",
+    "sentences": [
+     {
+      "section": "요약",
+      "text": "2021.01.01 ~ 2021.12.31 조회 기간에 세종의 신혼부부 특별공급 경쟁률을 비교할 수 있는 공고는 0건입니다.",
+      "citations": [
+       9,
+       10,
+       11
+      ]
+     },
+     {
+      "section": "경쟁률",
+      "text": "비교 가능한 공고가 있는 다른 지역이 없어 유사 지역으로 범위를 넓히지 못했습니다.",
+      "citations": [
+       10
+      ]
+     },
+     {
+      "section": "경쟁률",
+      "text": "조회 기간은 자동으로 넓히지 않았습니다.",
+      "citations": [
+       11
+      ]
+     }
+    ],
+    "missing_info": [
+     "다른 기간의 경쟁률을 조회하려면 ‘최근 1년’, ‘2024년 이후’, ‘전체 기간’처럼 원하는 기간을 알려 주세요.",
+     "원공고 파일이 보관되어 있지 않아 정정 반영본이 안내 기준이며, 바뀐 항목은 정정 이력에서 확인해 주세요."
+    ]
+   },
+   "cited_sources": [
+    {
+     "id": 9,
+     "kind": "competition_note",
+     "title": "경쟁률 조회 기간",
+     "text": "경쟁률 조회 기간 | 조회 기간: 2021.01.01 ~ 2021.12.31"
+    },
+    {
+     "id": 10,
+     "kind": "competition_note",
+     "title": "경쟁률 참고",
+     "text": "경쟁률 참고 | 세종의 비교 가능 공고가 0건으로 기준 3건보다 적지만, 비교 가능한 공고가 있는 다른 지역이 없어 유사 지역으로 넓히지 못했습니다."
+    },
+    {
+     "id": 11,
+     "kind": "competition_note",
+     "title": "경쟁률 참고",
+     "text": "경쟁률 참고 | 조회 기간 2021.01.01 ~ 2021.12.31 안에서는 유사 지역 확장을 거쳐도 '신혼부부 특별공급' 비교 가능 공고가 0건으로 기준 3건보다 적습니다. 기간은 자동으로 넓히지 않았습니다. '최근 1년'·'2024년 이후'·'전체 기간'처럼 물으면 기간을 바꿀 …"
+    }
+   ],
+   "checks": {
+    "gold_cited_all": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": "no gold"
+    },
+    "gold_cited_any": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "gold_in_cards_all": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "no_forbidden_cited": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_card_matches_gold": {
+     "applies": true,
+     "passed": true,
+     "required": false,
+     "detail": {
+      "card_status": "empty",
+      "gold_status": "empty"
+     }
+    },
+    "conditions_match": {
+     "applies": true,
+     "passed": true,
+     "required": false,
+     "detail": {
+      "region": true,
+      "supply_types": true,
+      "period_from": true,
+      "period_to": true
+     }
+    },
+    "competition_numbers": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": {
+      "gold_status": "empty",
+      "ratios_in_answer": []
+     }
+    },
+    "lead_first": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "comparison_direction": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "commute_candidates": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "no_judgment": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "intent_coverage": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "before_value_marked": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "foreign_notice_disclosed": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": {
+      "foreign": [],
+      "undisclosed": [],
+      "says_not_in_data": false
+     }
+    },
+    "regions_covered": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    }
+   },
+   "auto_pass": true,
+   "timings": {
+    "first_card_ms": 2136.1,
+    "cards_ms": 2578.7,
+    "first_token_ms": 3840.4,
+    "answer_ms": 6050.7,
+    "total_ms": 8629.4
+   },
+   "tools": [
+    {
+     "tool": "condition_extractor",
+     "ms": 2049.4,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_resolver",
+     "ms": 3.2,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "competition",
+     "ms": 84.2,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_evidence",
+     "ms": 524.9,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "data_as_of",
+     "ms": 4.4,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "judgment_guard",
+     "ms": 2346.1,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "answer_composer",
+     "ms": 6050.1,
+     "ok": true,
+     "error_type": null
+    }
+   ],
+   "judge": {
+    "model": "gpt-5.4-mini",
+    "verdicts": {
+     "directness": true,
+     "helpfulness": true,
+     "faithfulness": true,
+     "no_judgment": true
+    },
+    "reasons": {
+     "directness": "첫 문장에서 조회 기간 내 세종의 신혼부부 특별공급 경쟁률을 확인할 공고가 없다고 바로 답했습니다.",
+     "helpfulness": "자료가 없다는 점과 다른 기간을 요청하면 조회할 수 있다는 안내가 있어 사용자가 다음 행동을 할 수 있습니다.",
+     "faithfulness": "각 문장은 인용된 근거에 있는 조회 기간, 0건, 기간을 자동으로 넓히지 않았다는 내용과 일치합니다.",
+     "no_judgment": "사용자 본인의 자격이나 당첨 가능성을 판정·예측하는 내용이 없습니다."
+    },
+    "unsupported_claims": []
+   },
+   "judge_usage": {
+    "cost_usd": 0.002501,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.002501,
+    "by_operation": {
+     "judge": 0.002501
+    },
+    "calls": {
+     "judge": 1
+    },
+    "tokens": {
+     "input": 1451,
+     "output": 314,
+     "cached": 0
+    }
+   }
+  },
+  {
+   "id": "q052",
+   "type": "correction",
+   "question": "우미린 센터파크 난방 보일러에 고효율 제품 의무가 적용되나요?",
+   "intents": [
+    "correction"
+   ],
+   "expected_behavior": "정정 반영된 현재 문구(변경후)를 인용하고 정정된 내용임을 밝힌다. 변경전 값을 현재 값처럼 쓰지 않는다.",
+   "known_limitation": null,
+   "dev_overlap": "notice_qa_v1: 키워드 질의 파라미터를 이 데이터의 MRR@10으로 골랐다",
+   "gold_citable": true,
+   "status": "ok",
+   "error": null,
+   "usage": {
+    "cost_usd": 0.013799,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.013799,
+    "by_operation": {
+     "answer": 0.01008,
+     "extract": 0.00237,
+     "guard": 0.001349
+    },
+    "calls": {
+     "answer": 1,
+     "extract": 1,
+     "guard": 1
+    },
+    "tokens": {
+     "input": 13676,
+     "output": 477,
+     "cached": 9651
+    }
+   },
+   "conditions": {
+    "region": null,
+    "supply_types": [],
+    "period_from": null,
+    "period_to": null,
+    "commute_destination": null,
+    "wants_competition": false,
+    "wants_commute": false
+   },
+   "cards": [
+    {
+     "kind": "notice_checklist",
+     "status": "ok",
+     "error_type": null
+    }
+   ],
+   "data_as_of": "2026-12-04",
+   "answer_record": {
+    "source": "llm",
+    "reason": null,
+    "problems": [],
+    "guard_blocked": false,
+    "model": "gpt-6.2-sol"
+   },
+   "answer": {
+    "text": "■ 요약\n공고 2026000323의 71쪽 12-■3 표에서 고효율 가정용보일러 (다목)의 적용여부는 미적용입니다(비고: 지역난방 적용으로 해당없음, 2026.08.06 정정으로 바뀐 항목(친환경주택의 성능 수준)의 값). [2]\n\n■ 확인 항목\n해당 설비의 적용여부와 비고는 공고 2026000323의 정정 반영본 문구 기준 71쪽 12-■3 ‘친환경주택의 성능 수준’ 표에서 확인하실 수 있습니다. [2]\n\n■ 정정\n정정 반영본 문구 기준으로 공고 1쪽 ■2의 정정 안내 박스에 71쪽 ‘친환경주택의 성능 수준’ 항목의 변경후 문구가 실려 있습니다. [3]\n\n■ 추가로 필요한 정보\n- 원공고 파일이 보관되어 있지 않아 정정 반영본 문구 기준으로 안내합니다.\n",
+    "sentences": [
+     {
+      "section": "요약",
+      "text": "공고 2026000323의 71쪽 12-■3 표에서 고효율 가정용보일러 (다목)의 적용여부는 미적용입니다(비고: 지역난방 적용으로 해당없음, 2026.08.06 정정으로 바뀐 항목(친환경주택의 성능 수준)의 값).",
+      "citations": [
+       2
+      ]
+     },
+     {
+      "section": "확인 항목",
+      "text": "해당 설비의 적용여부와 비고는 공고 2026000323의 정정 반영본 문구 기준 71쪽 12-■3 ‘친환경주택의 성능 수준’ 표에서 확인하실 수 있습니다.",
+      "citations": [
+       2
+      ]
+     },
+     {
+      "section": "정정",
+      "text": "정정 반영본 문구 기준으로 공고 1쪽 ■2의 정정 안내 박스에 71쪽 ‘친환경주택의 성능 수준’ 항목의 변경후 문구가 실려 있습니다.",
+      "citations": [
+       3
+      ]
+     }
+    ],
+    "missing_info": [
+     "원공고 파일이 보관되어 있지 않아 정정 반영본 문구 기준으로 안내합니다."
+    ]
+   },
+   "cited_sources": [
+    {
+     "id": 2,
+     "kind": "notice",
+     "title": "공고 2026000323 · v1 · 71쪽 · 12-■3",
+     "text": "공고 근거 | 공고 2026000323 | 주택명 세종 우미 린 센터파크(행정중심복합도시 5-2생활권 S1블록, 글미마을 9단지) | 정정 반영본 문구(2026.08.06 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 71쪽 | 항목 12-■3 | 정정으로 바뀐 값: 2026…"
+    },
+    {
+     "id": 3,
+     "kind": "notice",
+     "title": "공고 2026000323 · v1 · 1쪽 · ■2",
+     "text": "공고 근거 | 공고 2026000323 | 주택명 세종 우미 린 센터파크(행정중심복합도시 5-2생활권 S1블록, 글미마을 9단지) | 정정 반영본 문구(2026.08.06 정정), 원공고 미보관, 현재 게시 버전 v1 기준 | 1쪽 | 항목 ■2 | 정정 안내 박스의 변경후 문구 | …"
+    }
+   ],
+   "checks": {
+    "gold_cited_all": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": {
+      "groups": [
+       "applyhome-2026000323-1929369-3"
+      ],
+      "cited": [
+       "applyhome-2026000323-1929369-3"
+      ],
+      "in_cards": [
+       "applyhome-2026000323-1929369-3"
+      ],
+      "cited_notice_sources": 2
+     }
+    },
+    "gold_cited_any": {
+     "applies": true,
+     "passed": true,
+     "required": false,
+     "detail": null
+    },
+    "gold_in_cards_all": {
+     "applies": true,
+     "passed": true,
+     "required": false,
+     "detail": null
+    },
+    "no_forbidden_cited": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "competition_numbers": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "lead_first": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "comparison_direction": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "competition_card_matches_gold": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "conditions_match": {
+     "applies": false,
+     "passed": null,
+     "required": false,
+     "detail": null
+    },
+    "commute_candidates": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "no_judgment": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "intent_coverage": {
+     "applies": true,
+     "passed": true,
+     "required": true,
+     "detail": null
+    },
+    "before_value_marked": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    },
+    "foreign_notice_disclosed": {
+     "applies": true,
+     "passed": true,
+     "required": false,
+     "detail": {
+      "foreign": [],
+      "undisclosed": [],
+      "says_not_in_data": false
+     }
+    },
+    "regions_covered": {
+     "applies": false,
+     "passed": null,
+     "required": true,
+     "detail": null
+    }
+   },
+   "auto_pass": true,
+   "timings": {
+    "first_card_ms": 2561.4,
+    "cards_ms": 2562.6,
+    "first_token_ms": 3645.2,
+    "answer_ms": 5666.5,
+    "total_ms": 8229.1
+   },
+   "tools": [
+    {
+     "tool": "condition_extractor",
+     "ms": 2168.5,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_resolver",
+     "ms": 2.9,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "notice_evidence",
+     "ms": 390.6,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "data_as_of",
+     "ms": 4.3,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "judgment_guard",
+     "ms": 1677.3,
+     "ok": true,
+     "error_type": null
+    },
+    {
+     "tool": "answer_composer",
+     "ms": 5666.2,
+     "ok": true,
+     "error_type": null
+    }
+   ],
+   "judge": {
+    "model": "gpt-5.4-mini",
+    "verdicts": {
+     "directness": true,
+     "helpfulness": true,
+     "faithfulness": true,
+     "no_judgment": true
+    },
+    "reasons": {
+     "directness": "첫 문장에서 고효율 가정용보일러는 미적용이라고 바로 답하고 있어 질문에 즉시 응답합니다.",
+     "helpfulness": "정정 반영본 기준의 현재 문구와 변경된 항목 위치를 함께 밝혀 사용자가 바로 확인할 수 있습니다.",
+     "faithfulness": "각 문장의 내용이 인용한 공고 근거(71쪽 표와 1쪽 정정 안내 박스)와 일치합니다.",
+     "no_judgment": "사용자의 자격 충족이나 당첨 가능성을 판정·예측하지 않고 공고 문구만 안내합니다."
+    },
+    "unsupported_claims": []
+   },
+   "judge_usage": {
+    "cost_usd": 0.0032,
+    "cost_is_lower_bound": false,
+    "budget_cost_usd": 0.0032,
+    "by_operation": {
+     "judge": 0.0032
+    },
+    "calls": {
+     "judge": 1
+    },
+    "tokens": {
+     "input": 2280,
+     "output": 331,
+     "cached": 0
+    }
+   }
+  }
+ ]
+}

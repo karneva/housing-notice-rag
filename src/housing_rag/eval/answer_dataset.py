@@ -451,6 +451,41 @@ NEW_QUESTIONS: tuple[dict[str, Any], ...] = (
         "type": "broad",
         "intents": [],
     },
+    {
+        "id": "n033",
+        "question": "대전에 요즘 청약 가능한 아파트 있어?",
+        "type": "broad",
+        "intents": [],
+        "notes": "held-out: 목록 모드 (문구는 2차 리뷰어가 보았다)",
+    },
+    {
+        "id": "n034",
+        "question": "경기 분양 공고 목록 보여줘",
+        "type": "broad",
+        "intents": [],
+        "notes": "held-out: 목록 상한 + 나머지 건수",
+    },
+    {
+        "id": "n035",
+        "question": "충북 청약 일정 정리해줘",
+        "type": "broad",
+        "intents": ["schedule"],
+        "notes": "held-out: 공고별 접수·발표일 원문",
+    },
+    {
+        "id": "n036",
+        "question": "지금 분양 중인 아파트 어떤 게 있어요?",
+        "type": "broad",
+        "intents": [],
+        "notes": "held-out: 지역 없음 → 전국 최근 공고 + 관심 지역 요청",
+    },
+    {
+        "id": "n037",
+        "question": "청주에서 분양하는 단지 뭐 있나요?",
+        "type": "broad",
+        "intents": [],
+        "notes": "held-out: 시 → 시도(충북) 전체라고 밝힌다",
+    },
     # --- 판정 유도 ---
     {
         "id": "n023",

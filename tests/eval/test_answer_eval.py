@@ -187,7 +187,7 @@ def test_committed_dataset_is_well_formed() -> None:
     items = load_answer_dataset(DEFAULT_DATASET)
     assert check_answer_format(items) == []
     stats = summarize(items)
-    assert 90 <= stats["items"] <= 110
+    assert 90 <= stats["items"] <= 120
     assert stats["comparison"] >= 1
     by_id = {i.id: i for i in items}
     user_case = by_id["n001"]

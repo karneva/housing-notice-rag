@@ -44,6 +44,12 @@
    - 한 계열이고 게시 공고가 MAX_RESOLVED개 이하면 RESOLVED (그 게시 공고들 안에서 근거 검색)
    - 그 밖이면 AMBIGUOUS (게시 공고 후보를 MAX_LISTED개까지 싣는다)
 search_text는 질문에서 맞은 이름 조각·구분 표기·공고번호를 지운 글이다(공고 안 근거 검색 질의).
+NONE인데 이름 조각(장소 낱말뿐이어도)이나 영문 블록 표기가 하나라도 맞았으면 name_hint가 참이다
+(단지를 말한 질문이라 지역 공고 목록 질문으로 보지 않는다).
+
+목록 (NoticeCatalog.list_published)
+    시도의 게시 공고를 최근 공고 먼저 MAX_LIST개까지와 총 건수. 지역 공고 목록을 물은 넓은
+    질문('세종 청약 일정 알려줘')에 쓴다.
 """
 
 from __future__ import annotations
@@ -52,7 +58,7 @@ import re
 import unicodedata
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 
 from housing_rag.domain import (
@@ -67,6 +73,7 @@ from housing_rag.regions import CITIES, CITY_PROVINCE, PROVINCES
 
 MAX_RESOLVED = 4  # 한 질문에서 함께 검색할 게시 공고 수 상한 (같은 계열일 때)
 MAX_LISTED = 5  # 안내 문구에 나열할 후보 수 상한
+MAX_LIST = 5  # 지역 공고 목록(list_published)에 싣는 공고 수 상한
 MIN_NGRAM_CHARS = 3  # 이름 조각의 최소 글자 수 (정규화 뒤)
 MIN_DISTINCT_CHARS = 2  # 이름이 맞았다고 보려면 필요한 구별 글자 수
 
@@ -336,6 +343,10 @@ class NoticeCatalog:
             return self._entries[i].province in provinces
 
         scores = self._score(qn)
+        codes = {v for v in q_variants if _is_code(v)}
+        # 이름 조각(장소 낱말뿐이어도)이나 영문 블록 표기가 맞았다: 공고를 정하지 못해도(NONE)
+        # 단지를 말한 질문이라 지역 공고 목록 질문으로 보지 않는다(NoticeReference.name_hint).
+        hint = bool(scores) or bool(codes)
         tied = self._best_named(scores)
         if tied:
             tied = _narrow(tied, in_province, bool(provinces))
@@ -345,24 +356,42 @@ class NoticeCatalog:
                 text = _strip(question, positions, [*self._spans(scores, tied), *variant_spans])
                 indexed = [i for i in tied if self._entries[i].candidate.indexed]
                 if not indexed:  # 계열에 게시 공고가 없다 → 블록과 상관없이 5의 규칙
-                    return self._decide(tied, text, scores)
+                    return _hinted(self._decide(tied, text, scores), hint)
                 return NoticeReference(
                     NoticeReferenceStatus.AMBIGUOUS, self._listed(indexed), text, MATCHED_BY_NAME
                 )
             spans = self._spans(scores, narrowed)
             text = _strip(question, positions, [*spans, *variant_spans])
-            return self._decide(narrowed, text, scores)
+            return _hinted(self._decide(narrowed, text, scores), hint)
         # 이름은 맞지 않았고 영문 블록 표기('L11블록')만 있다 → 그 표기를 가진 게시 공고.
         # 블록 표기는 약한 근거라 질문의 지역과 맞는 공고만 남긴다(맞는 것이 없으면 찾지 않음).
-        codes = {v for v in q_variants if _is_code(v)}
         hits = sorted({i for code in codes for i in self._by_code.get(code, ())})
         hits = [i for i in hits if self._entries[i].candidate.indexed]
         if provinces:
             hits = [i for i in hits if in_province(i)]
         if not hits:
-            return NoticeReference()
+            return _hinted(NoticeReference(), hint)
         text = _strip(question, positions, variant_spans)
-        return self._decide(hits, text, scores, matched_by=MATCHED_BY_BLOCK)
+        return _hinted(self._decide(hits, text, scores, matched_by=MATCHED_BY_BLOCK), hint)
+
+    def list_published(
+        self, region: str | None, limit: int = MAX_LIST
+    ) -> tuple[tuple[NoticeCandidate, ...], int]:
+        """게시 공고(indexed) 중 그 시도(region, 시도 키)의 공고를 최근 공고 먼저 limit개까지와
+        그 시도의 게시 공고 총 건수. region이 None이면 전국. 질문 원문은 받지 않는다.
+
+        지역 공고 목록을 물은 넓은 질문(agent.graph.notice_list_mode)이 쓴다. 정렬은 이름 해석
+        후보와 같다(_order: 모집공고일 최근 먼저, 같은 날이면 공고 ID 순).
+        """
+        if limit < 1:
+            raise ValueError("limit는 1 이상")
+        published = [
+            e.candidate
+            for e in self._entries
+            if e.candidate.indexed and (region is None or e.province == region)
+        ]
+        ordered = sorted(published, key=_order)
+        return tuple(ordered[:limit]), len(ordered)
 
     def _resolve_ids(self, question: str) -> NoticeReference | None:
         """질문의 공고번호. 목록에 있는 번호가 없으면 None(이름 해석으로 넘어간다)."""
@@ -491,6 +520,13 @@ class NoticeCatalog:
     def _listed(self, chosen: Iterable[int]) -> tuple[NoticeCandidate, ...]:
         ordered = sorted((self._entries[i].candidate for i in chosen), key=_order)
         return tuple(ordered[:MAX_LISTED])
+
+
+def _hinted(ref: NoticeReference, hint: bool) -> NoticeReference:
+    """공고를 정하지 못한 결과(NONE)에 이름 힌트를 붙인다 (NoticeReference.name_hint)."""
+    if hint and ref.status is NoticeReferenceStatus.NONE:
+        return replace(ref, name_hint=True)
+    return ref
 
 
 def _order(c: NoticeCandidate) -> tuple[int, str]:

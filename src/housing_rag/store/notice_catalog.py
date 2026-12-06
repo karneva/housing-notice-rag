@@ -46,7 +46,7 @@ from pathlib import Path
 from typing import Any
 
 from housing_rag.domain import NoticeCandidate, NoticeReference
-from housing_rag.notice_names import NoticeCatalog
+from housing_rag.notice_names import MAX_LIST, NoticeCatalog
 
 _log = logging.getLogger(__name__)
 
@@ -252,6 +252,17 @@ class PostgresNoticeResolver:
         NoticeResolver 계약 밖이다. 목록을 읽지 못하면 예외를 올린다(에이전트는 기간 없이 안내).
         """
         return self.catalog().indexed_window
+
+    def list_published(
+        self, region: str | None, limit: int = MAX_LIST
+    ) -> tuple[tuple[NoticeCandidate, ...], int]:
+        """시도(region, None이면 전국)의 게시 공고를 최근 공고 먼저 limit개까지와 총 건수
+        (선택 메서드: 에이전트가 getattr로 부른다, indexed_window처럼). 목록 캐시를 읽는다.
+
+        NoticeResolver 계약 밖이다. 목록을 읽지 못하면 예외를 올린다(에이전트는 목록 없이 예전처럼
+        답한다).
+        """
+        return self.catalog().list_published(region, limit)
 
     def prewarm(self) -> None:
         """게시 여부를 미리 읽는다 (실패는 다음 resolve가 다시 시도)."""

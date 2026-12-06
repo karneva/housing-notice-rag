@@ -148,6 +148,14 @@
 
   function renderChecklist(card) {
     const parts = cardHeader(card);
+    // 넓은 질문('세종 청약 일정 알려줘')의 지역 공고 목록. 예전 응답에는 이 키가 없다.
+    const listed = card.listed_notices || [];
+    if (listed.length) {
+      parts.push(el("h3", {}, "공고 목록"));
+      for (const s of card.listed_summary || []) parts.push(el("p", { class: "meta" }, s));
+      parts.push(el("ul", {}, listed.map((n) => el("li", {}, el("strong", {}, n.name),
+        " · 공고 " + n.notice_id + (n.notice_date ? " · 모집공고일 " + n.notice_date.replaceAll("-", ".") : "")))));
+    }
     if (card.evidence.length) parts.push(el("h3", {}, "공고 근거"), el("ul", {}, card.evidence.map(evidenceItem)));
     if (card.income_proof_evidence.length) {
       parts.push(el("h3", {}, "소득·증빙"), el("ul", {}, card.income_proof_evidence.map(evidenceItem)));

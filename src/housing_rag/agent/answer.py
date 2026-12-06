@@ -82,6 +82,7 @@ from housing_rag.agent.cards import (
     CommuteCard,
     CompetitionCard,
     EvidenceItem,
+    ListedNotice,
     NoticeChecklistCard,
     direction_label,
 )
@@ -170,6 +171,22 @@ INCOME_TABLE_TOPIC = "소득 기준표"
 INCOME_TABLE_NEXT_STEP = (
     "공고(단지)를 알려 주시면 그 공고의 가구원수별 소득 금액표를 원문대로 안내합니다."
 )
+# 지역 공고 목록을 물은 넓은 질문(agent.graph.notice_list_mode, 카드 listed_notices). 목록은
+# '공고 목록' data 근거(청약홈 모집공고 목록에서 나온 결정적 글)로 싣고, 공고별 주요 일정은 주제
+# SCHEDULE_TOPIC의 공고 근거(원문 일정 표)다. 질문 꼴은 LIST_FORM(규칙 15, missing_list_lead).
+NOTICE_LIST_TITLE = "공고 목록"
+LIST_FORM = "list"
+SCHEDULE_TOPIC = "청약 접수 일정"
+# 목록 안내의 마지막 고정 문장 (notice_list_summary): 날짜로 접수 예정·마감·진행 중을 판단하지
+# 않는다는 안내. 숫자가 없어 숫자 검증과 겹치지 않는다. 카드 listed_summary → '공고 목록' 근거
+# 글(LLM 입력)과 대체 답변이 같은 문장을 쓴다.
+LIST_STATUS_NOTE = (
+    "이 목록은 지금 접수할 수 있는지를 판단하지 않으니, 공고별 접수일을 원문에서 확인해 주세요."
+)
+# 목록 질문에서 목록 공고 ID를 말한 문장이 다른 공고의 일정 근거를 인용했다 (repair_list_schedule)
+LIST_SCHEDULE_MISMATCH = "list_schedule_mismatch"
+# 목록 질문의 답변에 고정 안내 문장(LIST_STATUS_NOTE)이 없다 (repair_list_status_note)
+LIST_STATUS_NOTE_MISSING = "list_status_note_missing"
 # 공고 근거 카드가 결과 없음·되묻기일 때 그 안내를 옮긴 근거 (build_answer_input)
 EVIDENCE_RESULT_TITLE = "공고 근거 검색 결과"
 NOT_INDEXED_NEXT_STEP = (
@@ -396,6 +413,98 @@ def scope_check_source(sid: int, topics: Sequence[str]) -> AnswerCitation:
     )
 
 
+# --- 지역 공고 목록 (넓은 질문, 규칙 15) ---------------------------------------------------
+
+
+def notice_list_summary(
+    where: str,
+    total: int,
+    shown: int,
+    window: tuple[date, date] | None = None,
+    requested: str | None = None,
+) -> list[str]:
+    """목록 안내 문장들 (카드 listed_summary). 첫 문장이 답의 첫 문장이다(규칙 15).
+
+    where: 목록 지역 표시(시도 키, 지역이 없으면 '전국'). window: 게시 공고의 공고일 범위(이름
+    해석기의 indexed_window, 모르면 None). requested: 시 단위로 물었으면 그 시('청주'): 목록은
+    시도 단위라 시도 전체임을 밝힌다. 공고일에서 접수 예정·마감 같은 추론은 하지 않는다.
+    """
+    span = f"(공고일 {window[0]:%Y.%m.%d} ~ {window[1]:%Y.%m.%d})" if window else ""
+    lines = [f"{where}에서 이 서비스 데이터{span}에 있는 분양 공고는 {total}건입니다."]
+    if requested:
+        lines.append(
+            f"공고 목록은 시도 단위로만 찾을 수 있어 {where} 전체 공고입니다"
+            f"(요청 지역: {requested})."
+        )
+    if total > shown:
+        lines.append(
+            f"아래는 모집공고일이 최근인 {shown}건이고, 나머지 {total - shown}건은 단지 이름이나 "
+            "공고번호로 물어 주시면 안내합니다."
+        )
+    lines.append(LIST_STATUS_NOTE)
+    return lines
+
+
+def _listed_label(n: ListedNotice) -> str:
+    when = f", 모집공고일 {n.notice_date:%Y.%m.%d}" if n.notice_date is not None else ""
+    return f"{n.name} (공고 {n.notice_id}{when})"
+
+
+def listed_notice_line(n: ListedNotice) -> str:
+    """목록 공고 하나의 결정적 문장 ('<주택명>: 공고 <ID>, 모집공고일 <날짜>.')."""
+    when = f", 모집공고일 {n.notice_date:%Y.%m.%d}" if n.notice_date is not None else ""
+    return f"{n.name}: 공고 {n.notice_id}{when}."
+
+
+def notice_list_text(card: NoticeChecklistCard) -> str:
+    """'공고 목록' data 근거 글: 목록 안내 문장 + 공고마다 주택명·공고번호·모집공고일."""
+    listed = "; ".join(_listed_label(n) for n in card.listed_notices)
+    return f"{NOTICE_LIST_TITLE} | {' '.join(card.listed_summary)} 목록: {listed}"
+
+
+# 일정 표 칸 ('키: 값'). 값은 다음 칸 구분(' | ')까지다. 근거 글은 줄바꿈을 공백으로 편 글이다.
+# 날짜 칸 값: 'YYYY.MM.DD' + 마침표·요일 괄호 ('2026.12.07.(월)')
+_SCHEDULE_DATE = re.compile(
+    r"20\d{2}\s*[.\-]\s*\d{1,2}\s*[.\-]\s*\d{1,2}\.?(?:\s*\([^()|]{1,8}\))?"
+)
+_SCHEDULE_VALUE_LIMIT = 40  # 이보다 긴 값(안내 글이 붙은 칸)은 날짜 부분만 옮긴다
+# (칸 종류, 키 패턴) — 특별공급 접수일, 일반공급 1순위 접수일, 당첨자 발표일 순서로 옮긴다
+_SCHEDULE_KEYS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("special", re.compile(r"특별\s*공급")),
+    ("first", re.compile(r"1\s*순위")),
+    ("announce", re.compile(r"당첨자\s*발표")),
+)
+# 특별공급·1순위 칸으로 치지 않는 키 (그 유형의 당첨자 발표·계약·서류 칸)
+_NOT_RECEIPT_KEY = re.compile(r"당첨|계약|서류")
+
+
+def schedule_cells(text: str) -> list[str]:
+    """일정 표 글('키: 값 | 키: 값')에서 특별공급·1순위 접수·당첨자 발표 칸을 원문 그대로 뽑는다.
+
+    칸마다 처음 나온, 값에 날짜(YYYY.MM.DD)가 있는 칸 하나씩 '키 값' 꼴로(콜론만 뺀다) 특별공급 →
+    1순위 → 당첨자 발표 순서다. 값이 길면(안내 글이 붙은 칸) 날짜 부분만 옮긴다. 근거 글의 글자를
+    바꾸지 않으므로 숫자 검증을 통과한다. 칸이 없으면 빈 목록. 열 이름('열: …')은 값에 날짜가 없어
+    걸리지 않는다. 날짜에서 접수 예정·마감은 추론하지 않는다.
+    """
+    found: dict[str, str] = {}
+    for cell in " ".join(text.split()).split(" | "):
+        key, sep, value = cell.partition(":")
+        key, value = key.strip(), value.strip()
+        date_match = _SCHEDULE_DATE.search(value)
+        if not sep or not key or date_match is None:
+            continue
+        if len(value) > _SCHEDULE_VALUE_LIMIT:
+            value = date_match.group(0)
+        for kind, pattern in _SCHEDULE_KEYS:
+            if kind in found or not pattern.search(key):
+                continue
+            if kind != "announce" and _NOT_RECEIPT_KEY.search(key):
+                continue
+            found[kind] = f"{key} {value}"
+            break
+    return [found[kind] for kind, _ in _SCHEDULE_KEYS if kind in found]
+
+
 # ---------------------------------------------------------------------------
 # 근거(인용) 목록과 LLM 입력
 # ---------------------------------------------------------------------------
@@ -552,6 +661,12 @@ class AnswerInput:
     # 공급 유형을 알려 주시면…' 같은 공고 좁히기 요청이 missing_info로 번지지 않게 한다.
     # 화면 카드는 그대로.
     prompt_hidden_to_confirm: frozenset[str] = frozenset()
+    # 지역 공고 목록을 물은 넓은 질문(카드 listed_notices, asked_form LIST_FORM): '공고 목록' data
+    # 근거 번호, 그 근거의 안내 문장들(첫 문장이 답의 첫 문장), 공고마다 (공고 ID, 결정적 목록 줄).
+    # 답변 첫머리는 목록 첫 문장과 공고마다 한 문장이다(missing_list_lead, 규칙 15).
+    notice_list_source: int | None = None
+    notice_list_lines: tuple[str, ...] = ()
+    notice_list_items: tuple[tuple[str, str], ...] = ()
 
     def for_prompt(self) -> AnswerInput:
         """LLM이 보는 입력: 제외한 근거를 뺀 사본. 근거 번호는 바꾸지 않는다.
@@ -585,10 +700,11 @@ class AnswerInput:
 
     @property
     def has_asked(self) -> bool:
-        """LLM 입력에 asked 블록을 싣는가: 공고를 정한 질문, 자격 질문, 근거에 없는 주제."""
+        """LLM 입력에 asked 블록을 싣는가: 공고를 정한 질문, 자격 질문, 공고 목록 질문, 근거에
+        없는 주제."""
         return (
             self.asked_notice
-            or self.asked_form == ELIGIBILITY_FORM
+            or self.asked_form in (ELIGIBILITY_FORM, LIST_FORM)
             or bool(self.asked_uncovered)
             or bool(self.asked_out_of_scope)
             or self.asked_notice_competition is not None
@@ -1457,10 +1573,28 @@ def build_answer_input(cards: Sequence[Card], data_as_of: date | None) -> Answer
     commute_state: str | None = None
     commute_lines: tuple[str, ...] = ()
     commute_ids: tuple[tuple[int, ...], ...] = ()
+    list_source: int | None = None
+    list_lines: tuple[str, ...] = ()
+    list_items: tuple[tuple[str, str], ...] = ()
     for card in cards:
         to_confirm: tuple[str, ...] = ()
         if isinstance(card, NoticeChecklistCard):
             to_confirm = tuple(card.to_confirm)
+            if card.listed_notices and list_source is None:
+                # 지역 공고 목록(넓은 질문): 목록이 답의 요지라 이 카드의 첫 근거로 싣는다.
+                list_source = next_id()
+                sources.append(
+                    AnswerCitation(
+                        id=list_source,
+                        kind="data",
+                        title=NOTICE_LIST_TITLE,
+                        text=notice_list_text(card),
+                    )
+                )
+                list_lines = tuple(card.listed_summary)
+                list_items = tuple(
+                    (n.notice_id, listed_notice_line(n)) for n in card.listed_notices
+                )
             if card.error_type == NOTICE_NOT_INDEXED and card.message:
                 fact = card.message.removesuffix(NOT_INDEXED_POLICY).strip()
                 sources.append(
@@ -1574,6 +1708,10 @@ def build_answer_input(cards: Sequence[Card], data_as_of: date | None) -> Answer
         commute_lead_lines=commute_lines,
         commute_lead_citations=commute_citations,
         commute_state=commute_state,
+        asked_form=LIST_FORM if list_source is not None else None,
+        notice_list_source=list_source,
+        notice_list_lines=list_lines,
+        notice_list_items=list_items,
     )
 
 
@@ -1705,7 +1843,8 @@ def with_asked(answer_input: AnswerInput, focus: AnswerFocus) -> AnswerInput:
             if focus.notice_scoped and focus.asked_form in ANSWER_LEAD_FORMS
             else ()
         ),
-        asked_form=focus.asked_form,
+        # 공고 목록 질문(build_answer_input의 LIST_FORM)은 초점이 질문 꼴을 정하지 않았을 때 남긴다
+        asked_form=focus.asked_form or answer_input.asked_form,
         asked_supply_types=focus.asked_supply_types,
         asked_uncovered=uncovered,
         asked_out_of_scope=out_of_scope,
@@ -1989,14 +2128,15 @@ ANSWER_INSTRUCTIONS = (  # 고정 지시문: 요청마다 같아야 프롬프트
     "(message), 추가 확인 항목(to_confirm).\n"
     "- data_as_of_source: 데이터 기준일 근거 번호(없"
     "으면 null).\n"
-    "- notice source text 머리에는 주제(공고 근거, 신청 자격, 소득 기준표, 소득·증빙, 정정 전후 "
-    "대조), "
+    "- notice source text 머리에는 주제(공고 근거, 신청 자격, 청약 접수 일정, 소득 기준표, "
+    "소득·증빙, 정정 전후 대조), "
     "적용 버전, 정정 안내 박스 구역('변경전 문구(정정 전 값, 현재 값 아님)', '변경후 문구'), "
     "'정정으로 바뀐 값'(정정공고로 바뀐 값을 담은 문구) 표시가 붙을 수 있다.\n"
     "- asked(있을 때만): 질문이 무엇을 물었는지. notice(true면 질문이 특정 공고(단지)를 가리켰고 "
     "notice source는 그 공고 원문에서 찾은 것), 물은 주제 이름(topics)·주택형(housing_types)·"
     "공급 유형(supply_types)·질문 꼴(form: value=값을 물음, yes_no=그런지 아닌지를 물음, "
-    "eligibility=사용자 본인이 신청·당첨될 수 있는지를 물음, null=모름), uncovered_topics(물었지만 "
+    "eligibility=사용자 본인이 신청·당첨될 수 있는지를 물음, list=지역의 공고(단지) 목록·일정을 "
+    "넓게 물음, null=모름), uncovered_topics(물었지만 "
     "sources 원문에 없는 주제), out_of_scope_topics(청약 공고가 다루지 않아 이 서비스가 제공하지 "
     "않는 주제: 관리비 금액·시세·전월세 시세·집값 전망·학군 등), "
     "notice_competition(found=질문한 공고의 공고별 경쟁률 source가 "
@@ -2091,7 +2231,8 @@ ANSWER_INSTRUCTIONS = (  # 고정 지시문: 요청마다 같아야 프롬프트
     "9. 짧게, 물은 것만. 카드 자료를 모두 옮기지 않는다. 카드 종류가 질문 의도다: 경쟁률 비교 "
     "요약 source가 있으면 경쟁률을, commute source가 있으면 통근 후보를, 소득·증빙 공고 근거가 "
     "있으면 소득·증빙을 물은 것이므로 그 내용을 각각 한 문장 이상 반드시 쓰고 요약에 넣는다. "
-    "어느 것을 첫 문장에 쓸지는 규칙 14 > 13 > 12 > 11 > 8 > 10 > 8-2 순서로 정하고, 해당 규칙이 "
+    "어느 것을 첫 문장에 쓸지는 규칙 14 > 13 > 12 > 11 > 8 > 10 > 15 > 8-2 순서로 정하고, 해당 "
+    "규칙이 "
     "없을 때만 소득·증빙을 먼저 말한다. 그 밖의 확인 항목은 가장 관련 있는 공고 항목 1~2문장, "
     "정정은 정정 표시가 필요한 "
     "경우 한 문장으로 줄인다. 같은 수치·같은 내용을 두 번 쓰지 않는다(요약에서 말한 경쟁률을 "
@@ -2184,6 +2325,18 @@ ANSWER_INSTRUCTIONS = (  # 고정 지시문: 요청마다 같아야 프롬프트
     "source를 질문한 기간의 답처럼 쓰지 않는다. 쓰려면 '참고로 최근 공고 기준으로는 …'처럼 "
     "질문한 기간의 자료가 아님을 밝히고 1~2문장만 쓴다. 질문한 기간의 경쟁률 기록이 없으면 "
     "다른 기간의 경쟁률로 채우지 않는다.\n"
+    "15. 공고 목록. asked.form이 list면 사용자는 지역에서 분양하는 공고(단지) 목록과 일정을 넓게 "
+    "물었다. 첫 문장(section '요약')은 title이 '공고 목록'인 data source의 첫 문장('<지역>에서 이 "
+    "서비스 데이터(공고일 A ~ B)에 있는 분양 공고는 N건입니다')을 그대로 옮기고 그 source를 "
+    "인용한다. 그 source에 시도 단위 안내, 나머지 공고 수 안내, 접수 가능 여부를 판단하지 "
+    "않는다는 안내가 있으면 바로 다음 문장들에 그대로 옮긴다. 이어서 그 source의 목록에 있는 "
+    "공고마다 한 문장씩(section '요약') 주택명·공고번호·"
+    "모집공고일을 쓰고, 그 공고의 주제 '청약 접수 일정' notice source가 있으면 같은 문장에 "
+    "특별공급 접수일·일반공급 1순위 접수일·당첨자 발표일을 원문 표기 그대로 옮겨 목록 source와 "
+    "그 공고의 일정 source만 함께 인용한다(다른 공고의 일정 source를 인용하지 않고, 한 문장에 "
+    "공고 하나만). 일정 source가 없는 공고는 일정을 지어내지 않는다. 날짜로 "
+    "접수 예정·마감·진행 중을 판단하지 않는다. 신청 자격 조항은 쓰지 않는다. 일정 source의 "
+    "적용 버전이 정정 반영본·정정공고면 그 문장에 규칙 5대로 밝힌다.\n"
     "\n"
     "[형식]\n"
     "- section은 '요약', '확인 항목', '소득·증빙', '"
@@ -2191,18 +2344,20 @@ ANSWER_INSTRUCTIONS = (  # 고정 지시문: 요청마다 같아야 프롬프트
     "tion의 문장은 이어서 쓰고, 순서는 요약 → 확인 항목 → 소"
     "득·증빙 → 정정 → 경쟁률 → 통근 → 기타로 한다. 해당 자료"
     "가 없는 section은 쓰지 않는다.\n"
-    "- 요약은 1~3문장이다. asked.out_of_period가 있으면 데이터 기간 밖이라는 말로 시작하고(규칙 "
+    "- 요약은 1~3문장이다(asked.form이 list면 목록 안내 문장과 공고마다 한 문장). "
+    "asked.out_of_period가 있으면 데이터 기간 밖이라는 말로 시작하고(규칙 "
     "14) 아래 첫 문장은 그다음 문장이다. asked.form이 eligibility면 확인 항목으로(규칙 13), "
     "asked.uncovered_topics가 있으면 찾지 못했다는 말로(규칙 12), 변경전 문구 source가 있으면 바뀐 "
     "내용으로(규칙 11) 시작한다. 그 밖에 경쟁률 비교 요약 source가 있으면 경쟁률을 직접 말하고"
     "(규칙 8), asked.notice가 true면 질문한 공고 원문의 값으로 직접 답하고(규칙 10, asked.terms가 "
     "있으면 그 행의 값으로, 규칙 10-1), "
-    "asked.commute_first가 true면 통근 후보(또는 찾지 못했다는 말)로 시작하고(규칙 8-2), 모두 "
+    "asked.commute_first가 true면 통근 후보(또는 찾지 못했다는 말)로 시작하고(규칙 8-2), "
+    "asked.form이 list면 공고 목록으로 시작하고 공고마다 한 문장을 요약에 쓰며(규칙 15), 모두 "
     "없으면 어떤 공고의 어떤 항목을 확인하면 되는지 말한다. asked.out_of_scope_topics가 있으면 "
     "그 첫 문장 바로 다음에 제공하지 않는다는 문장을 둔다(규칙 12-1). 요약 문장도 근거 번호를 "
     "단다.\n"
     "- 문장은 존댓말 평서문이고 한 문장에 한 가지 사실만 담는다. "
-    "전체 3~7문장.\n"
+    "전체 3~7문장(asked.form이 list면 공고 수 + 3문장까지).\n"
     "- 공고 문구는 짧게 요약하고 공고번호와 쪽, 항목을 함께 쓴다."
     "\n"
     "- 데이터 기준일을 말할 때는 data source를 인용한다.\n"
@@ -2625,7 +2780,9 @@ def validate_draft(
       missing_correction_label, missing_change_label
     - 빠진 정보: missing_info_absent
     - 첫머리 문장: missing_period_lead, missing_gap_lead, missing_checklist_lead,
-      missing_answer_lead, missing_commute_lead, missing_scope_lead
+      missing_answer_lead, missing_commute_lead, missing_scope_lead, missing_list_lead
+    - 공고 목록의 일정 근거: list_schedule_mismatch (다른 공고의 일정 근거를 인용)
+    - 공고 목록의 고정 안내: list_status_note_missing (LIST_STATUS_NOTE가 없다)
     REPAIRABLE에 든 코드만 고쳐 쓰기(repair_*) 대상이다.
     """
     problems: list[str] = []
@@ -2790,6 +2947,12 @@ def validate_draft(
         add("missing_commute_lead")
     if scope_lead_missing(draft, answer_input):
         add("missing_scope_lead")
+    if list_lead_missing(draft, answer_input):
+        add("missing_list_lead")
+    if list_schedule_mismatches(draft, answer_input):
+        add(LIST_SCHEDULE_MISMATCH)
+    if list_status_note_missing(draft, answer_input):
+        add(LIST_STATUS_NOTE_MISSING)
     return problems
 
 
@@ -2934,6 +3097,183 @@ def repair_scope_lead(draft: AnswerDraft, answer_input: AnswerInput) -> AnswerDr
     at = min(at, len(sentences))
     return AnswerDraft(
         sentences=[*sentences[:at], line, *sentences[at:]], missing_info=list(draft.missing_info)
+    )
+
+
+# --- 공고 목록 질문의 첫머리 (규칙 15) ------------------------------------------------------
+
+
+def list_window(answer_input: AnswerInput) -> int:
+    """목록 공고가 모두 나와야 하는 첫 문장 수: (기간 밖 문장) + 목록 안내 문장 수 + 공고 수."""
+    lines = max(len(answer_input.notice_list_lines), 1)
+    return lead_offset(answer_input) + lines + len(answer_input.notice_list_items)
+
+
+def _mentioned_ids(sentences: Sequence[DraftSentence], ids: Iterable[str]) -> set[str]:
+    text = " ".join(_bare(s.text) for s in sentences)
+    return {nid for nid in ids if nid in text}
+
+
+def list_lead_missing(draft: AnswerDraft, answer_input: AnswerInput) -> bool:
+    """공고 목록을 물은 답변이 첫머리에서 목록을 말하지 않았는가 (missing_list_lead).
+
+    첫 문장(기간 밖 문장이 있으면 그다음까지)이 '공고 목록' 근거를 인용하고, 첫 list_window 문장
+    안에 목록의 공고 ID가 모두 나와야 한다. 날짜는 숫자 검사(ungrounded_number)가 본다. 목록
+    질문이 아니거나 목록 근거가 LLM 입력에 없으면 걸지 않는다.
+    """
+    sid = answer_input.notice_list_source
+    if sid is None or sid not in answer_input.source_ids or not draft.sentences:
+        return False
+    head = draft.sentences[: 1 + lead_offset(answer_input)]
+    if not any(sid in s.citations for s in head):
+        return True
+    ids = [nid for nid, _ in answer_input.notice_list_items]
+    window = draft.sentences[: list_window(answer_input)]
+    return _mentioned_ids(window, ids) != set(ids)
+
+
+def repair_list_lead(draft: AnswerDraft, answer_input: AnswerInput) -> AnswerDraft:
+    """목록 첫머리를 결정적으로 세운다 (missing_list_lead).
+
+    맨 앞(기간 밖 문장 뒤)에 '공고 목록' 근거를 인용한 문장(있으면 그 문장을 옮기고, 없으면 근거의
+    안내 문장들)을 두고, 공고마다 그 공고 ID를 말한 LLM 문장을 옮기거나 없으면 결정적 목록 줄
+    (근거 글 그대로)을 넣는다. 나머지 문장은 그 뒤에 그대로 둔다. 결과는 다시 validate_draft와
+    판정 검사를 받는다.
+    """
+    if not list_lead_missing(draft, answer_input):
+        return draft
+    sid = answer_input.notice_list_source
+    assert sid is not None  # list_lead_missing이 확인했다
+    offset = lead_offset(answer_input)
+    sentences = list(draft.sentences)
+    kept, rest = sentences[:offset], sentences[offset:]
+    moved = next((n for n, x in enumerate(rest) if sid in x.citations), None)
+    if moved is not None:
+        head = [rest.pop(moved).model_copy(update={"section": "요약"})]
+    else:
+        head = [
+            DraftSentence(section="요약", text=line, citations=[sid])
+            for line in answer_input.notice_list_lines
+        ]
+    covered = _mentioned_ids(head, [nid for nid, _ in answer_input.notice_list_items])
+    for nid, line in answer_input.notice_list_items:
+        if nid in covered:
+            continue
+        at = next((n for n, x in enumerate(rest) if nid in _bare(x.text)), None)
+        if at is not None:
+            found = rest.pop(at).model_copy(update={"section": "요약"})
+        else:
+            found = DraftSentence(section="요약", text=line, citations=[sid])
+        head.append(found)
+        covered |= _mentioned_ids([found], [n for n, _ in answer_input.notice_list_items])
+    return AnswerDraft(sentences=[*kept, *head, *rest], missing_info=list(draft.missing_info))
+
+
+def _sentence_ids(sentence: DraftSentence) -> set[int]:
+    """문장이 인용한 근거 번호 (citations + 글 안의 [n] 표시)."""
+    return set(sentence.citations) | {int(m) for m in _MARKER.findall(sentence.text)}
+
+
+def list_schedule_mismatches(
+    draft: AnswerDraft, answer_input: AnswerInput
+) -> list[tuple[int, tuple[str, ...]]]:
+    """목록 질문에서 일정 근거를 엉뚱한 공고에 붙인 문장 (list_schedule_mismatch).
+
+    목록 공고 ID를 말한 문장이 일정 근거(주제 SCHEDULE_TOPIC)를 인용하면, 그 근거의 공고가 문장이
+    말한 공고 하나와 같아야 한다. 다른 공고의 일정 근거를 인용했거나(같은 꼴 표의 하루 다른
+    날짜가 그 공고 값처럼 나간다) 목록 공고 둘 이상을 한 문장에서 말하며 일정 근거를 인용하고
+    공고 ID 말고 숫자(날짜 등)를 말했으면(어느 날짜가 어느 공고 것인지 숫자 검사가 가리지 못한다)
+    걸린다. 숫자 없이 여러 공고를 함께 말한 문장('공고 A와 B는 일정 표를 확인하세요')은 옮긴 값이
+    없으니 걸지 않는다. 돌려주는 값: (문장 번호, 문장이 말한 목록 공고 ID들, 목록 순서). 목록
+    질문이 아니면 빈 목록.
+    """
+    if not _lists_notices(answer_input):
+        return []
+    listed = [nid for nid, _ in answer_input.notice_list_items]
+    by_id = {s.id: s for s in answer_input.sources}
+    found: list[tuple[int, tuple[str, ...]]] = []
+    for n, sentence in enumerate(draft.sentences):
+        bare = _bare(sentence.text)
+        named = tuple(nid for nid in listed if nid in bare)
+        if not named:
+            continue
+        schedule = [
+            by_id[i].notice_id
+            for i in _sentence_ids(sentence) & by_id.keys()
+            if by_id[i].kind == "notice" and by_id[i].topic == SCHEDULE_TOPIC
+        ]
+        if not schedule:
+            continue
+        if len(named) > 1:
+            without_ids = bare
+            for nid in named:
+                without_ids = without_ids.replace(nid, " ")
+            if _numbers(without_ids):
+                found.append((n, named))
+        elif any(nid != named[0] for nid in schedule):
+            found.append((n, named))
+    return found
+
+
+def repair_list_schedule(draft: AnswerDraft, answer_input: AnswerInput) -> AnswerDraft:
+    """일정 근거를 엉뚱한 공고에 붙인 문장(list_schedule_mismatch)을 그 문장이 말한 목록 공고마다
+    결정적 문장(목록 줄 + 그 공고의 원문 일정 칸, listed_sentence)으로 바꾼다. 문장 자리와 section은
+    그대로 둔다. 같은 결정적 문장이 답변에 이미 있으면(대체 답변 줄을 옮긴 초안) 다시 넣지 않고 그
+    문장만 뺀다. 결과는 다시 validate_draft와 판정 검사를 받는다."""
+    bad = dict(list_schedule_mismatches(draft, answer_input))
+    if not bad:
+        return draft
+    schedules = _schedule_sources(answer_input)
+    present = {_bare(s.text).strip() for n, s in enumerate(draft.sentences) if n not in bad}
+    sentences: list[DraftSentence] = []
+    for n, sentence in enumerate(draft.sentences):
+        if n not in bad:
+            sentences.append(sentence)
+            continue
+        for nid in bad[n]:
+            text, citations = listed_sentence(answer_input, nid, schedules)
+            if text in present:
+                continue
+            present.add(text)
+            sentences.append(
+                DraftSentence(section=sentence.section, text=text, citations=citations)
+            )
+    return AnswerDraft(sentences=sentences, missing_info=list(draft.missing_info))
+
+
+def list_status_note_missing(draft: AnswerDraft, answer_input: AnswerInput) -> bool:
+    """목록 질문의 답변에 고정 안내 문장(LIST_STATUS_NOTE)이 없는가 (list_status_note_missing).
+
+    목록 안내 문장(notice_list_lines)에 그 문장이 있을 때만 본다. 목록 질문이 아니면 걸지 않는다.
+    """
+    if not _lists_notices(answer_input) or LIST_STATUS_NOTE not in answer_input.notice_list_lines:
+        return False
+    note = " ".join(LIST_STATUS_NOTE.split())
+    return not any(note in " ".join(_bare(s.text).split()) for s in draft.sentences)
+
+
+def repair_list_status_note(draft: AnswerDraft, answer_input: AnswerInput) -> AnswerDraft:
+    """고정 안내 문장(LIST_STATUS_NOTE, '공고 목록' 근거 인용)을 결정적으로 넣는다.
+
+    자리: 첫 list_window 문장 중 목록 공고 ID를 말한 마지막 문장(없으면 '공고 목록' 근거를 인용한
+    첫 문장) 바로 뒤, 곧 목록 첫머리 끝(첫머리 검사의 창을 밀지 않는다). section은 그 문장의 것.
+    그런 문장이 없으면 맨 끝('요약'). 결과는 다시 validate_draft와 판정 검사를 받는다.
+    """
+    if not list_status_note_missing(draft, answer_input):
+        return draft
+    sid = answer_input.notice_list_source
+    assert sid is not None  # list_status_note_missing이 확인했다
+    ids = [nid for nid, _ in answer_input.notice_list_items]
+    sentences = list(draft.sentences)
+    window = list(enumerate(sentences[: list_window(answer_input)]))
+    named = [n for n, s in window if _mentioned_ids([s], ids)]
+    cites = [n for n, s in window if sid in s.citations]
+    after = named[-1] if named else (cites[0] if cites else None)
+    at = after + 1 if after is not None else len(sentences)
+    section = sentences[after].section if after is not None else "요약"
+    note = DraftSentence(section=section, text=LIST_STATUS_NOTE, citations=[sid])
+    return AnswerDraft(
+        sentences=[*sentences[:at], note, *sentences[at:]], missing_info=list(draft.missing_info)
     )
 
 
@@ -3495,7 +3835,10 @@ GAP_LEAD = re.compile(
 )
 
 
-# 대체 답변 대신 고칠 수 있는 문제: 정정 표시만 빠진 초안 (repair_correction_labels),
+# 대체 답변 대신 고칠 수 있는 문제: 정정 표시만 빠진 초안 (repair_correction_labels), 공고 목록
+# 첫머리가 없는 초안 (repair_list_lead), 목록 공고 문장이 다른 공고의 일정 근거를 인용한 초안
+# (repair_list_schedule: 그 문장을 결정적 목록 줄 + 원문 일정 칸으로 바꾼다), 목록 고정 안내
+# 문장이 없는 초안 (repair_list_status_note: 목록 첫머리 끝에 그 문장을 넣는다),
 # 통근 결과가 첫머리에 없는 초안 (repair_commute_lead), 범위 밖 문장이 제자리에 없는 초안
 # (repair_scope_lead), 기간 밖 문장이 첫 문장이 아닌 초안 (repair_period_lead), 물은 행의 값이
 # 첫 문장이 아닌 초안 (repair_answer_lead). 정규식 판단이 틀려도 문장 순서를 바꾸거나 근거 글을
@@ -3508,6 +3851,9 @@ REPAIRABLE = frozenset(
         "missing_change_label",
         "missing_commute_lead",
         "missing_scope_lead",
+        "missing_list_lead",
+        LIST_SCHEDULE_MISMATCH,
+        LIST_STATUS_NOTE_MISSING,
     }
 )
 
@@ -3939,6 +4285,9 @@ def fallback_answer(
     1. 물은 주제가 근거에 없으면(asked_uncovered, 질문한 공고의 경쟁률 줄 없음): 찾지 못했다는 줄.
     2. 답할 근거가 하나도 없으면(공고 목록 대조 결과도 없음): 조건에 맞는 공고 근거를 찾지
        못했다는 줄 (데이터 기준일 근거 인용). 예전에는 데이터 기준일 줄이 첫 줄이었다.
+    2-1. 공고 목록 질문(asked_form 'list', '공고 목록' 근거, 2보다 먼저 본다): 목록 안내 문장 →
+       공고마다 목록 줄과 원문 일정 칸(schedule_clause)을 한 문장으로. 대체 사유 안내는 추가
+       정보로 옮긴다.
     3. 자격·당첨 여부 질문(asked_form 'eligibility'): 판정 대신 아래 공고 항목에서 기준을 확인하라는
        줄 (신청 자격 근거 인용). 대체 사유 안내는 추가 정보로 옮긴다.
     4. 그 밖: 경쟁률 비교 요약(경쟁률을 물음) → 대체 사유 안내.
@@ -3962,15 +4311,12 @@ def fallback_answer(
     sentences: list[dict[str, Any]] = []
     first_notice = next((s for s in answer_input.sources if s.kind == "notice"), None)
     eligibility = answer_input.asked_form == ELIGIBILITY_FORM and first_notice is not None
+    listing = _lists_notices(answer_input)
     for s in answer_input.sources:
         if s.kind == "notice":
-            shown = s.applied_version_label or ""
-            if needs_correction_label(s) and "정정" not in shown:
-                shown = ", ".join(x for x in (shown, "정정공고") if x)
-            if is_before_source(s) and s.section_label:
-                shown = ", ".join(x for x in (shown, s.section_label) if x)
-            elif s.correction_change:
-                shown = ", ".join(x for x in (shown, s.correction_change) if x)
+            if listing and s.topic == SCHEDULE_TOPIC and schedule_clause(s) is not None:
+                continue  # 공고 목록 질문의 일정 근거는 첫머리 목록 줄 바로 뒤에 싣는다
+            shown = _fallback_label(s)
             label = f"({shown})" if shown else ""
             sentences.append(
                 {
@@ -3993,13 +4339,17 @@ def fallback_answer(
         elif s.kind == "data" and s.title == CATALOG_CHECK_TITLE:
             # 질문한 단지 공고가 데이터에 없다는 대조 결과가 이 답의 요지다 → 요약 첫 줄로.
             sentences.append({"section": "요약", "text": s.text, "citations": [s.id]})
-        elif s.kind == "data" and s.title in (SCOPE_CHECK_TITLE, PERIOD_CHECK_TITLE):
-            continue  # 범위 밖·기간 밖 근거는 아래에서 첫머리 문장으로 싣는다
+        elif s.kind == "data" and s.title in (
+            SCOPE_CHECK_TITLE,
+            PERIOD_CHECK_TITLE,
+            NOTICE_LIST_TITLE,
+        ):
+            continue  # 범위 밖·기간 밖·공고 목록 근거는 아래에서 첫머리 문장으로 싣는다
         elif s.kind == "data":
             sentences.append({"section": "기타", "text": s.text, "citations": [s.id]})
     order = list(SECTION_ORDER)
     sentences.sort(key=lambda d: order.index(d["section"]))
-    if first_notice is not None and not eligibility:
+    if first_notice is not None and not eligibility and not listing:
         # 안내 문장은 변경전 근거를 인용하지 않는다(그 문장은 변경전 표시가 없다). 정정 전후 대조
         # 근거가 카드 앞에 오므로 변경전이 아닌 첫 공고 근거, 없으면 데이터 기준일을 인용한다.
         intro_cite = next(
@@ -4073,7 +4423,7 @@ def fallback_answer(
     if not_indexed:
         # 일반 안내('근거가 없어 카드 내용만…') 대신: 다른 공고로 대신 답하지 않는다 + 다음 할 일.
         missing = [NOT_INDEXED_POLICY, NOT_INDEXED_NEXT_STEP, *missing]
-    elif first_notice is None or eligibility:
+    elif first_notice is None or eligibility or listing:
         missing.insert(0, intro)
     draft = {"sentences": sentences, "missing_info": list(dict.fromkeys(missing))}
     return ComposedAnswer(
@@ -4137,6 +4487,79 @@ def _with_period_line(
     return [line, *sentences]
 
 
+def _fallback_label(s: AnswerCitation) -> str:
+    """대체 답변이 공고 근거 줄에 붙이는 표시: 적용 버전(정정이면 '정정' 포함) + 변경전 구역 또는
+    정정으로 바뀐 값. 모두 근거 머리글에 있는 글이라 숫자 검증을 통과한다."""
+    shown = s.applied_version_label or ""
+    if needs_correction_label(s) and "정정" not in shown:
+        shown = ", ".join(x for x in (shown, "정정공고") if x)
+    if is_before_source(s) and s.section_label:
+        shown = ", ".join(x for x in (shown, s.section_label) if x)
+    elif s.correction_change:
+        shown = ", ".join(x for x in (shown, s.correction_change) if x)
+    return shown
+
+
+def _lists_notices(answer_input: AnswerInput) -> bool:
+    """공고 목록 질문이고 '공고 목록' 근거가 있는가 (대체 답변이 목록 줄로 시작한다)."""
+    sid = answer_input.notice_list_source
+    return sid is not None and sid in answer_input.source_ids
+
+
+def schedule_clause(s: AnswerCitation) -> str | None:
+    """일정 근거(주제 SCHEDULE_TOPIC)의 원문 칸만 옮긴 구절. 옮길 칸이 없으면 None.
+
+    예: '주요 일정(1쪽 표, 원공고 문구, 현재 게시 버전 v1 기준): 특별공급 접수일 2026.12.07.(월);
+    일반공급 1순위 접수일 2026.12.08.(화); 당첨자발표일 2026.12.17.(목)'. 칸끼리는 '; '로 잇는다
+    (값 안의 쉼표 '2026.12.14.(월), 2026.12.15.(화)'와 구분). 적용 버전 표시(정정 반영본이면
+    '정정')는 근거 머리글 그대로다.
+    """
+    cells = schedule_cells(_quote_body(s))
+    if not cells:
+        return None
+    shown = ", ".join(x for x in (f"{s.page_label or ''} 표".strip(), _fallback_label(s)) if x)
+    return f"주요 일정({shown}): {'; '.join(cells)}"
+
+
+def _schedule_sources(answer_input: AnswerInput) -> dict[str, AnswerCitation]:
+    """공고 ID → 그 공고의 (첫) 일정 근거 (주제 SCHEDULE_TOPIC의 공고 근거)."""
+    found: dict[str, AnswerCitation] = {}
+    for s in answer_input.sources:
+        if s.kind == "notice" and s.topic == SCHEDULE_TOPIC and s.notice_id:
+            found.setdefault(s.notice_id, s)
+    return found
+
+
+def listed_sentence(
+    answer_input: AnswerInput, nid: str, schedules: Mapping[str, AnswerCitation] | None = None
+) -> tuple[str, list[int]]:
+    """목록 공고 하나의 결정적 문장과 인용: 목록 줄 + 그 공고의 원문 일정 칸(schedule_clause).
+    일정 근거가 없거나 옮길 칸이 없으면 목록 줄만('공고 목록' 근거만 인용)."""
+    sid = answer_input.notice_list_source
+    assert sid is not None  # 목록 질문에서만 부른다
+    line = dict(answer_input.notice_list_items)[nid]
+    src = (schedules if schedules is not None else _schedule_sources(answer_input)).get(nid)
+    clause = schedule_clause(src) if src is not None else None
+    if src is None or clause is None:
+        return line, [sid]
+    return f"{line.removesuffix('.')}, {clause}.", [sid, src.id]
+
+
+def _list_front(answer_input: AnswerInput) -> list[dict[str, Any]]:
+    """공고 목록 질문의 대체 답변 첫머리: 목록 안내 문장들 → 공고마다 한 문장(목록 줄 + 그 공고의
+    원문 일정 칸, '공고 목록' 근거와 일정 근거 인용). 일정 근거가 없거나 옮길 칸이 없는 공고는
+    목록 줄만 쓴다(규칙 15와 같은 모양: 공고마다 한 문장)."""
+    sid = answer_input.notice_list_source
+    lines: list[dict[str, Any]] = [
+        {"section": "요약", "text": t, "citations": [sid]} for t in answer_input.notice_list_lines
+    ]
+    schedules = _schedule_sources(answer_input)
+    for nid, _ in answer_input.notice_list_items:
+        text, citations = listed_sentence(answer_input, nid, schedules)
+        lines.append({"section": "요약", "text": text, "citations": citations})
+    return lines
+
+
 NO_EVIDENCE_LEAD = (
     "질문하신 내용에 맞는 공고 근거를 이 서비스에 게시된 공고 데이터에서 찾지 못했습니다."
 )
@@ -4145,7 +4568,7 @@ NO_EVIDENCE_LEAD = (
 def _fallback_front(
     answer_input: AnswerInput, first_notice: AnswerCitation | None
 ) -> list[dict[str, Any]]:
-    """대체 답변의 첫 줄 (fallback_answer 설명 1~3). 해당이 없으면 빈 목록."""
+    """대체 답변의 첫 줄 (fallback_answer 설명 1~4). 해당이 없으면 빈 목록."""
     sources = answer_input.sources
     as_of = answer_input.data_as_of_source
     catalog = any(s.kind == "data" and s.title == CATALOG_CHECK_TITLE for s in sources)
@@ -4163,6 +4586,9 @@ def _fallback_front(
                 "citations": [gap_id],
             }
         ]
+    if _lists_notices(answer_input):
+        # 지역 공고 목록을 물었다(규칙 15): 목록과 공고별 원문 일정이 첫머리다.
+        return _list_front(answer_input)
     result = next((s.id for s in sources if s.title == EVIDENCE_RESULT_TITLE), as_of)
     if not catalog and not any(s.kind != "data" for s in sources) and result is not None:
         return [{"section": "요약", "text": NO_EVIDENCE_LEAD, "citations": [result]}]
@@ -4287,8 +4713,12 @@ async def compose_answer(
     if problems and set(problems) <= REPAIRABLE:
         # 통근 결과가 첫머리에 없으면 그 문장을 앞으로 옮기고(없으면 근거 글을 넣고), 정정 표시만
         # 빠졌으면 근거 머리글의 표기를 옮긴 문장을 덧붙인 뒤 다시 검증한다.
-        # 순서: 기간 밖 문장(맨 앞) → 물은 행의 답(그다음) → 통근 → 범위 밖 → 정정 표시.
+        # 순서: 기간 밖 문장(맨 앞) → 목록 공고 문장의 일정 근거 → 공고 목록 → 목록 고정 안내
+        # → 물은 행의 답(그다음) → 통근 → 범위 밖 → 정정 표시.
         repaired = repair_period_lead(draft, prompt_input)
+        repaired = repair_list_schedule(repaired, prompt_input)
+        repaired = repair_list_lead(repaired, prompt_input)
+        repaired = repair_list_status_note(repaired, prompt_input)
         repaired = repair_answer_lead(repaired, prompt_input)
         repaired = repair_commute_lead(repaired, prompt_input)
         repaired = repair_scope_lead(repaired, prompt_input)

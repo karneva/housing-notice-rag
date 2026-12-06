@@ -51,6 +51,7 @@ from housing_rag.agent.answer import (
     INCOME_TABLE_TOPIC,
     NOTICE_NOT_INDEXED,
     REGION_HINT,
+    SCHEDULE_TOPIC,
     SUPPLY_TYPE_HINT,
     AnswerBulkhead,
     AnswerComposer,
@@ -59,6 +60,7 @@ from housing_rag.agent.answer import (
     build_answer_input,
     compose_answer,
     fallback_answer,
+    notice_list_summary,
     trim_prompt_sources,
     with_asked,
 )
@@ -76,6 +78,7 @@ from housing_rag.agent.cards import (
     CorrectionHistoryItem,
     EvidenceItem,
     ExcludedNotice,
+    ListedNotice,
     NoticeChecklistCard,
     competition_basis,
     competition_period_fields,
@@ -101,8 +104,14 @@ from housing_rag.agent.conditions import (
     asks_eligibility,
     asks_for_notices,
     asks_notice_details,
+    asks_notice_list,
+    asks_self_application,
+    asks_unlisted_filter,
+    find_period,
     in_scope_topics,
     is_income_situation,
+    mentioned_provinces,
+    mentions_commute,
     qualification_query_terms,
     reporting_extract,
     situation_label,
@@ -146,8 +155,8 @@ from housing_rag.ingest.correction_notice import (
     correction_date_label,
     is_citable_section,
 )
-from housing_rag.notice_names import candidate_label
-from housing_rag.regions import PROVINCE_KEYS, competition_region
+from housing_rag.notice_names import MAX_LIST, candidate_label
+from housing_rag.regions import PROVINCE_KEYS, competition_region, is_city
 from housing_rag.supply_types import SupplyTypeMapper
 
 EVIDENCE = "evidence"
@@ -158,6 +167,10 @@ COMMUTE = "commute"
 TOOL_EXTRACTOR = "condition_extractor"
 TOOL_RESOLVER = "notice_resolver"  # 질문의 단지·공고 이름 → 공고 ID (domain.NoticeResolver)
 TOOL_EVIDENCE = "notice_evidence"
+# 지역 공고 목록 조회 (이름 해석기의 선택 메서드 list_published). 실패·시간 초과·형식이 틀린
+# 값만 기록한다(로그 tool_call, 질문 원문·예외 메시지 없음)
+TOOL_NOTICE_LIST = "notice_list"
+INVALID_LIST_RESULT = "invalid_result"
 TOOL_EVIDENCE_INCOME = "notice_evidence_income_proof"
 TOOL_COMPETITION = "competition"
 TOOL_COMMUTE = "commute"
@@ -188,6 +201,13 @@ INCOME_TABLE_CANDIDATES = 40
 INCOME_TABLE_PER_NOTICE = 2
 # 소득 기준 주제 (conditions.ASKED_TOPIC_PATTERNS의 이름)
 INCOME_TOPIC = "소득 기준"
+# 지역 공고 목록 질문(notice_list_mode)에서 공고마다 읽는 일정 표 청크 수 (EvidenceQuery.schedule)
+SCHEDULE_PER_NOTICE = 1
+# 목록 질문이 함께 물어도 되는 공고 사실 주제 (conditions.ASKED_TOPIC_PATTERNS의 이름): 일정뿐이다.
+# 다른 주제(분양가·세대수 …)를 함께 물으면 목록이 그 값을 답하지 못하므로 목록으로 답하지 않는다.
+LIST_TOPICS = frozenset({"청약 접수 일정", "당첨자 발표일"})
+# 목록 질문의 일정 읽기가 실패했을 때 카드 안내
+LIST_SCHEDULE_FAILED = "공고별 일정 근거를 일시적으로 조회하지 못해 공고 목록만 표시합니다."
 BOX_SECTION_LABELS = {
     SECTION_BEFORE: "정정 안내 박스의 변경전 문구(정정 전 값, 현재 값 아님)",
     SECTION_MIXED: "정정 안내 박스의 변경 전·후 대조 문구(정정 전 값 포함)",
@@ -1369,6 +1389,13 @@ class AskGraph:
                 message=ambiguous_message(ref.candidates),
             )
             return {"branches": {EVIDENCE: outcome}}
+        question = state.get("question") or ""
+        if notice_list_mode(question, conditions, ref):
+            # 지역 공고 목록을 넓게 물었다: 그 지역의 게시 공고 목록 + 공고별 원문 일정 표. 목록을
+            # 읽지 못하거나 0건이면 아래 예전 흐름(일반 근거 검색)으로 간다.
+            listed = await self._list_notices(conditions)
+            if listed is not None:
+                return await self._list_branch(state, conditions, *listed)
 
         k = self._settings.evidence_k
         timeout = self.evidence_timeout(state)
@@ -1386,7 +1413,6 @@ class AskGraph:
             )
 
         scoped_notices = conditions.notice_ids
-        question = state.get("question") or ""
         situations = conditions.household_situations
         # 자격·당첨 여부 질문이면 그 공급 유형의 신청 자격 조항을 따로 찾는다(판정 대신 확인 항목).
         eligibility = asks_eligibility(question, household=bool(situations))
@@ -1525,6 +1551,89 @@ class AskGraph:
                 message = f"{scope_note} 원문에서 관련 문구를 찾지 못했습니다."
             outcome = BranchOutcome(CardStatus.EMPTY, payload, message=message)
         return {"branches": {EVIDENCE: outcome}, "tools_called": records}
+
+    async def _list_notices(
+        self, conditions: QueryConditions
+    ) -> tuple[tuple[NoticeCandidate, ...], int, tuple[date, date] | None] | None:
+        """지역 공고 목록 (이름 해석기의 선택 메서드 list_published(region, limit)).
+
+        domain.NoticeResolver 계약은 바꾸지 않는다. 지역은 시도 키(competition_region)이고 지역이
+        없으면 전국이다. 시도 표에 없는 지역('조치원' 같은 모르는 지역), 메서드 없음, 실패·시간
+        초과, 0건, 형식이 틀린 값이면 None(예전 흐름). 돌려주는 값: (최근 공고 먼저 상한개, 총 건수,
+        게시 공고의 공고일 범위).
+        """
+        get = getattr(self._resolver, "list_published", None)
+        if not callable(get):
+            return None
+        region = competition_region(conditions.region) if conditions.region else None
+        if region is not None and region not in PROVINCE_KEYS:
+            return None
+        started = time.perf_counter()
+        # 목록을 모르면 예전처럼 답한다. 실패는 종류만 기록한다(질문 원문·예외 메시지 없음):
+        # 운영 DB가 느려 목록 모드가 꺼지는 일을 로그로 알 수 있게.
+        try:
+            value = await asyncio.wait_for(
+                asyncio.to_thread(get, region, MAX_LIST), timeout=self._settings.tool_timeout_s
+            )
+        except TimeoutError:
+            _record(TOOL_NOTICE_LIST, started, ok=False, error_type="timeout")
+            return None
+        except Exception as exc:
+            _record(TOOL_NOTICE_LIST, started, ok=False, error_type=type(exc).__name__)
+            return None
+        shown, total = value if isinstance(value, tuple) and len(value) == 2 else (None, None)
+        if (
+            not isinstance(shown, tuple)
+            or not all(isinstance(c, NoticeCandidate) for c in shown)
+            or not isinstance(total, int)
+            or total < len(shown)
+        ):
+            _record(TOOL_NOTICE_LIST, started, ok=False, error_type=INVALID_LIST_RESULT)
+            return None
+        if not shown:  # 0건: 예전 흐름 (실패가 아니다)
+            return None
+        return shown, total, await self._indexed_window()
+
+    async def _list_branch(
+        self,
+        state: AskState,
+        conditions: QueryConditions,
+        shown: tuple[NoticeCandidate, ...],
+        total: int,
+        window: tuple[date, date] | None,
+    ) -> dict[str, Any]:
+        """목록 질문의 공고 근거 분기: 목록 공고마다 가장 앞쪽 일정 표 청크 하나를 읽는다
+        (EvidenceQuery.schedule, 임베딩 없음, 도구 호출 한 번). 일정 읽기가 실패해도 목록은 싣는다
+        (카드 OK, 실패 안내). 일반 근거 검색(신청 자격 조항)은 하지 않는다."""
+        ids = tuple(c.notice_id for c in shown)
+        query = EvidenceQuery(
+            "", replace(conditions, notice_ids=ids), SCHEDULE_PER_NOTICE, schedule=True
+        )
+        value, record = await call_tool(
+            TOOL_EVIDENCE,
+            self.bulkheads[EVIDENCE],
+            search_evidence_batch,
+            self._evidence,
+            [query],
+            timeout_s=self.evidence_timeout(state),
+        )
+        schedule = list(value[0]) if record.ok and value else []
+        region = competition_region(conditions.region) if conditions.region else None
+        requested = conditions.region if region is not None and is_city(conditions.region) else None
+        payload: dict[str, Any] = {
+            **{kind: [] for kind in _EVIDENCE_KINDS},
+            "schedule": schedule,
+            "names": {c.notice_id: c.name for c in shown},
+            "to_confirm": [],
+            "listed": list(shown),
+            "listed_total": total,
+            "listed_summary": notice_list_summary(
+                region or "전국", total, len(shown), window, requested
+            ),
+        }
+        message = None if record.ok else LIST_SCHEDULE_FAILED
+        outcome = BranchOutcome(CardStatus.OK, payload, message=message)
+        return {"branches": {EVIDENCE: outcome}, "tools_called": [record]}
 
     async def _competition_branch(self, state: AskState) -> dict[str, Any]:
         conditions = state["conditions"]
@@ -1696,6 +1805,65 @@ def _scope(conditions: QueryConditions) -> str:
 
 def general_query(conditions: QueryConditions) -> str:
     return f"{_scope(conditions)} 신청 자격 확인 사항".strip()
+
+
+def notice_list_mode(
+    question: str, conditions: QueryConditions, ref: NoticeReference | None
+) -> bool:
+    """지역의 공고(단지) 목록·일정을 넓게 물은 질문인가 ('세종 청약 일정 알려줘', '요즘 세종에서
+    분양하는 아파트 뭐 있어?'). 참이면 공고 근거 분기가 신청 자격 조항 대신 지역 공고 목록과
+    공고별 원문 일정 표를 싣는다.
+
+    질문 꼴(conditions.asks_notice_list)이고 다음이 모두 아닐 때만이다(목록이 답하지 못하는 것을
+    함께 물었으면 예전 흐름):
+    - 공고를 정했거나(이름 해석 RESOLVED·NOT_INDEXED·AMBIGUOUS, notice_ids) 이름 조각·블록 표기가
+      맞은 질문(name_hint: '부산 에코델타시티 청약 일정')
+    - 공급 유형('신혼부부 특공 있는 세종 아파트': 목록이 유형을 걸러 주지 못한다), 가구 사정
+    - 경쟁률·통근(통근지·통근·경로 낱말·'30분 안에')·유사 지역·지역 비교, 자격·당첨 여부, 정정
+      내용, 공고 조항(서류·신청 방법·당첨자 선정: asks_notice_details), 본인이 신청할 수 있는
+      공고('내가 신청할 수 있는 세종 아파트', asks_self_application)
+    - 공고가 흔히 다루지 않는 주제(향후 분양 계획·범위 밖 주제)
+    - 일정 말고 다른 공고 사실 주제(분양가·세대수 …), 질문 글의 기간('2027년', '작년', '이번 달')
+    - 목록이 걸러 주지 못하는 조건: 주택형·주택 크기('84타입'), 주택 유형('임대'·'행복주택'·
+      '공공분양'·'민간'), 둘 이상의 시도('세종이랑 대전')
+    질문 원문은 이 판단에만 쓰고 어디에도 싣지 않는다.
+    """
+    if not asks_notice_list(question):
+        return False
+    if ref is not None and (ref.status is not NoticeReferenceStatus.NONE or ref.name_hint):
+        return False
+    if (
+        conditions.notice_ids
+        or conditions.supply_types
+        or conditions.household_situations
+        or conditions.wants_competition
+        or conditions.wants_commute
+        or conditions.wants_similar_regions
+        or conditions.compare_regions
+    ):
+        return False
+    if conditions.commute_destination or mentions_commute(question):
+        return False
+    if (
+        asks_eligibility(question)
+        or asks_self_application(question)
+        or wants_correction_text(question)
+        or asks_notice_details(question)
+    ):
+        return False
+    if asked_gap_topics(question) or set(asked_topics(question)) - LIST_TOPICS:
+        return False
+    # 목록은 시도·게시 여부로만 고른다: 주택형·주택 크기, 임대·공공/민간 같은 주택 유형, 상대
+    # 기간('이번 달'), 둘 이상의 시도('세종이랑 대전')를 말했으면 목록이 그 조건을 지키지 못한다.
+    if (
+        asked_housing_types(question)
+        or asks_unlisted_filter(question)
+        or len(mentioned_provinces(question)) > 1
+    ):
+        return False
+    # 기간을 말했으면(연도·상대 기간) 목록이 그 기간으로 걸러 주지 못한다: 기간 안내(규칙 14) 등
+    # 예전 흐름. 기준일은 기간이 있는지만 보므로 오늘 날짜로 충분하다.
+    return find_period(question, date.today()) == (None, None)
 
 
 def asks_income(question: str, conditions: QueryConditions) -> bool:
@@ -1946,7 +2114,16 @@ def is_valid_box_citation(c: Citation) -> bool:
     return is_valid_citation(replace(c, section=None))
 
 
-_EVIDENCE_KINDS = ("general", "income_proof", "qualification", "correction_box", "income_table")
+_EVIDENCE_KINDS = (
+    "general",
+    "income_proof",
+    "qualification",
+    "correction_box",
+    "income_table",
+    "schedule",
+)
+# 지역 공고 목록 질문의 목록 칸 (근거가 아니라 공고 목록 원문 값, 검증 없이 그대로 넘긴다)
+_LISTING_KEYS = ("listed", "listed_total", "listed_summary")
 
 
 def _validate_evidence(outcome: BranchOutcome) -> BranchOutcome:
@@ -1965,6 +2142,10 @@ def _validate_evidence(outcome: BranchOutcome) -> BranchOutcome:
         "names": dict(outcome.payload.get("names") or {}),
         "to_confirm": list(outcome.payload.get("to_confirm") or []),
     }
+    if outcome.payload.get("listed"):
+        # 목록 자체가 답이다: 일정 근거가 모두 빠져도 결과 없음이 아니다.
+        payload.update({key: outcome.payload.get(key) for key in _LISTING_KEYS})
+        return BranchOutcome(CardStatus.OK, payload, message=outcome.message, dropped=dropped)
     if not any(valid.values()):
         return BranchOutcome(
             CardStatus.EMPTY,
@@ -2226,12 +2407,15 @@ def checklist_to_confirm(
     *,
     named_notice: bool = False,
     extra: Sequence[str] = (),
+    listing: bool = False,
 ) -> list[str]:
     """추가로 확인할 정보. 판정이 아니라 '원문에서 확인할 것'과 '알려 주면 좋은 것'만 적는다.
 
     named_notice: 질문이 단지·공고를 가리켰다(이름 해석 결과가 있음). 그때는 지역·공급 유형으로
     좁히라는 안내를 하지 않는다(이미 공고를 골랐거나, 그 공고가 데이터에 없다는 안내가 먼저다).
     extra: 근거 분기가 남긴 줄 (소득 금액표 위치 안내, 공고를 알려 달라는 다음 할 일). 사정 줄 뒤.
+    listing: 지역 공고 목록 질문(notice_list_mode)이다. 목록은 공급 유형으로 걸러지지 않으므로 공급
+    유형을 알려 달라는 줄은 넣지 않는다(지역이 없으면 지역을 알려 달라는 줄은 넣는다).
     가구 사정은 정해 둔 범주 라벨(conditions.situation_label)로만 쓴다: 사용자 금액·숫자·원문을
     화면 카드와 답변 LLM 입력(prompt_payload의 cards.to_confirm)에 되풀이하지 않는다.
     """
@@ -2255,7 +2439,7 @@ def checklist_to_confirm(
     items.extend(line for line in extra if line not in items)
     if not conditions.region and not named_notice:
         items.append(REGION_HINT)
-    if not conditions.supply_types and not named_notice:
+    if not conditions.supply_types and not named_notice and not listing:
         items.append(SUPPLY_TYPE_HINT)
     if any(c.notice_version > 1 for c in citations):
         items.append("정정공고가 반영된 공고입니다. 표시된 공고 버전의 문구인지 확인하세요.")
@@ -2282,6 +2466,8 @@ def build_checklist_card(
     box_citations = payload.get("correction_box") or []
     qualification_citations = payload.get("qualification") or []
     table_citations = payload.get("income_table") or []
+    schedule_citations = payload.get("schedule") or []
+    listed: list[NoticeCandidate] = list(payload.get("listed") or [])
     # 소득 금액표가 일반·자격 검색에도 걸렸으면 '소득 기준표' 주제로 한 번만 싣는다(먼저 센다).
     seen: set[tuple[str, int, int, int | None, str, str]] = set()
     tables = _evidence_items(table_citations, INCOME_TABLE_TOPIC, names, seen)
@@ -2289,6 +2475,7 @@ def build_checklist_card(
     # 정정 안내 박스(정정 내용을 물음) → 신청 자격 조항(자격 질문) → 질문 글로 찾은 근거 순.
     # 같은 청크가 여러 목록에 있으면 앞 목록의 표시(구역·주제)로 한 번만 싣는다.
     general = [
+        *_evidence_items(schedule_citations, SCHEDULE_TOPIC, names, seen),
         *_evidence_items(box_citations, CORRECTION_BOX_TOPIC, names, seen),
         *_evidence_items(qualification_citations, QUALIFICATION_TOPIC, names, seen),
         *_evidence_items(payload["general"], GENERAL_TOPIC, names, seen),
@@ -2299,6 +2486,7 @@ def build_checklist_card(
         *_evidence_items(payload["income_proof"], INCOME_PROOF_TOPIC, names, table_keys),
     ]
     all_citations = [
+        *schedule_citations,
         *box_citations,
         *qualification_citations,
         *payload["general"],
@@ -2319,8 +2507,17 @@ def build_checklist_card(
             all_citations,
             named_notice=named_notice,
             extra=payload.get("to_confirm") or (),
+            listing=bool(listed),
         ),
         correction_history=correction_history(all_citations),
+        listed_notices=[
+            ListedNotice(
+                notice_id=c.notice_id, name=c.name, notice_date=c.notice_date, region=c.region
+            )
+            for c in listed
+        ],
+        listed_total=payload.get("listed_total") if listed else None,
+        listed_summary=list(payload.get("listed_summary") or []) if listed else [],
     )
 
 

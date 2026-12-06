@@ -5,6 +5,7 @@
   있어야 하고, 일반공급과 특별공급을 더한 합계(120/310)는 어디에도 없어야 한다.
 - 대표 범위에 비교 공고가 없어도(제외만) 특별공급 범위 수치는 보인다.
 - 통근: TAGO ID 대신 summary(노선 번호·정류장 이름)를 보인다.
+- 공고 카드: 넓은 질문의 지역 공고 목록(listed_notices)을 카드 안에 목록으로 그린다.
 
 브라우저 대신 최소한의 가짜 DOM에서 app.js를 돌리고, /api/ask(JSON) 응답으로 실제 카드
 (AskGraph 출력의 model_dump)를 넘긴다. node가 없으면 건너뛴다.
@@ -23,13 +24,19 @@ from typing import Any
 import pytest
 
 import housing_rag.api as api_pkg
-from housing_rag.agent.cards import CommuteCard, CompetitionCard
+from housing_rag.agent.cards import (
+    CommuteCard,
+    CompetitionCard,
+    ListedNotice,
+    NoticeChecklistCard,
+)
 from housing_rag.agent.conditions import RuleBasedExtractor
 from housing_rag.agent.fakes import FakeCommuteTool, FakeCompetitionTool, FakeEvidenceTool
 from housing_rag.agent.graph import AgentSettings, AskGraph
 from housing_rag.analytics.competition import CompetitionScope, combine_groups
 from housing_rag.analytics.tools import CompetitionService, InMemoryCompetitionData
 from housing_rag.domain import (
+    CardStatus,
     CommuteOption,
     CommuteResult,
     CompetitionRecord,
@@ -96,7 +103,9 @@ new Function(fs.readFileSync(appPath, "utf-8"))();
 nodes["question"].value = "질문";
 nodes["ask-form"].listeners.submit({ preventDefault() {} }).then(() => {
   const out = {};
-  for (const kind of ["competition", "commute"]) out[kind] = lines(nodes["card-" + kind], []);
+  for (const kind of ["notice_checklist", "competition", "commute"]) {
+    out[kind] = lines(nodes["card-" + kind], []);
+  }
   process.stdout.write(JSON.stringify(out));
 });
 """
@@ -310,3 +319,35 @@ async def test_page_draws_region_comparison_side_by_side(tmp_path: Path) -> None
     assert f"h4: 대전 · {NEWLYWED} (특별공급)" in lines
     # 두 지역을 한 분모로 더한 값(4건 110/40 = 2.75)은 어디에도 없다
     assert "2.75" not in "\n".join(lines)
+
+
+def test_page_draws_the_region_notice_list_inside_the_checklist(tmp_path: Path) -> None:
+    # '세종 청약 일정 알려줘': 공고 카드 안에 목록 안내 문장과 공고마다 한 줄
+    card = NoticeChecklistCard(
+        status=CardStatus.OK,
+        listed_notices=[
+            ListedNotice(
+                notice_id="2026000570",
+                name="세종스마트시티 엘 수자인(L6블록)",
+                notice_date=date(2026, 11, 27),
+                region="세종",
+            ),
+            ListedNotice(notice_id="2026000323", name="세종 우미 린 센터파크", region="세종"),
+        ],
+        listed_total=2,
+        listed_summary=["세종에서 이 서비스 데이터에 있는 분양 공고는 2건입니다."],
+    )
+    lines = _render(tmp_path, [card])["notice_checklist"]
+    assert "h3: 공고 목록" in lines
+    assert "p: 세종에서 이 서비스 데이터에 있는 분양 공고는 2건입니다." in lines
+    items = [" ".join(x.split()) for x in lines if x.startswith("li: ")]
+    assert items == [
+        "li: 세종스마트시티 엘 수자인(L6블록) · 공고 2026000570 · 모집공고일 2026.11.27",
+        "li: 세종 우미 린 센터파크 · 공고 2026000323",
+    ]
+
+
+def test_page_draws_a_checklist_without_listing_keys(tmp_path: Path) -> None:
+    # 예전 응답(목록 키 없음)도 그대로 그린다
+    lines = _render(tmp_path, [NoticeChecklistCard(status=CardStatus.OK)])["notice_checklist"]
+    assert "h3: 공고 목록" not in lines
