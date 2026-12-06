@@ -21,13 +21,19 @@ from housing_rag.analytics.commute import (
 from housing_rag.analytics.competition import (
     DEFAULT_AGGREGATION_UNIT,
     DEFAULT_LOOKBACK_YEARS,
+    DEFAULT_MAX_COMPARE_REGIONS,
     DEFAULT_PUBLICATION_LAG_DAYS,
     DEFAULT_SIMILAR_REGION_MAX_DISTANCE,
+    ComparisonWindow,
     CompetitionScope,
     GroupedCompetitionResult,
     NoticeSummary,
     combine_groups,
+    combine_region_groups,
+    compare_region_note,
+    compute_region_scopes,
     compute_scopes,
+    plan_compare_regions,
     plan_scopes,
     resolve_window,
     summarize_notices,
@@ -38,6 +44,7 @@ from housing_rag.domain import (
     CommuteOption,
     CommuteResult,
     CompetitionRecord,
+    CompetitionResult,
     QueryConditions,
     RegionStats,
     RouteStop,
@@ -132,6 +139,7 @@ class CompetitionSettings:
       (z-점수 RMS) 상한. None이면 상한 없음 (테스트·실험용).
     - publication_lag_days (PUBLICATION_LAG_DAYS, 기본 45): ref_date + 지연 < 기준일인 지표만 쓴다.
     - min_samples·max_expansion_regions: 표본 기준과 유사 지역 최대 수.
+    - max_compare_regions: 이름으로 비교하는 지역(QueryConditions.compare_regions) 수 상한.
     """
 
     lookback_years: int | None = DEFAULT_LOOKBACK_YEARS
@@ -139,6 +147,7 @@ class CompetitionSettings:
     publication_lag_days: int = DEFAULT_PUBLICATION_LAG_DAYS
     min_samples: int = 3
     max_expansion_regions: int = 3
+    max_compare_regions: int = DEFAULT_MAX_COMPARE_REGIONS
 
     def __post_init__(self) -> None:
         if self.lookback_years is not None and self.lookback_years < 0:
@@ -151,6 +160,8 @@ class CompetitionSettings:
             raise ValueError("similar_region_max_distance는 0보다 커야 함")
         if self.min_samples < 1 or self.max_expansion_regions < 0:
             raise ValueError("min_samples는 1 이상, max_expansion_regions는 0 이상")
+        if self.max_compare_regions < 2:
+            raise ValueError("max_compare_regions는 2 이상")
 
 
 class CompetitionService:
@@ -168,6 +179,11 @@ class CompetitionService:
     결과의 window에 실제 조회 기간을, 범위마다 비교 기간(period_start·period_end)을 싣는다.
     표본이 모자라면 유사 지역(거리 상한 이내)으로 먼저 넓히고, 그래도 모자라면 기간은 넓히지
     않고 참고에 적는다 (competition.with_window).
+
+    지역 비교: conditions.compare_regions에 서로 다른 지역(시도)이 2곳 이상이면 지역마다 같은
+    범위를 따로 계산한다(competition.compute_region_scopes). 유사 지역으로 넓히지 않고, 표본이
+    적으면 참고에 밝힌다. 교차 검증도 지역 × 범위마다 한다. 상한(max_compare_regions)을 넘는
+    지역은 빼고 참고에 밝힌다.
 
     min_samples·max_expansion_regions를 직접 주면 settings의 값보다 우선한다(기존 호출 호환).
     """
@@ -206,6 +222,14 @@ class CompetitionService:
     def compare(self, conditions: QueryConditions) -> GroupedCompetitionResult:
         as_of = self._today()
         scopes = plan_scopes(conditions.supply_types, self._mapper)
+        pairs, skipped = plan_compare_regions(
+            conditions.compare_regions, self._settings.max_compare_regions
+        )
+        if len(pairs) >= 2:
+            return self._compare_regions(conditions, scopes, pairs, skipped, as_of)
+        if pairs and competition_region(conditions.region) != pairs[0][1]:
+            # 비교 지역이 시도로 겹쳐 한 곳만 남았다('청주랑 충북') → 그 지역 하나로 비교한다.
+            conditions = replace(conditions, region=pairs[0][0])
         # 경쟁률은 시도 단위로만 있다: '충청북도'·'청주' → '충북' (regions.competition_region).
         # 시를 물었으면 시도 전체로 비교했다는 참고를 카드에 한 번 싣는다.
         requested = conditions.region
@@ -216,12 +240,7 @@ class CompetitionService:
             else None
         )
         cfg = self._settings
-        window = resolve_window(
-            conditions.period_from,
-            conditions.period_to,
-            as_of=as_of,
-            lookback_years=cfg.lookback_years,
-        )
+        window = self._window(conditions, as_of)
         # 요약 소스·교차 검증에는 실제 조회 기간을 건다 ('전체 기간' 표시는 제한 없음 None).
         conditions = replace(
             conditions, region=province, period_from=window.start, period_to=window.end
@@ -245,25 +264,8 @@ class CompetitionService:
             publication_lag_days=cfg.publication_lag_days,
         )
         if self._raw is not None:
-            nationwide = conditions.region is None
-            raw_cache: dict[tuple[str, ...] | None, Sequence[CompetitionRecord]] = {}
-            # 화면에서 빠질 빈 범위까지 모두 대조한다 (요약 소스가 공고를 통째로 놓친 경우).
-            for scope, scoped in computed:
-                key = None if nationwide else tuple(scoped.regions)
-                if key not in raw_cache:
-                    raw_cache[key] = self._raw.raw_records(key)
-                reconcile_strict(
-                    scoped,
-                    raw_cache[key],
-                    as_of=as_of,
-                    supply_types=scope.supply_types,
-                    period_from=conditions.period_from,
-                    period_to=conditions.period_to,
-                    aggregation_unit=self._unit,
-                    nationwide=nationwide,
-                    mapper=self._mapper,
-                    label=scope.label,
-                )
+            # 범위마다 비교한 지역(유사 지역 포함)의 원값과 대조한다. 지역 조건이 없으면 전국.
+            self._reconcile(computed, window, as_of, nationwide=conditions.region is None)
         result = with_window(
             combine_groups(computed),
             window,
@@ -273,6 +275,95 @@ class CompetitionService:
         if scope_note is not None:
             result = replace(result, notes=(scope_note, *result.notes))
         return result
+
+    def _window(self, conditions: QueryConditions, as_of: date) -> ComparisonWindow:
+        return resolve_window(
+            conditions.period_from,
+            conditions.period_to,
+            as_of=as_of,
+            lookback_years=self._settings.lookback_years,
+        )
+
+    def _compare_regions(
+        self,
+        conditions: QueryConditions,
+        scopes: Sequence[CompetitionScope],
+        pairs: Sequence[tuple[str, str]],
+        skipped: Sequence[str],
+        as_of: date,
+    ) -> GroupedCompetitionResult:
+        """이름으로 고른 지역들을 지역마다 따로 비교한다 (유사 지역 확장 없음)."""
+        cfg = self._settings
+        window = self._window(conditions, as_of)
+        keys = [key for _, key in pairs]
+        # 공고 요약은 지역과 무관하다(전국 요약을 지역마다 고른다). 실제 조회 기간만 건다.
+        scoped_conditions = replace(
+            conditions,
+            region=None,
+            compare_regions=tuple(keys),
+            period_from=window.start,
+            period_to=window.end,
+        )
+
+        def summaries_for(scope: CompetitionScope) -> Sequence[NoticeSummary]:
+            return self._summaries.notice_summaries(
+                scope.supply_type_set, scoped_conditions, as_of=as_of, aggregation_unit=self._unit
+            )
+
+        per_region = compute_region_scopes(
+            scopes,
+            summaries_for,
+            keys,
+            as_of=as_of,
+            aggregation_unit=self._unit,
+            min_samples=cfg.min_samples,
+        )
+        if self._raw is not None:
+            for _, computed in per_region:
+                self._reconcile(computed, window, as_of, nationwide=False)
+        result = with_window(
+            combine_region_groups(per_region),
+            window,
+            min_samples=cfg.min_samples,
+            target_region=keys[0],
+        )
+        notes = [province_scope_note(name, key) for name, key in pairs if is_city(name)]
+        if skipped:
+            notes.append(compare_region_note(skipped, cfg.max_compare_regions))
+        if notes:
+            result = replace(result, notes=(*notes, *result.notes))
+        return result
+
+    def _reconcile(
+        self,
+        computed: Sequence[tuple[CompetitionScope, CompetitionResult]],
+        window: ComparisonWindow,
+        as_of: date,
+        *,
+        nationwide: bool,
+    ) -> None:
+        """범위마다 결과를 그 범위가 비교한 지역(유사 지역 포함, nationwide면 전국)의 API 원값과
+        대조한다(다르면 ReconcileError). 화면에서 빠질 빈 범위까지 모두 대조한다 (요약 소스가
+        공고를 통째로 놓친 경우)."""
+        assert self._raw is not None
+        raw_cache: dict[tuple[str, ...] | None, Sequence[CompetitionRecord]] = {}
+        for scope, scoped in computed:
+            key = None if nationwide else tuple(scoped.regions)
+            if key not in raw_cache:
+                raw_cache[key] = self._raw.raw_records(key)
+            label = f"{scope.region} {scope.label}" if scope.region else scope.label
+            reconcile_strict(
+                scoped,
+                raw_cache[key],
+                as_of=as_of,
+                supply_types=scope.supply_types,
+                period_from=window.start,
+                period_to=window.end,
+                aggregation_unit=self._unit,
+                nationwide=nationwide,
+                mapper=self._mapper,
+                label=label,
+            )
 
 
 # ---------------------------------------------------------------------------

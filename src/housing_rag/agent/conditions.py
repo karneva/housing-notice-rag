@@ -1,6 +1,8 @@
 """질문에서 검색 조건(QueryConditions)을 뽑는다.
 
 - RuleBasedExtractor: 결정적 규칙 기반. 테스트·LLM 장애 시 대체 경로.
+  지역 비교도 의미 판단은 LLM이 하고, 규칙 경로는 질문 끝에 고정된 세 꼴만 받는다(놓침 허용,
+  find_compare_regions).
 - ClaudeExtractor: Anthropic SDK 구조화 출력. 거절·파싱 실패 시 규칙 기반으로 되돌아간다.
 - OpenAIExtractor: OpenAI Responses API 구조화 출력. 같은 스키마·같은 표준화(to_conditions),
   같은 대체 규칙에 더해 벽시계 마감·대체 사유 기록.
@@ -15,6 +17,7 @@
 from __future__ import annotations
 
 import calendar
+import itertools
 import logging
 import re
 import threading
@@ -30,9 +33,9 @@ from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from pydantic import BaseModel, Field, ValidationError
 
-from housing_rag.analytics.competition import WHOLE_HISTORY, lookback_start
+from housing_rag.analytics.competition import WHOLE_HISTORY, compare_region_pairs, lookback_start
 from housing_rag.domain import QueryConditions
-from housing_rag.regions import CITIES, PROVINCES
+from housing_rag.regions import CITIES, PROVINCES, competition_region
 
 if TYPE_CHECKING:
     from housing_rag.llm.usage import UsageMeter
@@ -256,6 +259,27 @@ def _alias_positions(text: str, alias: str) -> list[int]:
     ]
 
 
+def without_destination(text: str, destination: str | None = None) -> str:
+    """지역 탐색용 글: 통근 목적지 구간을 지운다 ("정부세종청사"의 "세종" 오인 방지,
+    "대전으로 통근"의 대전을 관심·비교 지역으로 넣지 않기).
+
+    규칙(_find_destination)이 구간을 못 찾으면 destination(LLM이 뽑은 통근지) 표기 중 통근
+    낱말에 붙은 것만 지운다('대전으로 통근', '직장은 대전'). 같은 표기가 비교 지역으로도 나오면
+    ('세종이랑 대전 경쟁률 비교해줘. 직장은 세종') 그 출현은 남긴다.
+    """
+    _, span = _find_destination(text)
+    if span is not None:
+        return text[: span[0]] + " " + text[span[1] :]
+    if destination and destination.strip():
+        dest = re.escape(destination.strip())
+        pattern = re.compile(
+            rf"(?P<pre>(?:직장|회사|근무지|출근지|일터|사무실)\s*(?:은|는|이|가)?\s*){dest}"
+            rf"|{dest}(?=\s*(?:으로|로|까지|에서|에)?\s*(?:출퇴근|통근|출근|근무))"
+        )
+        return pattern.sub(lambda m: (m.group("pre") or "") + " ", text)
+    return text
+
+
 def _find_region(text: str) -> str | None:
     """가장 먼저 등장한 지역을 고른다. 같은 위치면 표에서 앞선(더 긴) 표기가 이긴다."""
     best: tuple[int, str] | None = None
@@ -267,8 +291,8 @@ def _find_region(text: str) -> str | None:
     return best[1] if best else None
 
 
-def _find_regions(text: str) -> tuple[str, ...]:
-    """질문에 나온 지역 전부 (나온 순서, 중복 제거). 같은 위치면 표에서 앞선 표기만 센다.
+def _region_hits(text: str) -> list[tuple[int, int, str]]:
+    """질문에 나온 지역 표기 (시작, 끝, 표준명), 나온 순서. 같은 위치면 표에서 앞선 표기만 센다.
 
     "경기도 광주시"는 '경기 광주' 하나다(같은 위치의 '경기'는 더 긴 표기에 묻힌다).
     """
@@ -277,14 +301,174 @@ def _find_regions(text: str) -> tuple[str, ...]:
         for alias in aliases:
             hits.extend((pos, -len(alias), canonical) for pos in _alias_positions(text, alias))
     hits.sort()
-    found: list[tuple[int, str]] = []
+    found: list[tuple[int, int, str]] = []
     covered_until = -1
     for pos, neg_len, canonical in hits:
         if pos < covered_until:
             continue
         covered_until = pos - neg_len
-        found.append((pos, canonical))
-    return _ordered_unique(found)
+        found.append((pos, covered_until, canonical))
+    return found
+
+
+def _find_regions(text: str) -> tuple[str, ...]:
+    """질문에 나온 지역 전부 (나온 순서, 중복 제거). 같은 위치면 표에서 앞선 표기만 센다."""
+    return _ordered_unique([(pos, canonical) for pos, _, canonical in _region_hits(text)])
+
+
+# ---------------------------------------------------------------------------
+# 비교 지역 규칙 (LLM 추출이 실패했을 때만 쓰는 대체 경로)
+#
+# 의미 판단(부정·완료·전제·거주 고민)은 LLM이 한다. 규칙 경로는 비교 표현이 질문 맨 끝에 오는
+# 세 꼴만 받는다 — 놓침은 허용하고 오탐(단일 지역 질문이 지역 비교로 바뀜)은 막는다.
+#   (a) 'A랑 B (공급 유형·경쟁률) 비교(해 줘)' / 'A vs B (공급 유형·경쟁률)'
+#   (a') 'A랑 B (…) (중) 어디가 (더) 높아?'
+#   (b) 'A(이) (경쟁률이) B보다 (더) 높아?'
+# 질문 끝: 비교 표현 뒤에 공백·문장부호·이모티콘만 남는다. 질문 전체에 비교 부정·완료 표지나
+# 기간 비교가 있으면 어느 꼴이든 비교가 아니다(겹겹 안전).
+# ---------------------------------------------------------------------------
+
+_SUPPLY_WORD = (
+    r"(?:신혼부부|신혼|생애\s*최초|신생아|다자녀(?:\s*가구)?|노부모(?:\s*부양)?|기관\s*추천|청년"
+    r"|특별\s*공급|특공|일반\s*공급|[12]\s*순위)"
+)
+_TOPIC = rf"(?:\s|{_SUPPLY_WORD}|경쟁률(?:이|은)?)*"  # 공급 유형·'경쟁률' 낱말만
+_MORE = rf"(?:\s|{_SUPPLY_WORD}|경쟁률(?:이|은)?|더|훨씬)*"  # … 에 '더·훨씬'까지
+
+# 질문 끝: 남은 글이 공백·문장부호·이모티콘뿐.
+_END_CHARS = r"\s?.!~…？！。\u2600-\u27bf\U0001f300-\U0001faff"
+_TRAILING_ONLY = re.compile(rf"[{_END_CHARS}]*")
+
+# (a) 두 지역 표기 사이 글 전체가 잇는 말이어야 한다('세종이랑 대전', '서울, 부산', '세종 vs 대전').
+_REGION_JOIN = re.compile(r"\s*(?:이랑|랑|하고|과|와|,|·|/)\s*|\s*(?:vs|VS)\.?\s*|\s+대\s+")
+_VERSUS = re.compile(r"\s*(?:vs|VS)\.?\s*")
+# (a) 묶음 뒤 '(…) 비교(해 줘)'. 'A vs B'면 '비교'가 없어도 된다.
+_RUN_COMPARE = re.compile(
+    rf"(?:\s|{_SUPPLY_WORD}|경쟁률(?:이|은|을)?)*"
+    r"(비교(?:\s*좀)?(?:\s*해\s*(?:줘|주세요|줄래|봐|볼래)?|\s*부탁(?:해|드려요))?)?"
+)
+# (a') 묶음 뒤 '(…) (중) 어디가 (더)' — 그다음은 방향어 어절.
+_RUN_WHICH = re.compile(
+    rf"{_TOPIC}(?:중(?:에서|에)?\s*)?"
+    rf"(?:어디가|어느\s*쪽이|어느\s*곳이|어디){_MORE}"
+)
+# (b) A와 B 사이(조사·공급 유형·'경쟁률')와 'B보다 (더)' — 그다음은 방향어 어절.
+_THAN_LEAD = re.compile(rf"(?:이|가|는|은)?{_TOPIC}")
+_THAN = re.compile(rf"보다{_MORE}")
+
+# 방향어 어절. '?'가 붙거나 의문 어미로 끝나야 묻는 말이다. '높아.'·'높아!'처럼 문장부호로
+# 맺은 '-아/-어/-지'는 평서문이라 '?'나 의문 전용 어미('-니·-냐·-나요·-습니까·-ㄹ까')만 믿는다.
+_DIRECTION_WORD = re.compile(rf"(?:높|낮|치열|빡세|몰리|몰려|몰렸)[^{_END_CHARS}]*")
+_RIEUL_FINAL = "".join(chr(0xAC00 + 28 * i + 8) for i in range(19 * 21))  # ㄹ 받침 글자(을·할…)
+_ASK_ONLY_ENDING = re.compile(rf"(?:니|냐|나|나요|습니까|[{_RIEUL_FINAL}]까요?)$")
+_ASK_OR_SAY_ENDING = re.compile(r"(?:아|어|아요|어요|지|죠|지요)$")
+_STATEMENT_MARK = re.compile(r"[.!…。！]")
+
+# 비교하지 말라는 말, 이미 끝난 비교. 질문 전체에서 본다.
+_NOT_COMPARING = re.compile(
+    r"말고|하지\s*말|필요\s*없|안\s*해도|해\s*봤|해\s*보니|해\s*보고|했는데|정했|정함"
+)
+# 기간 비교('작년이랑 비교하면', '예전보다', '전년 대비', '2024년과 비교')면 지역 비교가 아니다.
+_PERIOD_COMPARE = re.compile(
+    r"(?:재작년|작년|지난\s*해|예전|이전|지난\s*번|전년|(?:19|20)\d{2}\s*년도?)\s*"
+    r"(?:이랑|랑|과|와|하고|보다|(?:동기\s*)?대비|에\s*비(?:해|하면|교))"
+)
+
+
+# 묶음 첫 지역 바로 앞의 직장·거주 표기('직장은 대전, 세종 …'): 그 지역은 사용자의 사정이지
+# 비교 대상이 아니다.
+_ROLE_BEFORE = re.compile(
+    r"(?:직장|회사|근무지|출근지|일터|사무실|거주지|사는\s*곳|집|본가|고향|친정|시댁)"
+    r"\s*(?:은|는|이|가|:)?\s*$"
+)
+
+
+def _joined_runs(text: str, hits: list[tuple[int, int, str]]) -> list[list[tuple[int, int, str]]]:
+    """잇는 말(_REGION_JOIN)로 바로 이어진 지역 표기 묶음들 (2곳 이상, 첫 지역 앞에 직장·거주
+    표기가 붙은 묶음은 뺀다)."""
+    runs: list[list[tuple[int, int, str]]] = []
+    for hit in hits:
+        if runs and _REGION_JOIN.fullmatch(text, runs[-1][-1][1], hit[0]):
+            runs[-1].append(hit)
+        else:
+            runs.append([hit])
+    return [run for run in runs if len(run) >= 2 and not _ROLE_BEFORE.search(text, 0, run[0][0])]
+
+
+def _ends_question(text: str, pos: int) -> bool:
+    """pos부터 질문 끝까지 공백·문장부호·이모티콘뿐인가."""
+    return _TRAILING_ONLY.fullmatch(text, pos) is not None
+
+
+def _asks_direction_at_end(text: str, pos: int) -> bool:
+    """pos의 방향어 어절('높아?', '높습니까', '치열해?')이 묻는 말로 질문을 맺는가."""
+    word = _DIRECTION_WORD.match(text, pos)
+    if word is None or not _ends_question(text, word.end()):
+        return False
+    rest = text[word.end() :]
+    if "?" in rest or "？" in rest or _ASK_ONLY_ENDING.search(word.group()):
+        return True
+    return bool(_ASK_OR_SAY_ENDING.search(word.group())) and not _STATEMENT_MARK.search(rest)
+
+
+def _asks_run_comparison(text: str, run: list[tuple[int, int, str]]) -> bool:
+    """묶음 뒤가 (a) '… 비교(해 줘)'·'A vs B …'나 (a') '… 어디가 더 높아?'로 질문을 맺는가."""
+    after = run[-1][1]
+    tail = _RUN_COMPARE.match(text, after)  # 모두 생략 가능해 항상 맞는다
+    versus = any(_VERSUS.fullmatch(text, a[1], b[0]) for a, b in itertools.pairwise(run))
+    if tail and (tail.group(1) or versus) and _ends_question(text, tail.end()):
+        return True
+    which = _RUN_WHICH.match(text, after)
+    return which is not None and _asks_direction_at_end(text, which.end())
+
+
+def _than_pair(text: str, hits: list[tuple[int, int, str]]) -> tuple[str, str] | None:
+    """(b) 'A(이) (경쟁률이) B보다 (더) <방향어>?'로 끝나는 질문의 (A, B). 없으면 None."""
+    for (_, a_end, a_name), (b_start, b_end, b_name) in itertools.pairwise(hits):
+        if not _THAN_LEAD.fullmatch(text, a_end, b_start):
+            continue
+        than = _THAN.match(text, b_end)
+        if than and _asks_direction_at_end(text, than.end()):
+            return a_name, b_name
+    return None
+
+
+def find_compare_regions(text: str) -> tuple[str, ...]:
+    """질문이 이름으로 나란히 비교하는 지역들 (표준 지역명, 나온 순서). 없으면 빈 튜플.
+
+    LLM 추출이 실패했을 때의 대체 규칙이라 질문 끝에 고정된 세 꼴(위 (a)·(a')·(b))만 본다.
+    그 밖의 꼴('세종보다 대전이 더 높아?', '세종이 대전보다 더 치열해? 신혼부부 특공')은 놓친다.
+    경쟁률 지역 키(시도)로 겹치면 처음 것만 남기고('청주랑 충북' → '청주'), 2곳보다 적으면 빈
+    튜플이다. 경쟁률 의도·'비슷한 지역' 여부는 부르는 쪽이 본다(compare_regions_for). 통근 목적지
+    구간은 부르는 쪽이 지우고 넘긴다(without_destination).
+    """
+    if _NOT_COMPARING.search(text) or _PERIOD_COMPARE.search(text):
+        return ()
+    hits = _region_hits(text)
+    run = next((r for r in _joined_runs(text, hits) if _asks_run_comparison(text, r)), None)
+    if run is not None:
+        names = [canonical for _, _, canonical in run]
+    elif (than := _than_pair(text, hits)) is not None:
+        names = list(than)
+    else:
+        return ()
+    pairs = compare_region_pairs(names)
+    return tuple(name for name, _ in pairs) if len(pairs) >= 2 else ()
+
+
+def compare_regions_for(
+    candidates: tuple[str, ...] | list[str],
+    *,
+    wants_competition: bool,
+    wants_similar_regions: bool,
+) -> tuple[str, ...]:
+    """비교 지역 후보 → QueryConditions.compare_regions. 경쟁률 비교이고 '비슷한 지역' 비교가
+    아닐 때만, 표준 지역명으로 맞추고 경쟁률 지역 키(시도)로 겹치면 처음 것만, 2곳 이상일 때만."""
+    if not wants_competition or wants_similar_regions:
+        return ()
+    names = [r for r in (canonical_region(c) for c in candidates) if r]
+    pairs = compare_region_pairs(names)
+    return tuple(name for name, _ in pairs) if len(pairs) >= 2 else ()
 
 
 def wants_competition_text(
@@ -675,8 +859,8 @@ class RuleBasedExtractor:
         text = question.strip()
 
         # 1) 통근지를 먼저 찾고, 그 구간은 지역 탐색에서 뺀다 ("정부세종청사"의 "세종" 오인 방지).
-        destination, span = _find_destination(text)
-        region_text = text if span is None else text[: span[0]] + " " + text[span[1] :]
+        destination, _ = _find_destination(text)
+        region_text = without_destination(text)
         region = _find_region(region_text)
 
         supply = find_supply_types(text)
@@ -698,6 +882,14 @@ class RuleBasedExtractor:
         )
         wants_commute = _wants_commute(text, destination)
         wants_childcare = _contains_any(text, CHILDCARE_KEYWORDS)
+        # 'A랑 B 경쟁률 비교'면 지역마다 따로 비교한다. region은 첫 비교 지역이다.
+        compare = compare_regions_for(
+            find_compare_regions(region_text),
+            wants_competition=wants_competition,
+            wants_similar_regions=wants_similar,
+        )
+        if compare:
+            region = compare[0]
 
         period_from, period_to = self._find_period(text)
 
@@ -712,6 +904,7 @@ class RuleBasedExtractor:
             wants_competition=wants_competition,
             wants_commute=wants_commute,
             wants_similar_regions=wants_similar,
+            compare_regions=compare,
         )
 
     def _find_period(self, text: str) -> tuple[date | None, date | None]:
@@ -835,6 +1028,18 @@ class ExtractedConditions(BaseModel):
     """LLM(Claude·OpenAI)이 채우는 스키마. 날짜는 ISO 문자열로 받아 로컬에서 파싱한다."""
 
     region: str | None = Field(None, description="질문의 주 관심 지역. 예: 세종")
+    compare_regions: list[str] = Field(
+        default_factory=list,
+        description=(
+            "사용자가 둘 이상의 지역끼리 경쟁률을 나란히 비교해 달라고 요청할 때만 그 지역들"
+            "(질문에 나온 순서). 비교하지 말라는 말, 이미 해 본 비교, 거주지·직장·출신·통근지, "
+            "기간 비교(작년 대비), 한 지역 안 단지끼리 비교에는 비운다. "
+            "비슷한 지역을 찾아 달라는 요청은 wants_similar_regions. 채우면 region은 첫 지역. "
+            "예: '세종이랑 대전 신혼부부 경쟁률 비교해줘' → [세종, 대전]; "
+            "'대전에 사는데 세종 신혼부부 경쟁률 더 높아?' → []; "
+            "'세종이랑 대전 비교해 보고 세종으로 정했어. 세종 경쟁률 알려줘' → []"
+        ),
+    )
     supply_types: list[str] = Field(
         default_factory=list, description="공고 원문 표기 공급 유형. 예: 신혼부부 특별공급"
     )
@@ -860,6 +1065,13 @@ SYSTEM_PROMPT = (
     "경쟁률 비교를 원하면 wants_competition, 비슷한 지역 비교를 원하면 wants_similar_regions, "
     "통근 경로·출퇴근 추천을 원하면 wants_commute(직장 소득 언급만으로는 거짓), "
     "어린이집 등 돌봄 시설을 원하면 wants_childcare를 참으로 둔다. "
+    "compare_regions는 사용자가 둘 이상의 지역끼리 경쟁률을 나란히 비교해 달라고 요청할 때만 "
+    "그 지역들을 질문에 나온 순서로 쓰고, 그때 region은 첫 지역이다. 비교하지 말라는 말, 이미 "
+    "해 본 비교, 거주지·직장·출신·통근지, 기간 비교(작년 대비), 한 지역 안 단지끼리 비교에는 "
+    "비운다. 비슷한 지역을 찾아 달라는 요청은 compare_regions가 아니라 wants_similar_regions다. "
+    "예: '세종이랑 대전 신혼부부 경쟁률 비교해줘' → [세종, 대전]; "
+    "'대전에 사는데 세종 신혼부부 경쟁률 더 높아?' → []; "
+    "'세종이랑 대전 비교해 보고 세종으로 정했어. 세종 경쟁률 알려줘' → []. "
     "통근 목적지는 장소 이름만 쓴다(근처·인근 같은 말은 뺀다). "
     "자격 여부는 판단하지 않는다."
 )
@@ -1237,12 +1449,13 @@ class OpenAIExtractor:
         # (질문 원문·지역 이름·가구 조건은 남기지 않는다).
         _log.info(
             "규칙 기반 조건: wants_competition=%s supply_types=%d region=%s period=%s "
-            "wants_commute=%s",
+            "wants_commute=%s compare_regions=%d",
             conditions.wants_competition,
             len(conditions.supply_types),
             conditions.region is not None,
             conditions.period_from is not None or conditions.period_to is not None,
             conditions.wants_commute,
+            len(conditions.compare_regions),
         )
         return conditions, outcome
 
@@ -1295,19 +1508,53 @@ def _read_parsed(response: Any) -> tuple[ExtractedConditions | None, str | None]
         return None, "parse_error"
 
 
+def _llm_compare_regions(
+    candidates: list[str], region: str | None, *, wants_competition: bool, wants_similar: bool
+) -> tuple[str, ...]:
+    """LLM이 낸 비교 지역만 쓴다(질문 원문으로 규칙 보충하지 않는다). LLM 주 지역은 바꾸지 않는다.
+
+    표준화·시도 키 중복 제거·2곳 미만이면 비움(compare_regions_for). 주 지역(region)이 있으면 그
+    지역을 맨 앞에 LLM 표기 그대로 둔다(같은 시도 키 자리를 대신하고 나머지 순서는 유지). 주
+    지역이 비교 지역에 없으면 서로 모순인 출력이므로 비교하지 않는다(단일 지역 질문으로).
+    """
+    compare = compare_regions_for(
+        candidates, wants_competition=wants_competition, wants_similar_regions=wants_similar
+    )
+    if not compare or region is None:
+        return compare
+    key = competition_region(region)
+    for i, name in enumerate(compare):
+        if competition_region(name) == key:
+            return (region, *compare[:i], *compare[i + 1 :])
+    return ()
+
+
 def to_conditions(parsed: ExtractedConditions) -> QueryConditions:
-    """LLM 출력을 규칙 기반과 같은 표준 표기로 맞춘다(지역 별칭·원문 공급 유형)."""
+    """LLM 출력을 규칙 기반과 같은 표준 표기로 맞춘다(지역 별칭·원문 공급 유형).
+
+    비교 지역은 LLM 값만 쓰고(_llm_compare_regions), region은 LLM 값 그대로다. 비교 지역이 있으면
+    region이 첫 비교 지역이다(LLM이 region을 비웠으면 첫 비교 지역으로 채운다).
+    """
+    wants_competition = parsed.wants_competition or parsed.wants_similar_regions
+    region = canonical_region(parsed.region)
+    compare = _llm_compare_regions(
+        parsed.compare_regions,
+        region,
+        wants_competition=wants_competition,
+        wants_similar=parsed.wants_similar_regions,
+    )
     return QueryConditions(
-        region=canonical_region(parsed.region),
+        region=compare[0] if compare else region,
         supply_types=canonical_supply_types(parsed.supply_types),
         period_from=WHOLE_HISTORY if parsed.whole_period else _parse_date(parsed.period_from),
         period_to=_parse_date(parsed.period_to),
         household_situations=tuple(parsed.household_situations),
         commute_destination=parsed.commute_destination or None,
         wants_childcare=parsed.wants_childcare,
-        wants_competition=parsed.wants_competition or parsed.wants_similar_regions,
+        wants_competition=wants_competition,
         wants_commute=parsed.wants_commute or bool(parsed.commute_destination),
         wants_similar_regions=parsed.wants_similar_regions,
+        compare_regions=compare,
     )
 
 
@@ -1331,4 +1578,20 @@ def apply_overrides(
         changes.setdefault("wants_commute", True)
     if changes.get("wants_similar_regions"):
         changes.setdefault("wants_competition", True)
-    return replace(conditions, **changes)
+    merged = replace(conditions, **changes)
+    # 비교 지역은 경쟁률 비교일 때만, 표준화해서 둔다. 지역(region)만 고쳤으면 그 지역 하나로
+    # 비교한다(예전 비교 지역을 남기면 고친 지역이 무시된다).
+    if "compare_regions" in changes or "region" in changes:
+        candidates = changes.get("compare_regions", () if "region" in changes else None)
+        compare = compare_regions_for(
+            candidates if candidates is not None else merged.compare_regions,
+            wants_competition=merged.wants_competition,
+            wants_similar_regions=merged.wants_similar_regions,
+        )
+        merged = replace(merged, compare_regions=compare)
+        # 계약: 비교 지역이 있으면 region은 첫 비교 지역이다(region을 함께 줘도 맞춘다).
+        if compare:
+            merged = replace(merged, region=compare[0])
+    elif merged.compare_regions and (merged.wants_similar_regions or not merged.wants_competition):
+        merged = replace(merged, compare_regions=())
+    return merged

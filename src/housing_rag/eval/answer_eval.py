@@ -708,16 +708,7 @@ def summarize_rows(
         "checks": check_rates(scored),
         "judge": judge_rates(scored),
         "by_type": by_type,
-        "known_limitation": {
-            "n": len(known_limitation),
-            "other_region_mentioned": rate(
-                [
-                    bool(r["checks"].get("other_region_mentioned", {}).get("passed"))
-                    for r in known_limitation
-                    if r["checks"].get("other_region_mentioned", {}).get("applies")
-                ]
-            ),
-        },
+        "known_limitation": {"n": len(known_limitation)},
         "latency_ms": timings,
         "cost": {
             "pipeline_usd": round(sum(pipeline), 6),
@@ -772,6 +763,7 @@ TYPE_COLUMNS = (
     "competition_numbers",
     "lead_first",
     "comparison_direction",
+    "regions_covered",
     "commute_candidates",
     "before_value_marked",
     "foreign_notice_disclosed",
@@ -868,11 +860,7 @@ def render_markdown(result: Mapping[str, Any]) -> str:
         )
     kl = s["known_limitation"]
     if kl["n"]:
-        lines += [
-            "",
-            f"알려진 한계 질문 {kl['n']}개(두 지역 비교): 비교하지 않은 지역을 답에서 밝힌 비율 "
-            f"{_pct(kl['other_region_mentioned'])}.",
-        ]
+        lines += ["", f"알려진 한계 질문 {kl['n']}개는 '위에서 알려진 한계 질문 제외' 값에서 뺐다."]
     lines += [
         "",
         "## 지연 (ms, 로컬 DB·로컬 Neo4j, OpenAI API)",

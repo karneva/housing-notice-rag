@@ -110,7 +110,8 @@
   // --- 조건 --------------------------------------------------------------
   function renderConditions(c) {
     const tags = [];
-    if (c.region) tags.push("지역: " + c.region);
+    if (c.compare_regions && c.compare_regions.length > 1) tags.push("비교 지역: " + c.compare_regions.join(", "));
+    else if (c.region) tags.push("지역: " + c.region);
     for (const t of c.supply_types || []) tags.push("공급 유형: " + t);
     for (const h of c.household_situations || []) tags.push("가구 상황: " + h);
     if (c.period_from || c.period_to) tags.push("기간: " + (c.period_from || "") + " ~ " + (c.period_to || ""));
@@ -184,15 +185,19 @@
     return el("ul", {}, exclusions.map((x) => el("li", {}, "공고 " + x.notice_id + ": " + x.reason)));
   }
 
+  // 범위 이름. 지역 비교 카드는 같은 범위가 지역마다 있어 지역을 앞에 붙인다 ("세종 · 신혼부부 특별공급").
+  function groupName(g) { return g.compare_region ? g.compare_region + " · " + g.label : g.label; }
+
   // 대표 범위가 아닌 비교 범위 하나 (예: 특별공급 합계, 신혼부부 특별공급).
   function competitionGroup(g, topRegions) {
-    const parts = [el("h4", {}, g.label + " (" + g.family + ")")];
+    const name = groupName(g);
+    const parts = [el("h4", {}, name + " (" + g.family + ")")];
     const regions = (g.regions || []).join(", ");
-    if (regions && regions !== topRegions) parts.push(el("p", { class: "meta" }, "지역: " + regions));
+    if (regions && regions !== topRegions && !g.compare_region) parts.push(el("p", { class: "meta" }, "지역: " + regions));
     if (g.expansion_reason) parts.push(el("p", { class: "meta" }, "지역 확장 이유: " + g.expansion_reason));
     if (g.period_label) parts.push(el("p", { class: "meta" }, g.period_label));
     if (g.compared_notices.length) {
-      parts.push(competitionTable(g.label + " 공고별 모집·접수·경쟁률", g.compared_notices, g), sampleNote(g.sample_size));
+      parts.push(competitionTable(name + " 공고별 모집·접수·경쟁률", g.compared_notices, g), sampleNote(g.sample_size));
     } else {
       parts.push(el("p", { class: "small" }, "비교 가능한 공고 없음"));
     }
@@ -201,11 +206,28 @@
     return el("section", { class: "competition-group" }, parts);
   }
 
+  // 지역 비교 카드의 한눈 표: 범위마다 지역별 경쟁률을 나란히 (범위끼리·지역끼리 더하지 않는다).
+  function regionCompareTable(groups) {
+    const rows = groups.map((g) => el("tr", {},
+      el("td", {}, g.label), el("th", { scope: "row" }, g.compare_region || "-"),
+      el("td", {}, g.sample_size ? g.sample_size + "건" + (g.small_sample ? " (표본 적음)" : "") : "비교 가능한 공고 없음"),
+      el("td", {}, ratio(g.aggregate_ratio)),
+      el("td", {}, g.period_label ? g.period_label.replace("비교 기간: ", "") : "-")));
+    return el("div", { class: "table-wrap" }, el("table", {},
+      el("caption", {}, "지역별 경쟁률 (지역마다 따로 계산)"),
+      el("thead", {}, el("tr", {}, el("th", { scope: "col" }, "범위"), el("th", { scope: "col" }, "지역"),
+        el("th", { scope: "col" }, "비교 공고"), el("th", { scope: "col" }, "경쟁률"), el("th", { scope: "col" }, "비교 기간"))),
+      el("tbody", {}, rows)));
+  }
+
   function renderCompetition(card) {
     const parts = cardHeader(card);
     const groups = card.groups || [];
     const regions = card.regions.join(", ");
-    if (regions) parts.push(el("p", { class: "meta" }, "지역: " + regions));
+    const compared = (card.compare_regions || []).length > 1;
+    if (compared) parts.push(el("p", { class: "meta" }, "비교 지역: " + card.compare_regions.join(", ")));
+    else if (regions) parts.push(el("p", { class: "meta" }, "지역: " + regions));
+    if (compared && groups.length) parts.push(regionCompareTable(groups));
     if (card.expansion_reason) parts.push(el("p", { class: "meta" }, "지역 확장 이유: " + card.expansion_reason));
     // 조회 기간(기본 최근 3년 또는 질문의 기간)과 실제 비교한 공고의 기간
     if (card.window_label) parts.push(el("p", { class: "meta" }, card.window_label));
@@ -221,7 +243,7 @@
     if (card.notes.length) parts.push(el("h3", {}, "참고"), el("ul", {}, card.notes.map((n) => el("li", {}, n))));
     // 다른 비교 범위는 범위마다 따로 그린다. 일반공급과 특별공급을 더한 합계는 만들지 않는다.
     if (groups.length > 1) {
-      parts.push(el("h3", {}, "유형별 경쟁률 (범위마다 따로 계산)"),
+      parts.push(el("h3", {}, compared ? "지역·유형별 경쟁률 (지역·범위마다 따로 계산)" : "유형별 경쟁률 (범위마다 따로 계산)"),
         ...groups.slice(1).map((g) => competitionGroup(g, regions)));
     }
     if (card.as_of) parts.push(el("p", { class: "meta" }, "비교 기준일: " + card.as_of));

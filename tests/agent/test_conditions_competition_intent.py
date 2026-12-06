@@ -91,9 +91,10 @@ def test_competition_intent_and_types(
 
 
 def test_two_regions_compared_requests_competition_with_first_region() -> None:
-    # 조건 모델은 지역 하나다: 먼저 나온 지역으로 비교한다 (두 지역 비교는 아직 없음)
+    # region은 먼저 나온 지역, 비교 지역은 compare_regions (자세한 것은 test_region_compare)
     c = extract("세종이랑 대전 신혼부부 경쟁률 비교해줘")
     assert (c.region, c.supply_types, c.wants_competition) == ("세종", (NEWLYWED,), True)
+    assert c.compare_regions == ("세종", "대전")
     c = extract("세종이랑 대전 신혼부부 비교해줘")
     assert c.wants_competition
 

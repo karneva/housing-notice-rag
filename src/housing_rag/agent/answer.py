@@ -78,6 +78,7 @@ from housing_rag.agent.conditions import SUPPLY_TYPE_KEYWORDS, uncovered_topics
 from housing_rag.agent.judgment import is_judgment
 from housing_rag.analytics.competition import REQUESTED_TOTAL_MARK, split_region_only_label
 from housing_rag.domain import CardStatus, DocumentKind
+from housing_rag.regions import CITIES, PROVINCES
 
 if TYPE_CHECKING:
     from housing_rag.agent.guard import GuardReport, JudgmentGuard
@@ -186,6 +187,9 @@ class AnswerCitation(BaseModel):
     # 경쟁률 근거(kind="competition")일 때: 비교 범위 이름과 공급 계열(일반공급·특별공급)
     scope: str | None = None
     supply_family: str | None = None
+    # 지역 비교 질문의 경쟁률 근거면 그 근거의 지역 (cards.CompetitionGroupItem.compare_region).
+    # 같은 범위 이름이 지역마다 있으므로 값과 지역을 이 필드로 맞춰 본다(ratio_mislabel).
+    compare_region: str | None = None
     # 범위 합계 근거일 때: 실제 비교한 공고의 기간. 예: "비교 기간: 2023.12 ~ 2026.10 (공고 12건)".
     # 이 근거로 경쟁률을 말하는 문장은 이 기간을 함께 밝혀야 한다(missing_period).
     period_label: str | None = None
@@ -212,11 +216,14 @@ class LeadRequirement:
         근거는 숫자 근거가 아니라서 넣지 않는다.
     values: 이 범위의 종합 경쟁률(소수 둘째 자리 표기 값). 요청 지역만 값과 유사 지역까지 넓힌
         값이 둘 다 있으면 첫머리에서 둘 다 밝혀야 한다.
+    region: 지역 비교면 이 값의 지역. 첫머리 문장은 이 값을 그 지역 이름으로(또는 이름 없이)
+        말해야 한다. 지역 비교가 아니면 None.
     """
 
     label: str
     ids: frozenset[int]
     values: frozenset[Decimal]
+    region: str | None = None
 
 
 @dataclass(frozen=True)
@@ -438,6 +445,8 @@ class _Scope:
     family_total: bool = False
     period_start: date | None = None
     period_end: date | None = None
+    compare_region: str | None = None  # 지역 비교 범위면 그 지역
+    small_sample: bool = False  # 지역 비교에서 표본이 기준보다 적다(넓히지 않음)
 
     @property
     def region_only(self) -> tuple[str, str] | None:
@@ -475,6 +484,8 @@ def _scopes(card: CompetitionCard) -> list[_Scope]:
                 bool(getattr(g, "family_total", False)),
                 getattr(g, "period_start", None),
                 getattr(g, "period_end", None),
+                getattr(g, "compare_region", None),
+                bool(getattr(g, "small_sample", False)),
             )
             for g in groups
         ]
@@ -502,19 +513,23 @@ def _scopes(card: CompetitionCard) -> list[_Scope]:
     ]
 
 
-def _exclusion_source(sid: int, exclusions: Sequence[Any], label: str | None) -> AnswerCitation:
+def _exclusion_source(
+    sid: int, exclusions: Sequence[Any], label: str | None, region: str | None = None
+) -> AnswerCitation:
     shown = exclusions[:MAX_EXCLUSIONS_IN_SOURCE]
     lines = "; ".join(f"공고 {e.notice_id}: {e.reason}" for e in shown)
     more = len(exclusions) - len(shown)
     if more > 0:
         lines += f"; 외 {more}건"
-    scope = f" | 범위 {label}" if label else ""
+    scope = (f" | 지역 {region}" if region else "") + (f" | 범위 {label}" if label else "")
+    shown_label = " · ".join(x for x in (region, label) if x)
     return AnswerCitation(
         id=sid,
         kind="competition_note",
-        title="경쟁률 비교 제외" + (f" · {label}" if label else ""),
+        title="경쟁률 비교 제외" + (f" · {shown_label}" if shown_label else ""),
         text=f"경쟁률 비교 제외 공고 {len(exclusions)}건{scope} | {lines}",
         scope=label,
+        compare_region=region,
     )
 
 
@@ -577,15 +592,20 @@ def _competition_block(card: CompetitionCard, next_id: Callable[[], int]) -> _Co
             text += f" | 참고: {note}"
         total_id = next_id()
         total_ids[id(scope)] = total_id
+        # 지역 비교면 같은 범위 이름이 지역마다 있다: 머리글에 지역을 붙인다.
+        where = f" · {scope.compare_region}" if scope.compare_region else ""
         sources.append(
             AnswerCitation(
                 id=total_id,
                 kind="competition",
-                title="경쟁률 비교" + (f" · {scope.label}" if scope.label else f" · {regions}"),
+                title="경쟁률 비교"
+                + where
+                + (f" · {scope.label}" if scope.label else ("" if where else f" · {regions}")),
                 text=text,
                 scope=scope.label,
                 supply_family=scope.family,
                 period_label=period_label,
+                compare_region=scope.compare_region,
             )
         )
         for n in scope.compared_notices:
@@ -595,6 +615,7 @@ def _competition_block(card: CompetitionCard, next_id: Callable[[], int]) -> _Co
                     id=next_id(),
                     kind="competition",
                     title=f"경쟁률 · 공고 {n.notice_id}"
+                    + where
                     + (f" · {scope.label}" if scope.label else ""),
                     text=(
                         f"경쟁률 공고 {n.notice_id}{label} | 공급 {n.supply_count}세대"
@@ -603,10 +624,13 @@ def _competition_block(card: CompetitionCard, next_id: Callable[[], int]) -> _Co
                     notice_id=n.notice_id,
                     scope=scope.label,
                     supply_family=scope.family,
+                    compare_region=scope.compare_region,
                 )
             )
         if scope.exclusions and getattr(card, "groups", None):
-            sources.append(_exclusion_source(next_id(), scope.exclusions, scope.label))
+            sources.append(
+                _exclusion_source(next_id(), scope.exclusions, scope.label, scope.compare_region)
+            )
     window_label = getattr(card, "window_label", None)
     if window_label:
         sources.append(
@@ -633,12 +657,26 @@ def _competition_block(card: CompetitionCard, next_id: Callable[[], int]) -> _Co
     # 사용자가 같은 계열의 유형을 둘 이상 골라 비교했을 때만 첫머리 검사를 건다(예: 신혼부부와
     # 신생아 특별공급). 그때 카드에는 '<계열> 합계(요청 유형)' 범위가 있다(analytics.competition.
     # plan_scopes). 공급 유형 조건이 없으면 합계 이름에 '(요청 유형)'이 없다(비교를 물은 것이 아님).
+    # 지역을 이름으로 나란히 비교한 질문(범위마다 compare_region)도 첫머리 검사를 건다: 첫머리에서
+    # 밝힐 범위의 지역별 값이 각각 요구가 된다.
     requested = {
         sc.family for sc in scopes if sc.family_total and REQUESTED_TOTAL_MARK in (sc.label or "")
     }
     per_family = Counter(base.family for base, _ in lead_pairs if not base.family_total)
     comparison = any(per_family[f] >= LEAD_CHECK_MIN_SCOPES for f in requested)
-    if lead_text and comparison:
+    if lead_text and _is_region_comparison(scopes):
+        for sc in _region_lead_scopes(scopes):
+            if sc.aggregate_ratio is None or not sc.compared_notices or id(sc) not in total_ids:
+                continue
+            requirements.append(
+                LeadRequirement(
+                    sc.label or "",
+                    frozenset({total_ids[id(sc)]}),
+                    frozenset({Decimal(f"{sc.aggregate_ratio:.2f}")}),
+                    region=sc.compare_region,
+                )
+            )
+    elif lead_text and comparison:
         for base, alone in lead_pairs:
             ids: set[int] = set()
             values: set[Decimal] = set()
@@ -749,6 +787,8 @@ def _lead_lines(scopes: Sequence[_Scope]) -> list[tuple[str, tuple[_Scope, ...]]
     당첨 가능성 풀이를 하지 않는다. 비교 가능한 범위가 하나도 없으면 빈 목록.
     어느 쪽이 높은지 말하는 문장에 표본이 적은 값(요청 지역만)이 끼면 그 공고 수를 함께 밝힌다.
     """
+    if _is_region_comparison(scopes):
+        return _region_lead_lines(scopes)
     pairs = _lead_scopes(scopes)
     if not any(_has_ratio(base) or _has_ratio(alone) for base, alone in pairs):
         return []
@@ -836,6 +876,93 @@ def _lead_lines(scopes: Sequence[_Scope]) -> list[tuple[str, tuple[_Scope, ...]]
                 text += "습니다."
             lines.append((text, tuple(h.source for h in top)))
     return lines
+
+
+def _is_region_comparison(scopes: Sequence[_Scope]) -> bool:
+    """지역을 이름으로 나란히 비교한 카드인가 (범위마다 compare_region, 지역 2곳 이상)."""
+    return len({sc.compare_region for sc in scopes if sc.compare_region}) >= 2
+
+
+def _region_lead_scopes(scopes: Sequence[_Scope]) -> list[_Scope]:
+    """지역 비교의 첫머리에서 밝힐 범위들 (범위 이름 순서 × 지역 순서).
+
+    범위 고르기는 _lead_scopes와 같고(특정 유형들을 물었으면 유형별, 아니면 계열 합계), 밝힐 값
+    수가 MAX_LEAD_SCOPES를 넘지 않게 범위 수를 줄인다(지역은 모두 남긴다)."""
+    regions = list(dict.fromkeys(sc.compare_region for sc in scopes if sc.compare_region))
+    first = [sc for sc in scopes if sc.compare_region == regions[0]]
+    chosen = [base.label for base, _ in _lead_scopes(first)]
+    chosen = chosen[: max(1, MAX_LEAD_SCOPES // len(regions))]
+    return [sc for label in chosen for sc in scopes if sc.label == label and sc.compare_region]
+
+
+def _josa(word: str, batchim: str, plain: str) -> str:
+    """받침 있으면 batchim, 없으면 plain을 붙인다 ('대전' → '대전이', '경기' → '경기가')."""
+    last = word[-1] if word else ""
+    if "가" <= last <= "힣" and (ord(last) - 0xAC00) % 28 == 0:
+        return f"{word}{plain}"
+    return f"{word}{batchim}"
+
+
+def _region_lead_lines(scopes: Sequence[_Scope]) -> list[tuple[str, tuple[_Scope, ...]]]:
+    """지역 비교 질문의 직접 답 (결정적, 카드 수치만): 범위마다 지역별 경쟁률 → 어느 지역이 높은지.
+
+    예: "신혼부부 특별공급 경쟁률은 세종 1.88대 1(공고 3건, 2025.01 ~ 2026.07), 대전 2.10대
+    1(공고 5건, 2024.03 ~ 2026.10)로 대전이 세종보다 높습니다." / "대전은 신생아 특별공급 비교
+    가능한 공고가 없습니다."
+    - 값은 지역 이름 바로 뒤에 쓴다(지역과 값을 맞춰 보는 검증·채점이 이 꼴을 읽는다).
+    - 어느 지역이 높은지는 글에 쓰는 값(소수 둘째 자리)으로 견주고, 값이 있는 지역이 둘 이상일
+      때만 쓴다. 같으면 같다고 쓴다. 표본이 적은 값이 끼면 그 공고 수를 밝혀 참고용이라고 쓴다.
+    - 비교 가능한 공고가 없는 지역은 따로 밝히고 방향 문장에서 뺀다.
+    새로 계산한 숫자는 없다. 경쟁률은 과거 접수 실적이며 당첨 가능성 풀이를 하지 않는다.
+    """
+    chosen = _region_lead_scopes(scopes)
+    if not any(_has_ratio(sc) for sc in chosen):
+        return []
+    lines: list[tuple[str, tuple[_Scope, ...]]] = []
+    for label in dict.fromkeys(sc.label for sc in chosen):
+        row = [sc for sc in chosen if sc.label == label]
+        name = label or "경쟁률"
+        valued = [sc for sc in row if _has_ratio(sc)]
+        empty = [sc.compare_region or "" for sc in row if not _has_ratio(sc)]
+        if valued:
+            items = ", ".join(
+                f"{sc.compare_region} {_figure(sc, small=sc.small_sample)}" for sc in valued
+            )
+            lines.append((f"{name} 경쟁률은 {items}{_region_direction(valued)}", tuple(valued)))
+        if empty:
+            where = _josa("·".join(empty), "은", "는")
+            lines.append((f"{where} {name} 비교 가능한 공고가 없습니다.", tuple(row)))
+    return lines
+
+
+def _region_direction(valued: Sequence[_Scope]) -> str:
+    """'…로 대전이 세종보다 높습니다.' 같은 문장 끝. 값이 하나뿐이면 '입니다.'.
+
+    글에 쓰는 값(소수 둘째 자리)으로 견준다: 반올림하면 같아 보이는 두 값에 '더 높다'를 쓰지
+    않는다."""
+    if len(valued) < 2:
+        return "입니다."
+
+    def shown(sc: _Scope) -> Decimal:
+        return Decimal(f"{sc.aggregate_ratio or 0.0:.2f}")
+
+    ranked = sorted(valued, key=shown, reverse=True)
+    ties = [sc for sc in ranked if shown(sc) == shown(ranked[0])]
+    names = [sc.compare_region or "" for sc in ranked]
+    if len(ties) == len(ranked):
+        head = f"로 {'·'.join(names)} 모두 같"
+    elif len(ranked) == 2:
+        head = f"로 {_josa(names[0], '이', '가')} {names[1]}보다 높"
+    elif len(ties) == 1:
+        head = f"로 {_josa(names[0], '이', '가')} 가장 높"
+    else:
+        tied = "·".join(sc.compare_region or "" for sc in ties)
+        head = f"로 {_josa(tied, '이', '가')} 같은 값으로 가장 높"
+    small = [sc for sc in valued if sc.small_sample]
+    if small:
+        counts = ", ".join(f"{sc.compare_region} 공고 {sc.sample_size}건" for sc in small)
+        return f"{head}지만, {counts} 기준이라 표본이 적어 참고용입니다."
+    return f"{head}습니다."
 
 
 @dataclass(frozen=True)
@@ -1261,6 +1388,13 @@ ANSWER_INSTRUCTIONS = (  # 고정 지시문: 요청마다 같아야 프롬프트
     "유사 지역까지 넣은 값도 함께 쓴다(둘 다 빠뜨리지 않는다). 범위 이름 '<유형> · <지역>만'은 "
     "'<지역>만 보면 <유형>은'처럼 풀어 쓴다. 확인 항목·정정 안내는 그 뒤에 쓰고, 질문과 "
     "관계가 적으면 짧게 줄인다.\n"
+    "8-1. 지역 비교. 같은 범위 이름의 competition source(범위 합계)가 지역마다 있으면(text가 "
+    "'경쟁률 비교(<지역>)'로 시작) 사용자는 지역끼리 비교를 물었다. 첫 문장에서 요약처럼 같은 "
+    "범위를 '<범위> 경쟁률은 세종 1.88대 1(공고 3건, 2025.01 ~ 2026.07), 대전 …'처럼 지역 이름 "
+    "바로 뒤에 그 지역 값을 지역마다 나란히 쓰고, 각 지역의 범위 합계 source와 요약 source를 "
+    "인용한다. 이어서 요약에 적힌 대로 어느 지역이 높은지(같으면 같다고, 표본 단서 포함) 쓴다. "
+    "비교 가능한 공고가 없는 지역은 그렇다고 밝히고 그 지역과의 높낮이는 쓰지 않는다. 한 지역의 "
+    "값을 다른 지역 이름으로 쓰지 않고, 지역 값을 더하거나 평균하지 않는다.\n"
     "9. 짧게, 물은 것만. 카드 자료를 모두 옮기지 않는다. 카드 종류가 질문 의도다: 경쟁률 비교 "
     "요약 source가 있으면 경쟁률을, commute source가 있으면 통근 후보를, 소득·증빙 공고 근거가 "
     "있으면 소득·증빙을 물은 것이므로 그 내용을 각각 한 문장 이상 반드시 쓰고 요약에서 먼저 "
@@ -1723,7 +1857,7 @@ def validate_draft(
             cited = [by_id[i] for i in sorted(known)]
             for code in _family_problems(bare, cited, scopes):
                 add(code)
-            if _ratio_mislabeled(bare, cited, names):
+            if _ratio_mislabeled(bare, cited, names) or _region_mislabeled(bare, cited, names):
                 add("ratio_mislabel")
             # 범위 합계 근거로 경쟁률을 말하면 그 범위의 비교 기간을 밝힌다. 지시문은 같은
             # 문장을 요구하지만, 같은 근거를 인용한 다른 문장("비교 기간은 …입니다 [3]. 이 기간
@@ -2156,6 +2290,9 @@ class _ScopeNames:
 
     aliases: tuple[tuple[str, str], ...]  # (글에 나오는 이름, 범위 이름), 긴 이름 먼저
     allowed: Mapping[str, frozenset[str]]
+    # 지역 비교 근거의 지역을 글에서 부르는 이름 (표기, 지역), 긴 표기 먼저. 지역 비교가 아니면 빈
+    # 튜플. 시도 공식·짧은 이름과 그 시도의 시 이름('청주' → 충북)을 받는다.
+    region_aliases: tuple[tuple[str, str], ...] = ()
 
     @staticmethod
     def of(sources: Sequence[AnswerCitation]) -> _ScopeNames:
@@ -2178,7 +2315,35 @@ class _ScopeNames:
             if name in allowed:
                 aliases.setdefault(keyword, name)
         ordered = tuple(sorted(aliases.items(), key=lambda kv: -len(kv[0])))
-        return _ScopeNames(ordered, {k: frozenset(v) for k, v in allowed.items()})
+        compared = {s.compare_region for s in sources if s.kind == "competition"} - {None}
+        region_aliases: dict[str, str] = {}
+        if len(compared) >= 2:
+            for key, forms in PROVINCES:
+                if key in compared:
+                    for form in forms:
+                        region_aliases.setdefault(form, key)
+            for city, forms, province in CITIES:
+                if province in compared:
+                    for form in (city, *forms):
+                        region_aliases.setdefault(form, province)
+            for region in compared:  # 표에 없는 지역 이름은 그대로
+                region_aliases.setdefault(str(region), str(region))
+        return _ScopeNames(
+            ordered,
+            {k: frozenset(v) for k, v in allowed.items()},
+            tuple(sorted(region_aliases.items(), key=lambda kv: -len(kv[0]))),
+        )
+
+    def find_regions(self, text: str) -> list[tuple[int, int, str]]:
+        """글에 나온 비교 지역 이름들 (시작, 끝, 지역). 겹치면 긴 이름만. 한글 바로 뒤에 붙은
+        표기('정부세종청사'의 '세종')는 다른 낱말의 일부라 뺀다."""
+        hits: list[tuple[int, int, str]] = []
+        for alias, region in self.region_aliases:
+            for m in re.finditer(re.escape(alias), text):
+                if m.start() > 0 and "가" <= text[m.start() - 1] <= "힣":
+                    continue
+                hits.append((m.start(), m.end(), region))
+        return _non_overlapping(hits)
 
     def find(self, text: str) -> list[tuple[int, int, str]]:
         """글에 나온 범위 이름들 (시작, 끝, 범위 이름). 겹치면 긴 이름만."""
@@ -2188,15 +2353,20 @@ class _ScopeNames:
             while start >= 0:
                 hits.append((start, start + len(alias), base))
                 start = text.find(alias, start + 1)
-        hits.sort(key=lambda h: (h[0], -(h[1] - h[0])))
-        found: list[tuple[int, int, str]] = []
-        covered = -1
-        for start, end, base in hits:
-            if start < covered:
-                continue
-            covered = end
-            found.append((start, end, base))
-        return found
+        return _non_overlapping(hits)
+
+
+def _non_overlapping(hits: list[tuple[int, int, str]]) -> list[tuple[int, int, str]]:
+    """(시작, 끝, 값) 중 겹치지 않는 것만, 시작 순. 같은 위치면 긴 것."""
+    hits.sort(key=lambda h: (h[0], -(h[1] - h[0])))
+    found: list[tuple[int, int, str]] = []
+    covered = -1
+    for start, end, value in hits:
+        if start < covered:
+            continue
+        covered = end
+        found.append((start, end, value))
+    return found
 
 
 def _paired_ratios(bare: str, names: _ScopeNames) -> list[tuple[Decimal, str | None]]:
@@ -2223,6 +2393,60 @@ def _paired_ratios(bare: str, names: _ScopeNames) -> list[tuple[Decimal, str | N
         else:
             paired.append((value, None))
     return paired
+
+
+# 값 뒤에 '인'·'의'로 붙은 지역 이름('2.17대 1(공고 3건)인 세종')은 그 값의 지역이다.
+_TRAILING_REGION = re.compile(r"(?:\s*\([^()]*\))*\s*(?:인|의)\s+")
+
+
+def _paired_regions(bare: str, names: _ScopeNames) -> list[tuple[Decimal, str | None]]:
+    """지역 비교 답 문장의 'N대 1' 값마다 그 값이 가리키는 지역 (못 정하면 None).
+
+    값 바로 앞(앞 경쟁률 값 뒤부터)에 나온 지역 이름을 보고, 없으면 바로 뒤(다음 경쟁률 값
+    앞까지)를 본다. 그 구간에 서로 다른 지역이 둘 이상이면('세종과 대전은 각각 …') 정하지 않는다.
+    앞 값 뒤에 '인'으로 붙은 지역('2.17대 1인 세종보다 3.67대 1인 대전이')은 앞 값의 것이라
+    다음 값의 앞 구간에서 뺀다.
+    """
+    found = names.find_regions(bare)
+    ratios = [(m.start(), m.end(), m.group(1)) for m in _RATIO_VALUE.finditer(bare)]
+    paired: list[tuple[Decimal, str | None]] = []
+    for idx, (start, end, token) in enumerate(ratios):
+        value = _as_decimal(token)
+        if value is None:
+            continue
+        prev_end = ratios[idx - 1][1] if idx > 0 else -1
+        next_start = ratios[idx + 1][0] if idx + 1 < len(ratios) else len(bare) + 1
+        before = {
+            r
+            for s, e, r in found
+            if prev_end <= s
+            and e <= start
+            and not (idx > 0 and _TRAILING_REGION.fullmatch(bare, prev_end, s))
+        }
+        after = {r for s, e, r in found if end <= s and e <= next_start}
+        side = before or after
+        paired.append((value, next(iter(side)) if len(side) == 1 else None))
+    return paired
+
+
+def _region_mislabeled(bare: str, cited: Sequence[AnswerCitation], names: _ScopeNames) -> bool:
+    """지역 비교 답에서 경쟁률 값이 그 앞(또는 뒤)에 쓴 지역의 근거에 없는가.
+
+    예: '세종 2.10대 1, 대전 1.88대 1'처럼 지역끼리 값을 뒤바꾼 문장. 두 값 모두 인용한 근거에
+    있어 ungrounded_number로는 걸리지 않는다. 지역을 못 정한 값은 보지 않는다."""
+    if not names.region_aliases:
+        return False
+    for value, region in _paired_regions(bare, names):
+        if region is None:
+            continue
+        if not any(
+            s.kind == "competition"
+            and s.compare_region == region
+            and value in source_numbers(s.text)
+            for s in cited
+        ):
+            return True
+    return False
 
 
 def _ratio_mislabeled(bare: str, cited: Sequence[AnswerCitation], names: _ScopeNames) -> bool:
@@ -2254,11 +2478,19 @@ def _stated_values(
     ids = set(sentence.citations) | {int(m) for m in _MARKER.findall(sentence.text)}
     if not ids & requirement.ids:
         return set()
-    return {
+    stated = {
         value
         for value, base in _paired_ratios(bare, names)
         if value in requirement.values and base in (None, requirement.label)
     }
+    if requirement.region is not None:
+        # 지역 비교: 그 값을 다른 지역 이름으로 말한 것은 세지 않는다.
+        stated &= {
+            value
+            for value, region in _paired_regions(bare, names)
+            if region in (None, requirement.region)
+        }
+    return stated
 
 
 def lead_missing(draft: AnswerDraft, answer_input: AnswerInput) -> bool:

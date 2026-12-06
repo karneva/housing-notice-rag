@@ -133,6 +133,8 @@ class ConditionOverrides(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     region: ShortText | None = None
+    # 지역끼리 나란히 비교할 지역들 (경쟁률 비교일 때만 쓰인다). 빈 목록이면 지역 비교를 끈다.
+    compare_regions: list[ShortText] | None = Field(None, max_length=10)
     supply_types: list[ShortText] | None = Field(None, max_length=10)
     household_situations: list[ShortText] | None = Field(None, max_length=10)
     commute_destination: ShortText | None = None
@@ -565,6 +567,7 @@ _COMPETITION_EXAMPLE = {
     # 최상위 수치는 대표 범위(groups[0]) 값. 일반공급과 특별공급은 한 분모로 합치지 않는다.
     "basis": "기준: 일반공급 1순위",
     "regions": ["세종", "대전"],
+    "compare_regions": [],  # 지역끼리 나란히 비교한 질문('세종이랑 대전')만 채운다
     "expansion_reason": "세종 비교 가능 공고가 2건뿐이라 유사 지역 대전으로 넓힘",
     # 공고별: 200 ÷ 40 = 5.0, 180 ÷ 60 = 3.0 / 종합: (200 + 180) ÷ (40 + 60) = 3.8
     "compared_notices": [
@@ -591,6 +594,8 @@ _COMPETITION_EXAMPLE = {
             "family_total": False,
             "supply_types": ["일반공급 1순위"],
             "regions": ["세종", "대전"],
+            "compare_region": None,
+            "small_sample": False,
             "expansion_reason": "세종 비교 가능 공고가 2건뿐이라 유사 지역 대전으로 넓힘",
             "compared_notices": [
                 {
@@ -622,6 +627,8 @@ _COMPETITION_EXAMPLE = {
             "family_total": False,
             "supply_types": ["신혼부부 특별공급"],
             "regions": ["세종"],
+            "compare_region": None,
+            "small_sample": False,
             "expansion_reason": None,
             # 30 ÷ 10 = 3.0, 90 ÷ 20 = 4.5, 80 ÷ 10 = 8.0 / 종합: 200 ÷ 40 = 5.0
             "compared_notices": [

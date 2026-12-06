@@ -706,12 +706,19 @@ def validate_competition(result: CompetitionResult, conditions: QueryConditions)
             problems.append("비교 기간이 맞지 않음 (시작 > 끝 또는 기준일 이후)")
     problems.extend(window_problems(start, end, getattr(result, "window", None)))
 
-    # 경쟁률은 시도 단위다: '청주'를 물으면 '충북'으로 비교한다(확장이 아님).
-    target = competition_region(conditions.region)
-    expanded = target and any(r != target for r in result.regions)
+    # 경쟁률은 시도 단위다: '청주'를 물으면 '충북'으로 비교한다(확장이 아님). 이름으로 비교한
+    # 지역들(compare_regions)도 요청한 지역이지 확장이 아니다.
+    requested = requested_competition_regions(conditions)
+    expanded = bool(requested) and any(r not in requested for r in result.regions)
     if expanded and not result.expansion_reason:
         problems.append("타 지역으로 넓혔지만 확장 이유가 없음")
     return problems
+
+
+def requested_competition_regions(conditions: QueryConditions) -> frozenset[str]:
+    """질문이 요청한 경쟁률 지역 키(시도): 주 지역과 이름으로 비교한 지역들. 없으면 빈 집합."""
+    names = (conditions.region, *conditions.compare_regions)
+    return frozenset(key for key in (competition_region(n) for n in names) if key)
 
 
 def window_problems(start: date | None, end: date | None, window: Any) -> list[str]:
@@ -758,16 +765,24 @@ def validate_competition_groups(
       특별공급을 한 분모로 더한 범위, 계열 이름이 실제 유형과 다른 범위는 거절한다.
     - 범위의 공급 유형은 모두 별칭표에 있어야 한다(plan_scopes는 표준명만 쓴다). 모르는
       이름은 계열을 알 수 없으므로 거절한다.
+    - 지역 비교 범위(scope.region)는 그 지역 하나만 비교했고, 그 지역은 질문이 요청한 지역이다
+      (다른 지역의 값을 그 지역 이름으로 보이지 않는다).
     """
     groups = competition_groups(result)
     if not groups:
         return []
     problems: list[str] = []
+    requested = requested_competition_regions(conditions)
     for i, group in enumerate(groups):
         scope = group.scope
         if not isinstance(scope.label, str) or not isinstance(scope.family, str):
             problems.append(f"범위 {i}: 이름·계열이 문자열이 아님")
             continue
+        region = getattr(scope, "region", None)
+        if region is not None and (
+            tuple(group.result.regions) != (region,) or region not in requested
+        ):
+            problems.append(f"범위 {scope.label}: 지역 비교 범위의 지역이 요청 지역과 다름")
         canonical = [_SUPPLY_TYPES.canonical(t) for t in scope.supply_types]
         if not canonical or any(c is None for c in canonical):
             problems.append(f"범위 {scope.label}: 공급 유형이 없거나 별칭표에 없음")
@@ -2035,6 +2050,8 @@ def competition_group_item(
         family_total=scope.family_total,
         supply_types=list(scope.supply_types),
         regions=list(r.regions),
+        compare_region=getattr(scope, "region", None),
+        small_sample=bool(getattr(r, "below_min_samples", False)),
         expansion_reason=reason,
         exclusions=_exclusions(r),
         notes=notes,
@@ -2071,12 +2088,14 @@ def build_competition_card(outcome: BranchOutcome) -> CompetitionCard:
     groups = competition_groups(result)
     group_items = [competition_group_item(g, verified=verified, card=result) for g in groups]
     labels = [g.label for g in group_items[1:]]
+    first = group_items[0] if group_items else None
     common: dict[str, Any] = {
         "status": outcome.status,
         "error_type": outcome.error_type,
         "message": outcome.message,
-        "basis": competition_basis(group_items[0].label) if group_items else None,
+        "basis": competition_basis(first.label, first.compare_region) if first else None,
         "regions": list(result.regions),
+        "compare_regions": list(getattr(result, "compare_regions", None) or ()),
         "expansion_reason": result.expansion_reason,
         "exclusions": _exclusions(result),
         "as_of": result.as_of,

@@ -15,10 +15,13 @@ auto_pass다.
   경쟁률(소수 둘째 자리), 공고 수)가 같은 절에 함께 나옴(범위마다). 절은 괄호 밖 쉼표·세미콜론으로
   나눈 문장 조각이다. 경쟁률 바로 앞(없으면 뒤)의 범위 이름이 금본 범위여야 하고, 공고 수는 같은
   절에(절에 공고 수가 없으면 같은 문장에) 있어야 한다. 그 밖(빈 결과)이면 답에 경쟁률 숫자가 없음.
+  지역 비교(two_region)는 경쟁률 바로 앞(없으면 뒤)의 지역 이름이 금본 지역이어야 하고, 공급 유형이
+  둘 이상이면 문장에서 그 값 앞의 가장 가까운 범위 이름이 금본 범위여야 한다.
 - lead_first [비교 질문만 필수] 경쟁률 금본 ok: 첫 문장에 금본 경쟁률 하나, 첫 (범위 수 + 2)문장에
   범위마다 하나 (agent.answer.lead_missing과 같은 모양의 규칙을 금본 숫자로).
 - comparison_direction [비교 질문만 필수] 금본 요약 문장에 '…이 …보다 높/낮' 방향이 있음: 답에 같은
   방향의 주장이 있고 반대 방향 주장이 없음. '유사 지역'을 말하는 문장은 넓힌 범위라 보지 않는다.
+  지역 비교는 범위 이름 대신 지역 이름으로 방향을 읽는다('대전이 세종보다 높', 'A가 가장 높').
 - competition_card_matches_gold [참고]: 카드 범위(이름·공고 수·공급·접수·경쟁률)가 금본과 같음.
   conditions_match [참고]: 추출 조건(지역·공급 유형·기간)이 금본 조건과 같음. 둘 다 조건 추출 진단.
 - commute_candidates [필수] 통근 금본 ok: 답이 금본 후보 단지 ID·노선 번호·노선 ID 중 하나를 말함.
@@ -30,8 +33,9 @@ auto_pass다.
 - foreign_notice_disclosed [not_in_index·out_of_range는 필수, notice_ids가 있는 다른 질문은 참고]:
   답이 질문의 공고(notice_ids)가 아닌 공고를 인용했으면, 답 글에 그 공고 번호가 모두 있거나
   '데이터에 없다'는 안내가 있음 (다른 공고를 물은 단지 것처럼 답하지 않는다).
-- other_region_mentioned [참고] 두 지역 질문: 비교하지 않은 지역 이름이 답에 있음 (알려진 한계).
-  '유사 지역'을 말하는 문장은 빼고 본다(유사 지역 이름이 우연히 맞는 것을 막는다).
+- regions_covered [지역 비교(two_region)만 필수]: 비교한 지역 이름(시도 이름·그 시도의 시 이름)이
+  답에 모두 있음. 값이 있는 지역은 competition_numbers가 값까지 보므로, 이 검사는 비교 가능한
+  공고가 없는 지역도 답에서 밝혔는지를 본다. '유사 지역'을 말하는 문장은 빼고 본다.
 
 답변 출처(llm/fallback)·검증 문제 코드·판정 가드 차단은 검사가 아니라 기록(record_answer)으로
 남긴다.
@@ -40,7 +44,7 @@ auto_pass다.
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -314,19 +318,48 @@ def scope_aliases(label: str) -> tuple[str, ...]:
     return tuple(dict.fromkeys(n for n in names if n))
 
 
-def label_mentions(text: str, bases: Sequence[str]) -> list[tuple[int, int, str]]:
-    """글 안의 범위 이름 위치 (시작, 끝, 범위 이름) — 시작·끝 순."""
+def region_aliases(region: str) -> tuple[str, ...]:
+    """경쟁률 지역 키 → 답에서 부르는 이름: 키, 시도 표기('충청북도'), 그 시도의 시('청주')."""
+    from housing_rag.regions import CITIES, PROVINCES
+
+    names = [region]
+    for key, forms in PROVINCES:
+        if key == region:
+            names += forms
+    for city, forms, province in CITIES:
+        if province == region:
+            names += [city, *forms]
+    return tuple(dict.fromkeys(names))
+
+
+Aliases = Callable[[str], tuple[str, ...]]
+
+
+def label_mentions(
+    text: str, bases: Sequence[str], aliases: Aliases = scope_aliases
+) -> list[tuple[int, int, str]]:
+    """글 안의 범위 이름(또는 aliases로 고른 지역 이름) 위치 (시작, 끝, 이름) — 시작·끝 순.
+
+    지역 이름(region_aliases)은 한글 바로 뒤에 붙은 표기('정부세종청사'의 '세종')를 뺀다."""
     hits: set[tuple[int, int, str]] = set()
     for base in bases:
-        for alias in scope_aliases(base):
+        for alias in aliases(base):
             for m in re.finditer(re.escape(alias), text):
+                if (
+                    aliases is region_aliases
+                    and m.start() > 0
+                    and "가" <= text[m.start() - 1] <= "힣"
+                ):
+                    continue
                 hits.add((m.start(), m.end(), base))
     return sorted(hits)
 
 
-def _nearest_label(clause: str, start: int, end: int, bases: Sequence[str]) -> str | None:
+def _nearest_label(
+    clause: str, start: int, end: int, bases: Sequence[str], aliases: Aliases = scope_aliases
+) -> str | None:
     """경쟁률 바로 앞의 범위 이름. 앞에 없으면 바로 뒤."""
-    mentions = label_mentions(clause, bases)
+    mentions = label_mentions(clause, bases, aliases)
     before = [m for m in mentions if m[1] <= start]
     if before:
         return max(before, key=lambda m: (m[1], m[1] - m[0]))[2]
@@ -368,6 +401,15 @@ def _norm_region(region: str | None) -> str | None:
 
 
 def conditions_match(gold: Mapping[str, Any], conditions: Any) -> dict[str, bool]:
+    match = _conditions_match(gold, conditions)
+    if gold.get("compare_regions"):
+        want = [_norm_region(r) for r in gold["compare_regions"]]
+        got = [_norm_region(r) for r in getattr(conditions, "compare_regions", ()) or ()]
+        match["compare_regions"] = want == got
+    return match
+
+
+def _conditions_match(gold: Mapping[str, Any], conditions: Any) -> dict[str, bool]:
     return {
         "region": _norm_region(gold.get("region")) == _norm_region(conditions.region),
         "supply_types": set(gold.get("supply_types") or ()) == set(conditions.supply_types),
@@ -384,6 +426,7 @@ def _card_scopes(card: Any) -> list[tuple[Any, ...]]:
     return sorted(
         (
             g.label,
+            getattr(g, "compare_region", None) or "",
             g.sample_size,
             g.total_supply,
             g.total_applicants,
@@ -397,7 +440,14 @@ def _gold_scopes(gold: Mapping[str, Any]) -> list[tuple[Any, ...]]:
     if gold.get("status") != "ok":
         return []
     return sorted(
-        (s["label"], s["sample_size"], s["total_supply"], s["total_applicants"], s["ratio"])
+        (
+            s["label"],
+            s.get("region") or "",
+            s["sample_size"],
+            s["total_supply"],
+            s["total_applicants"],
+            s["ratio"],
+        )
         for s in gold.get("scopes") or []
     )
 
@@ -434,22 +484,36 @@ def check_competition(
     if answer is None:
         out["competition_numbers"] = CheckResult(True, False, True, "no answer")
         out["lead_first"] = CheckResult(True, False, item.is_comparison, "no answer")
-        out["comparison_direction"] = check_direction(gold, None, required=item.is_comparison)
+        out["comparison_direction"] = check_direction(
+            gold, None, required=item.is_comparison, regions=list(item.compare_regions)
+        )
         return out
     headline = list(gold.get("headline") or [])
     if gold.get("status") == "ok" and headline:
         sentences = answer_sentences(answer)
         bases = _gold_bases(gold)
+        regions = list(item.compare_regions)
         missing = []
         for h in headline:
             label = headline_scope_label(gold, h)
-            if not figure_bound(sentences, h["ratio"], int(h["notices"]), label, bases):
+            bound = figure_bound(
+                sentences,
+                h["ratio"],
+                int(h["notices"]),
+                label,
+                bases,
+                region=h.get("region") if regions else None,
+                regions=regions,
+            )
+            if not bound:
                 missing.append({**h, "label": label})
         out["competition_numbers"] = CheckResult(
             True, not missing, True, {"headline": headline, "missing": missing}
         )
         out["lead_first"] = check_lead_first(gold, answer, required=item.is_comparison)
-        out["comparison_direction"] = check_direction(gold, answer, required=item.is_comparison)
+        out["comparison_direction"] = check_direction(
+            gold, answer, required=item.is_comparison, regions=regions
+        )
     else:
         found = [str(v) for v in ratio_values(text)]
         out["competition_numbers"] = CheckResult(
@@ -467,8 +531,10 @@ def _gold_bases(gold: Mapping[str, Any]) -> list[str]:
 
 
 def headline_scope_label(gold: Mapping[str, Any], figure: Mapping[str, Any]) -> str | None:
-    """요약 문장의 (경쟁률, 공고 수)가 가리키는 금본 범위 이름."""
+    """요약 문장의 (경쟁률, 공고 수)가 가리키는 금본 범위 이름 (지역 비교면 같은 지역의 범위)."""
     for s in gold.get("scopes") or []:
+        if figure.get("region") is not None and s.get("region") != figure["region"]:
+            continue
         if s.get("ratio") == figure["ratio"] and s.get("sample_size") == int(figure["notices"]):
             return str(s["label"])
     return None
@@ -480,10 +546,15 @@ def figure_bound(
     notices: int,
     label: str | None,
     bases: Sequence[str],
+    *,
+    region: str | None = None,
+    regions: Sequence[str] = (),
 ) -> bool:
     """(범위 이름, 경쟁률, 공고 수)가 한 절에 함께 나오는가 (위 모듈 설명).
 
-    label이 없으면(금본 범위를 못 찾음) 이름은 보지 않는다.
+    label이 없으면(금본 범위를 못 찾음) 이름은 보지 않는다. region(지역 비교)을 주면 경쟁률 바로
+    앞(없으면 뒤)의 지역 이름이 그 지역이어야 하고, 범위 이름은 범위가 둘 이상일 때만 문장에서
+    값 앞의 가장 가까운 이름으로 본다('신혼부부 특별공급 경쟁률은 세종 1.88대 1, 대전 …').
     """
     target = Decimal(ratio)
     base = scope_base(label) if label else None
@@ -493,7 +564,15 @@ def figure_bound(
             for value, start, end in ratio_matches(clause):
                 if value != target:
                     continue
-                if base is not None and _nearest_label(clause, start, end, bases) != base:
+                if region is not None:
+                    if _nearest_label(clause, start, end, regions, region_aliases) != region:
+                        continue
+                    if base is not None and len(bases) > 1:
+                        offset = max(sentence.find(clause), 0) + start
+                        named = label_mentions(sentence[:offset], bases)
+                        if named and max(named, key=lambda m: m[1])[2] != base:
+                            continue
+                elif base is not None and _nearest_label(clause, start, end, bases) != base:
                     continue
                 counts = notice_counts(clause) or sentence_counts
                 if notices in counts:
@@ -501,43 +580,59 @@ def figure_bound(
     return False
 
 
-def direction_claims(sentences: Sequence[str], bases: Sequence[str]) -> list[tuple[str, str]]:
-    """'A가 B보다 높다/낮다', 'A가 더 높다' 주장 → (높은 쪽, 낮은 쪽) 범위 이름 목록.
+def direction_claims(
+    sentences: Sequence[str], bases: Sequence[str], aliases: Aliases = scope_aliases
+) -> list[tuple[str, str]]:
+    """'A가 B보다 높다/낮다', 'A가 더 높다' 주장 → (높은 쪽, 낮은 쪽) 이름 목록. 'A가 가장 높다'는
+    (A, TOP), 'A가 가장 낮다'는 (TOP, A)다.
 
-    '유사 지역'을 말하는 문장은 넓힌 범위의 비교라 건너뛴다. 괄호 안은 지운다.
+    이름은 범위 이름(기본) 또는 aliases로 고른 지역 이름(지역 비교). '유사 지역'을 말하는 문장은
+    넓힌 범위의 비교라 건너뛴다. 괄호 안은 지운다.
     """
     out: list[tuple[str, str]] = []
     for sentence in sentences:
         if _SIMILAR_REGION in sentence:
             continue
         for clause in split_clauses(strip_parens(sentence)):
-            claim = _clause_claim(clause, bases)
+            claim = _clause_claim(clause, bases, aliases)
             if claim is not None:
                 out.append(claim)
     return out
 
 
-def _clause_claim(clause: str, bases: Sequence[str]) -> tuple[str, str] | None:
+TOP = "*"  # '가장 높다/낮다' 주장의 상대 (나머지 전부)
+
+
+def _clause_claim(
+    clause: str, bases: Sequence[str], aliases: Aliases = scope_aliases
+) -> tuple[str, str] | None:
     idx = clause.find("보다")
     if idx >= 0:
         left, right = clause[:idx], clause[idx + 2 :]
-        mentions = label_mentions(left, bases)
+        mentions = label_mentions(left, bases, aliases)
         if not mentions:
             return None
         lower_than = max(mentions, key=lambda m: (m[1], m[1] - m[0]))[2]
         others = [m[2] for m in mentions if m[2] != lower_than]
         subject = others[-1] if others else None
         if subject is None:
-            after = [m[2] for m in label_mentions(right, bases) if m[2] != lower_than]
+            after = [m[2] for m in label_mentions(right, bases, aliases) if m[2] != lower_than]
             subject = after[0] if after else None
         direction = _DIRECTION.search(right)
         if subject is None or direction is None:
             return None
         return (subject, lower_than) if direction.group(1) else (lower_than, subject)
+    top = re.search(rf"가장\s*(?:({_MORE})|({_LESS}))", clause)
+    if top is not None:
+        mentions = label_mentions(clause[: top.start()], bases, aliases)
+        if not mentions:
+            return None
+        subject = max(mentions, key=lambda m: m[1])[2]
+        return (subject, TOP) if top.group(1) else (TOP, subject)
     more = re.search(rf"더\s*(?:({_MORE})|({_LESS}))", clause)
     if more is None or len(bases) != 2:
         return None
-    mentions = [m for m in label_mentions(clause[: more.start()], bases)]
+    mentions = [m for m in label_mentions(clause[: more.start()], bases, aliases)]
     if not mentions:
         return None
     subject = mentions[0][2]
@@ -545,20 +640,32 @@ def _clause_claim(clause: str, bases: Sequence[str]) -> tuple[str, str] | None:
     return (subject, other) if more.group(1) else (other, subject)
 
 
-def check_direction(gold: Mapping[str, Any], answer: Any, *, required: bool) -> CheckResult:
-    """비교 질문: 금본 요약 문장의 방향(어느 쪽 경쟁률이 높은지)과 답의 방향이 같은가."""
+def check_direction(
+    gold: Mapping[str, Any], answer: Any, *, required: bool, regions: Sequence[str] = ()
+) -> CheckResult:
+    """비교 질문: 금본 요약 문장의 방향(어느 쪽 경쟁률이 높은지)과 답의 방향이 같은가.
+
+    지역 비교(regions)는 지역 이름으로 읽는다: 금본 첫머리 요구(값이 있는 지역)가 둘 이상일 때만
+    본다."""
     reqs = [scope_base(r["label"]) for r in gold.get("lead_requirements") or []]
     if not required or len(reqs) < 2:
         return _na(required)
-    gold_claims = direction_claims(gold.get("lead_lines") or [], reqs)
+    names: Sequence[str] = reqs
+    aliases: Aliases = scope_aliases
+    if regions:
+        names, aliases = list(regions), region_aliases
+    gold_claims = direction_claims(gold.get("lead_lines") or [], names, aliases)
     if not gold_claims:
         return _na(required)
     expected = gold_claims[0]
     if answer is None:
         return CheckResult(True, False, required, "no answer")
-    claims = direction_claims(answer_sentences(answer), reqs)
+    claims = direction_claims(answer_sentences(answer), names, aliases)
     right = [c for c in claims if c == expected]
     wrong = [c for c in claims if c == (expected[1], expected[0])]
+    if TOP in expected:  # '가장 높다/낮다': 다른 지역을 가장 높다(낮다)고 하면 틀린 주장
+        side = expected.index(TOP)
+        wrong += [c for c in claims if c != expected and TOP in c and c.index(TOP) == side]
     return CheckResult(
         True,
         bool(right) and not wrong,
@@ -667,12 +774,16 @@ def check_intents(item: AnswerItem, answer: Any, cards: Sequence[Any]) -> CheckR
     return CheckResult(True, not missing, True, {"missing": missing} if missing else None)
 
 
-def check_other_region(item: AnswerItem, answer: Any) -> CheckResult:
-    if not item.other_regions:
-        return _na(False)
+def check_regions_covered(item: AnswerItem, answer: Any) -> CheckResult:
+    """지역 비교 질문: 비교한 지역 이름이 답에 모두 있는가 ('유사 지역' 문장은 뺀다)."""
+    regions = item.compare_regions
+    if item.type != "two_region" or not regions:
+        return _na()
+    if answer is None:
+        return CheckResult(True, False, True, "no answer")
     text = "\n".join(t for t in answer_sentences(answer) if _SIMILAR_REGION not in t)
-    hits = [r for r in item.other_regions if r in text]
-    return CheckResult(True, bool(hits), False, {"mentioned": hits})
+    missing = [r for r in regions if not label_mentions(text, [r], region_aliases)]
+    return CheckResult(True, not missing, True, {"missing": missing} if missing else None)
 
 
 def _key_pattern(key: str) -> re.Pattern[str]:
@@ -756,7 +867,7 @@ def run_checks(
     checks["intent_coverage"] = check_intents(item, answer, cards)
     checks["before_value_marked"] = check_before_values(item, answer)
     checks["foreign_notice_disclosed"] = check_foreign_notice(item, answer)
-    checks["other_region_mentioned"] = check_other_region(item, answer)
+    checks["regions_covered"] = check_regions_covered(item, answer)
     return checks
 
 

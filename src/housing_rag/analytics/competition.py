@@ -35,6 +35,15 @@
 - 기간 판단은 **공고 단위**다. 공고일 = 그 공고 모든 행의 가장 이른 notice_date.
   기준일(as_of) 이전 공고만 쓴다(미래 정보 누설 방지).
 
+지역 비교 (QueryConditions.compare_regions, 예: '세종이랑 대전 신혼부부 특공 경쟁률 비교')
+- 서로 다른 지역(경쟁률 지역 키 = 시도)이 2곳 이상이면 지역마다 단일 지역 경로로 따로 계산한다
+  (compute_region_scopes → combine_region_groups). 이름으로 콕 집은 지역이므로 **유사 지역으로
+  넓히지 않는다**. 표본이 min_samples보다 적으면 '표본이 적다' 참고만 붙인다(below_min_samples).
+- 결과는 GroupedCompetitionResult 하나: groups = (범위 × 지역), 각 그룹의 scope.region이 그 지역.
+  범위 이름(label)은 공급 유형 범위 이름 그대로라 지역마다 되풀이된다. 대표 = 첫 범위의 첫 지역.
+- 계열 분리·집계 단위 제외·접수 없음 제외 규칙은 범위마다 그대로다. 지역 수 상한은
+  DEFAULT_MAX_COMPARE_REGIONS(4)이고 넘는 지역은 참고에 밝힌다.
+
 조회 기간 (사용자 결정 2026-12-05)
 - 질문에 기간이 없으면 최근 ``lookback_years``년(기본 3년, 환경 변수 COMPETITION_LOOKBACK_YEARS)
   공고만 비교한다: 시작 = (기준일 연도 - N)년 기준일 달 1일. 질문의 '최근 N년'과 같은 계산
@@ -81,6 +90,7 @@ from housing_rag.domain import (
     QueryConditions,
     RegionStats,  # 지역 지표 타입은 domain 소유. 기존 호출부를 위해 여기서도 import 가능
 )
+from housing_rag.regions import competition_region
 from housing_rag.supply_types import (
     SupplyTypeMapper,
     normalize_name,
@@ -350,6 +360,10 @@ class CompetitionScope:
     family_total: bool = False  # 같은 계열 여러 유형의 합계 범위인가
     # 유사 지역으로 넓힌 범위의 '요청 지역만' 값이면 그 지역 (label: '<범위> · <지역>만')
     region_only: str | None = None
+    # 지역 비교(QueryConditions.compare_regions)에서 이 범위를 계산한 지역(시도 키). label은 공급
+    # 유형 범위 이름 그대로라서 지역마다 같은 label이 되풀이된다: 지역은 이 필드로 구별한다.
+    # 지역 비교가 아니면 None.
+    region: str | None = None
 
     @property
     def supply_type_set(self) -> frozenset[str]:
@@ -367,6 +381,9 @@ class ScopeResult(CompetitionResult):
     period_start: date | None = None
     period_end: date | None = None
     requested_region_result: ScopeResult | None = None
+    # 지역 비교에서 비교 가능 공고가 1건 이상이지만 표본 기준(min_samples)보다 적은 범위인가.
+    # 이름으로 콕 집어 비교한 지역이라 유사 지역으로 넓히지 않고 '표본이 적다'고만 밝힌다.
+    below_min_samples: bool = False
 
 
 def result_period(result: CompetitionResult) -> tuple[date | None, date | None]:
@@ -408,6 +425,9 @@ class GroupedCompetitionResult(ScopeResult):
 
     groups: tuple[CompetitionGroup, ...] = field(default=())
     window: ComparisonWindow | None = None
+    # 지역 비교면 비교한 지역들(시도 키, 질문 순서). 그때 groups는 (범위 × 지역) 순서이고 각
+    # 그룹의 scope.region이 그 지역이다. 지역 비교가 아니면 빈 튜플.
+    compare_regions: tuple[str, ...] = ()
 
 
 def _resolve_scope_names(
@@ -488,10 +508,15 @@ def group_extras(result: CompetitionResult, primary: CompetitionResult) -> list[
 
 
 def _group_line(group: CompetitionGroup, primary: CompetitionResult) -> str:
-    """대표가 아닌 범위 한 줄. 대표와 다른 지역·확장 사유·참고만 붙인다(group_extras)."""
+    """대표가 아닌 범위 한 줄. 대표와 다른 지역·확장 사유·참고만 붙인다(group_extras).
+
+    지역 비교 범위(scope.region)는 대표와 같은 지역이어도 지역을 밝힌다(같은 이름의 범위가
+    지역마다 있다)."""
     r = group.result
     where = ""
-    if r.regions != primary.regions and r.regions:
+    if group.scope.region is not None:
+        where = f" (지역: {group.scope.region})"
+    elif r.regions != primary.regions and r.regions:
         where = f" (지역: {', '.join(r.regions)})"
     if r.aggregate_ratio is None:
         excluded = f", 제외 {len(r.exclusions)}건" if r.exclusions else ""
@@ -520,20 +545,10 @@ def combine_groups(
     """
     if not computed:
         raise ValueError("비교 범위가 없음")
-    non_empty = [(sc, r) for sc, r in computed if not _is_empty(r)]
-    if non_empty:
-        per_type_count: dict[str, int] = defaultdict(int)
-        for sc, _ in non_empty:
-            if not sc.family_total:
-                per_type_count[sc.family] += 1
-        kept = [
-            (sc, r)
-            for sc, r in non_empty
-            if not (sc.family_total and per_type_count[sc.family] <= 1)
-        ] or non_empty
-    else:
-        kept = [computed[0]]
-    groups = tuple(_with_region_only_groups(kept))
+    indices = _kept_scope_indices(
+        [sc for sc, _ in computed], [i for i, (_, r) in enumerate(computed) if not _is_empty(r)]
+    )
+    groups = tuple(_with_region_only_groups([computed[i] for i in indices]))
     primary = groups[0]
 
     notes = list(primary.result.notes)
@@ -550,15 +565,35 @@ def combine_groups(
         else:
             notes.append(f"위 경쟁률은 '{primary.label}' 값이고, 유형별 값은 아래와 같습니다.")
         notes.extend(_group_line(g, primary.result) for g in main[1:])
+    notes.extend(_shared_notes(groups))
+    return _grouped(groups, notes, regions=primary.result.regions)
+
+
+def _shared_notes(groups: Sequence[CompetitionGroup]) -> list[str]:
+    """범위 전체에 한 번씩 붙는 안내: 일반공급 전환분(일반공급 비교 공고가 있으면), 제도 변화
+    (비교 공고가 2개 연도 넘게 걸치면)."""
+    notes: list[str] = []
     if any(g.scope.family == GENERAL_FAMILY and g.result.included_notice_ids for g in groups):
         notes.append(TRANSFER_NOTE)
     starts = [g.period_start for g in groups if g.period_start is not None]
     ends = [g.period_end for g in groups if g.period_end is not None]
     if starts and ends and spans_eras(min(starts), max(ends)):
         notes.append(ERA_NOTE)
+    return notes
+
+
+def _grouped(
+    groups: tuple[CompetitionGroup, ...],
+    notes: Sequence[str],
+    *,
+    regions: tuple[str, ...],
+    compare_regions: tuple[str, ...] = (),
+) -> GroupedCompetitionResult:
+    """최상위 값 = 대표 범위(groups[0]) 값, 지역은 regions."""
+    primary = groups[0]
     p = primary.result
     return GroupedCompetitionResult(
-        regions=p.regions,
+        regions=regions,
         expansion_reason=p.expansion_reason,
         included_notice_ids=p.included_notice_ids,
         total_supply=p.total_supply,
@@ -573,7 +608,26 @@ def combine_groups(
         period_start=primary.period_start,
         period_end=primary.period_end,
         groups=groups,
+        compare_regions=compare_regions,
     )
+
+
+def _kept_scope_indices(scopes: Sequence[CompetitionScope], non_empty: Sequence[int]) -> list[int]:
+    """화면에 남길 범위 번호 (combine_groups 규칙). non_empty: 공고가 있는 범위 번호(순서대로).
+
+    공고가 있는 범위만 남기고(모두 비면 첫 범위 하나), 한 계열에 유형 범위가 하나만 남으면 그
+    계열 합계 범위는 그 유형과 같으므로 뺀다(그 규칙으로 다 빠지면 빼기 전 목록)."""
+    if not non_empty:
+        return [0]
+    per_type_count: dict[str, int] = defaultdict(int)
+    for i in non_empty:
+        if not scopes[i].family_total:
+            per_type_count[scopes[i].family] += 1
+    return [
+        i
+        for i in non_empty
+        if not (scopes[i].family_total and per_type_count[scopes[i].family] <= 1)
+    ] or list(non_empty)
 
 
 def _with_region_only_groups(
@@ -664,6 +718,164 @@ def compare_scopes(
             max_distance=max_distance,
             publication_lag_days=publication_lag_days,
         )
+    )
+
+
+# ---------------------------------------------------------------------------
+# 지역 비교: 이름으로 고른 지역들을 지역마다 따로 (유사 지역 확장 없음)
+# ---------------------------------------------------------------------------
+
+DEFAULT_MAX_COMPARE_REGIONS = 4  # 한 번에 비교하는 지역 수 상한 (CompetitionSettings)
+
+
+def compare_region_pairs(requested: Iterable[str]) -> list[tuple[str, str]]:
+    """질문의 비교 지역 → (요청 이름, 경쟁률 지역 키) 목록. 질문 순서, 같은 시도는 처음 것만.
+
+    경쟁률은 시도 단위라 '청주'·'충북'은 같은 지역이다(regions.competition_region).
+    """
+    pairs: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for name in requested:
+        key = competition_region(name)
+        if key is None or key in seen:
+            continue
+        seen.add(key)
+        pairs.append((name.strip(), key))
+    return pairs
+
+
+def plan_compare_regions(
+    requested: Iterable[str], limit: int = DEFAULT_MAX_COMPARE_REGIONS
+) -> tuple[list[tuple[str, str]], list[str]]:
+    """(비교할 (요청 이름, 지역 키) 최대 limit개, 상한을 넘어 뺀 지역 키들).
+
+    서로 다른 지역이 2곳보다 적으면 지역 비교가 아니다(부르는 쪽이 단일 지역 경로로 간다)."""
+    pairs = compare_region_pairs(requested)
+    return pairs[:limit], [key for _, key in pairs[limit:]]
+
+
+def small_sample_note(region: str, label: str, n: int, min_samples: int) -> str:
+    """지역 비교에서 표본이 기준보다 적은 범위의 참고. '유사 지역으로 넓히지 않았다'는 지역
+    비교 머리 참고(combine_region_groups)가 한 번 밝히므로 되풀이하지 않는다."""
+    return (
+        f"{region} {label}은(는) 비교 가능 공고가 {n}건으로 기준 {min_samples}건보다 적어 "
+        "표본이 적습니다(참고용)."
+    )
+
+
+def compute_region_scopes(
+    scopes: Sequence[CompetitionScope],
+    summaries_for: Callable[[CompetitionScope], Sequence[NoticeSummary]],
+    regions: Sequence[str],
+    *,
+    as_of: date,
+    aggregation_unit: str = DEFAULT_AGGREGATION_UNIT,
+    min_samples: int = 3,
+) -> list[tuple[str, list[tuple[CompetitionScope, CompetitionResult]]]]:
+    """지역마다 모든 범위를 따로 비교한다 (combine_region_groups 전, 빈 범위 포함).
+
+    - regions는 경쟁률 지역 키(시도), 중복 없이. 각 지역은 단일 지역 경로(compare_notice_summaries)
+      그대로 계산하되 유사 지역으로 넓히지 않는다: 사용자가 이름으로 콕 집은 지역이라 다른 지역을
+      섞으면 그 지역의 값이 아니게 된다.
+    - 비교 가능 공고가 1건 이상이고 min_samples보다 적으면 '표본이 적다' 참고를 붙이고
+      below_min_samples로 표시한다. 0건이면 그 범위는 '비교 가능한 공고 없음'이다.
+    - 범위의 scope.region에 지역을 적는다. 공고 요약은 지역과 무관하므로 범위마다 한 번만 받는다.
+    교차 검증은 이 목록 전체(지역 × 범위)에 한다.
+    """
+    cache: dict[CompetitionScope, Sequence[NoticeSummary]] = {}
+
+    def summaries(scope: CompetitionScope) -> Sequence[NoticeSummary]:
+        if scope not in cache:
+            cache[scope] = summaries_for(scope)
+        return cache[scope]
+
+    out: list[tuple[str, list[tuple[CompetitionScope, CompetitionResult]]]] = []
+    for region in regions:
+        computed: list[tuple[CompetitionScope, CompetitionResult]] = []
+        for scope in scopes:
+            result = compare_notice_summaries(
+                summaries(scope),
+                (),
+                target_region=region,
+                as_of=as_of,
+                aggregation_unit=aggregation_unit,
+                min_samples=min_samples,
+                max_expansion_regions=0,
+            )
+            n = result.sample_size
+            if 0 < n < min_samples:
+                result = replace(
+                    result,
+                    notes=(*result.notes, small_sample_note(region, scope.label, n, min_samples)),
+                    below_min_samples=True,
+                )
+            computed.append((replace(scope, region=region), result))
+        out.append((region, computed))
+    return out
+
+
+def combine_region_groups(
+    per_region: Sequence[tuple[str, Sequence[tuple[CompetitionScope, CompetitionResult]]]],
+) -> GroupedCompetitionResult:
+    """지역별 범위 결과를 하나로 묶는다 (compute_region_scopes의 결과, 지역마다 같은 범위 목록).
+
+    - 남길 범위는 combine_groups와 같은 규칙을 지역 전체에 건다: 어느 지역에서든 공고가 있는
+      범위를 남기고, 남긴 범위는 **모든 지역**에 싣는다(공고가 없는 지역도 '비교 가능한 공고
+      없음'으로 나란히 보인다). 모두 비면 첫 범위 하나.
+    - groups 순서는 범위 × 지역(같은 공급 유형을 지역마다 나란히). 대표 = 첫 범위의 첫 지역.
+    - 최상위 regions·compare_regions = 비교한 지역 전부. 최상위 수치는 대표 범위 값이다.
+    - 일반공급과 특별공급을 한 분모로 더하지 않는 규칙, 제외 규칙은 범위마다 그대로다.
+    """
+    if not per_region or not per_region[0][1]:
+        raise ValueError("비교 범위가 없음")
+    regions = tuple(region for region, _ in per_region)
+    scopes = [sc for sc, _ in per_region[0][1]]
+    if any(len(computed) != len(scopes) for _, computed in per_region):
+        raise ValueError("지역마다 비교 범위 목록이 다름")
+    non_empty = [
+        i
+        for i in range(len(scopes))
+        if any(not _is_empty(computed[i][1]) for _, computed in per_region)
+    ]
+    groups = tuple(
+        CompetitionGroup(*computed[i])
+        for i in _kept_scope_indices(scopes, non_empty)
+        for _, computed in per_region
+    )
+    primary = groups[0]
+    notes = [
+        f"{'·'.join(regions)}을(를) 지역마다 따로 계산했습니다. 이름으로 비교한 지역이라 유사 "
+        f"지역으로 넓히지 않았습니다. 위 경쟁률은 '{primary.scope.region} {primary.label}' "
+        "값입니다.",
+        *primary.result.notes,
+    ]
+    families = list(dict.fromkeys(g.scope.family for g in groups))
+    if len(families) > 1:
+        notes.append(f"{'과 '.join(families)}은 한 분모로 합치지 않고 계열마다 따로 계산했습니다.")
+    notes.extend(_group_line(g, primary.result) for g in groups[1:])
+    notes.extend(_shared_notes(groups))
+    return _grouped(groups, notes, regions=regions, compare_regions=regions)
+
+
+def region_compare_window_note(
+    groups: Sequence[CompetitionGroup], window: ComparisonWindow, *, min_samples: int
+) -> str | None:
+    """지역 비교에서 표본이 기준보다 적은 범위가 있을 때 '기간을 넓히지 않았다' 안내 한 줄.
+    없으면 None. 유사 지역으로 넓히지 않은 것은 머리 참고가 밝힌다(combine_region_groups)."""
+    short = [g for g in groups if g.result.sample_size < min_samples]
+    if not short:
+        return None
+    names = "·".join(f"'{g.scope.region} {g.label}'" for g in short)
+    return (
+        f"조회 기간 {window.label()} 안에서 {names}은(는) 비교 가능 공고가 기준 {min_samples}건"
+        f"보다 적습니다. {PERIOD_NOT_WIDENED_HINT} {PERIOD_CHANGE_HINT}"
+    )
+
+
+def compare_region_note(skipped: Sequence[str], limit: int) -> str:
+    """비교 지역이 상한보다 많아 뒤 지역을 뺐다는 참고."""
+    return (
+        f"지역은 한 번에 최대 {limit}곳까지 비교합니다. 비교하지 않은 지역: {', '.join(skipped)}."
     )
 
 
@@ -1090,10 +1302,13 @@ def compare_competition(
     lookback_years: int | None = DEFAULT_LOOKBACK_YEARS,
     max_distance: float | None = DEFAULT_SIMILAR_REGION_MAX_DISTANCE,
     publication_lag_days: int = DEFAULT_PUBLICATION_LAG_DAYS,
+    max_compare_regions: int = DEFAULT_MAX_COMPARE_REGIONS,
 ) -> GroupedCompetitionResult:
     """질문 조건으로 경쟁률을 비교한다. 공급 계열마다 따로 (plan_scopes → 요약 → 비교).
 
-    조회 기간은 resolve_window (질문에 기간이 없으면 최근 lookback_years년).
+    조회 기간은 resolve_window (질문에 기간이 없으면 최근 lookback_years년). 서로 다른 비교 지역
+    (conditions.compare_regions)이 2곳 이상이면 지역마다 따로 계산한다(compute_region_scopes,
+    유사 지역 확장 없음, 최대 max_compare_regions곳).
     """
     mapper = mapper or SupplyTypeMapper()
     records = list(records)
@@ -1112,6 +1327,25 @@ def compare_competition(
             period_from=window.start,
             period_to=window.end,
         )
+
+    pairs, skipped = plan_compare_regions(conditions.compare_regions, max_compare_regions)
+    if len(pairs) >= 2:
+        keys = [key for _, key in pairs]
+        grouped = combine_region_groups(
+            compute_region_scopes(
+                scopes,
+                summaries_for,
+                keys,
+                as_of=as_of,
+                aggregation_unit=aggregation_unit,
+                min_samples=min_samples,
+            )
+        )
+        if skipped:
+            grouped = replace(
+                grouped, notes=(compare_region_note(skipped, max_compare_regions), *grouped.notes)
+            )
+        return with_window(grouped, window, min_samples=min_samples, target_region=keys[0])
 
     result = compare_scopes(
         scopes,
@@ -1143,7 +1377,10 @@ def with_window(
     """
     notes = list(result.notes)
     if target_region is not None and not (window.start is None and window.end is None):
-        note = period_not_widened_note(result.groups, window, min_samples=min_samples)
+        if result.compare_regions:
+            note = region_compare_window_note(result.groups, window, min_samples=min_samples)
+        else:
+            note = period_not_widened_note(result.groups, window, min_samples=min_samples)
         if note is not None:
             notes.append(note)
     return replace(result, window=window, notes=tuple(notes))

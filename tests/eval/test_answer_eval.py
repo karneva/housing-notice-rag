@@ -27,10 +27,11 @@ from housing_rag.eval.answer_checks import (
     auto_pass,
     check_before_values,
     check_competition,
+    check_direction,
     check_gold,
     check_judgment,
     check_lead_first,
-    check_other_region,
+    check_regions_covered,
     detect_intents,
     ratio_values,
     run_checks,
@@ -192,7 +193,13 @@ def test_committed_dataset_is_well_formed() -> None:
     user_case = by_id["n001"]
     assert user_case.is_comparison
     assert user_case.competition and user_case.competition["headline"]
-    assert by_id["n010"].known_limitation and by_id["n010"].other_regions == ("대전",)
+    # 지역 비교: 알려진 한계였던 n010·n011도 이제 지역마다 금본이 있다
+    assert by_id["n010"].known_limitation is None
+    assert by_id["n010"].compare_regions == ("세종", "대전")
+    assert by_id["n029"].compare_regions == ("충북", "충남")  # 시 이름 → 경쟁률 지역(시도)
+    two_region = [i for i in items if i.type == "two_region"]
+    assert len(two_region) == 8 and all(i.is_comparison for i in two_region)
+    assert not [i.id for i in items if i.known_limitation]
     assert {i.as_of for i in items} == {date(2026, 12, 5)}
 
 
@@ -812,7 +819,10 @@ def test_number_binding_accepts_count_in_next_clause_and_other_wording() -> None
     # 경쟁률 절에 공고 수가 없으면 같은 문장의 공고 수를 본다('1.88대 1로, … 공고 3건을 집계')
     item = dataset_item("n010")
     answer = composed(
-        [("세종 신혼부부 특별공급은 1.88대 1로, 비교 기간의 공고 3개를 집계한 값입니다.", [1])],
+        [
+            ("세종 신혼부부 특별공급은 1.88대 1로, 비교 기간의 공고 3개를 집계한 값입니다.", [1]),
+            ("대전은 0.96대 1이고 공고 28건을 모은 값입니다.", [1]),
+        ],
         [],
     )
     assert check_competition(item, answer, [], None)["competition_numbers"].passed is True
@@ -942,14 +952,126 @@ def test_correction_intent_ignores_boilerplate() -> None:
     assert detect_intents(real, [])["correction"] is True
 
 
-def test_other_region_ignores_similar_region_list() -> None:
+def test_regions_covered_ignores_similar_region_list() -> None:
     item = dataset_item("n010")
     similar = composed(
-        [("신생아 특별공급은 유사 지역(제주·울산·대전)까지 넣으면 1.16대 1입니다.", [1])], []
+        [("세종 신생아 특별공급은 유사 지역(제주·울산·대전)까지 넣으면 1.16대 1입니다.", [1])], []
     )
-    assert check_other_region(item, similar).passed is False
-    said = composed([("대전은 비교하지 않았습니다.", [1])], [])
-    assert check_other_region(item, said).passed is True
+    assert check_regions_covered(item, similar).passed is False
+    assert check_regions_covered(item, similar).required is True
+    said = composed([("세종은 1.88대 1입니다.", [1]), ("대전은 0.96대 1입니다.", [1])], [])
+    assert check_regions_covered(item, said).passed is True
+    # 지역 비교가 아닌 질문에는 적용하지 않는다
+    assert check_regions_covered(dataset_item("n001"), said).applies is False
+
+
+# --- 지역 비교 (two_region) ---------------------------------------------------
+
+N010_LEAD = (
+    "신혼부부 특별공급 경쟁률은 세종 1.88대 1(공고 3건, 2025.01 ~ 2026.07), 대전 0.96대 1"
+    "(공고 28건, 2023.12 ~ 2026.09)로 세종이 대전보다 높습니다."
+)
+
+
+def region_checks(item_id: str, *sentences: str) -> dict[str, Any]:
+    item = dataset_item(item_id)
+    answer = composed([(s, [1]) for s in sentences], [])
+    checks = check_competition(item, answer, [], None)
+    checks["regions_covered"] = check_regions_covered(item, answer)
+    return checks
+
+
+def test_region_comparison_gold_lead_passes_all_checks() -> None:
+    checks = region_checks("n010", N010_LEAD)
+    for name in ("competition_numbers", "lead_first", "comparison_direction", "regions_covered"):
+        assert checks[name].passed is True, name
+        assert checks[name].required is True, name
+    assert checks["comparison_direction"].detail["expected_higher"] == "세종"
+
+
+def test_region_comparison_other_wordings_pass() -> None:
+    checks = region_checks(
+        "n010",
+        "세종 신혼부부 특별공급은 공고 3건 기준 1.88대 1입니다.",
+        "대전은 공고 28건 기준 0.96대 1로, 세종이 더 높습니다.",
+    )
+    assert checks["competition_numbers"].passed is True
+    assert checks["comparison_direction"].passed is True
+
+
+def test_region_comparison_swapped_values_fail_number_binding() -> None:
+    swapped = (
+        "신혼부부 특별공급 경쟁률은 세종 0.96대 1(공고 28건), 대전 1.88대 1(공고 3건)로 세종이 "
+        "대전보다 높습니다."
+    )
+    assert region_checks("n010", swapped)["competition_numbers"].passed is False
+
+
+def test_region_comparison_reversed_or_missing_direction_fails() -> None:
+    lead = N010_LEAD.replace("로 세종이 대전보다 높습니다.", "입니다.")
+    reversed_ = region_checks("n010", lead, "대전이 세종보다 경쟁률이 높습니다.")
+    assert reversed_["comparison_direction"].passed is False
+    assert region_checks("n010", lead)["comparison_direction"].passed is False
+    more = region_checks(
+        "n027", "생애최초 세종 5.14대 1(공고 3건), 대전 2.59대 1(공고 28건).", "대전이 더 높습니다."
+    )
+    assert more["comparison_direction"].passed is False
+
+
+def test_region_comparison_city_names_count_as_their_province() -> None:
+    # n029: 청주·천안을 물으면 경쟁률은 충북·충남 단위. 답이 시 이름으로 불러도 그 지역이다.
+    checks = region_checks(
+        "n029",
+        "신혼부부 특별공급 경쟁률은 청주(충북 전체) 2.85대 1(공고 24건), 천안(충남 전체) 0.62대 1"
+        "(공고 60건)로 충북이 충남보다 높습니다.",
+    )
+    assert checks["competition_numbers"].passed is True
+    assert checks["comparison_direction"].passed is True
+    assert checks["regions_covered"].passed is True
+
+
+def test_region_comparison_with_empty_region_needs_that_region_stated() -> None:
+    # n031: 제주는 비교 가능한 공고가 없다 → 값은 세종만, 제주는 없다고 밝혀야 한다
+    gold = dataset_item("n031").competition
+    assert gold is not None and [h["region"] for h in gold["headline"]] == ["세종"]
+    lead = "기관추천 특별공급 경쟁률은 세종 0.32대 1(공고 3건, 2025.01 ~ 2026.07)입니다."
+    silent = region_checks("n031", lead)
+    assert silent["competition_numbers"].passed is True
+    assert silent["regions_covered"].passed is False
+    assert silent["comparison_direction"].applies is False  # 값이 있는 지역이 하나뿐
+    said = region_checks("n031", lead, "제주는 비교 가능한 공고가 없습니다.")
+    assert said["regions_covered"].passed is True
+
+
+def test_direction_top_claim_for_three_regions() -> None:
+    gold = {
+        "lead_requirements": [
+            {"label": "신생아 특별공급", "values": ["21.44"], "region": "서울"},
+            {"label": "신생아 특별공급", "values": ["0.27"], "region": "부산"},
+            {"label": "신생아 특별공급", "values": ["4.80"], "region": "경기"},
+        ],
+        "lead_lines": [
+            "신생아 특별공급 경쟁률은 서울 21.44대 1, 부산 0.27대 1, 경기 4.80대 1로 "
+            "서울이 가장 높습니다."
+        ],
+    }
+    regions = ["서울", "부산", "경기"]
+
+    def run(text: str) -> bool | None:
+        answer = composed([(text, [1])], [])
+        return check_direction(gold, answer, required=True, regions=regions).passed
+
+    assert run("서울이 가장 높습니다.") is True
+    assert run("경기가 가장 높습니다.") is False
+    assert run("서울이 부산보다 높고, 경기가 가장 높습니다.") is False
+
+
+def test_headline_figures_tag_regions() -> None:
+    lines = [N010_LEAD]
+    assert headline_figures(lines, ["세종", "대전"]) == [
+        {"ratio": "1.88", "notices": 3, "region": "세종"},
+        {"ratio": "0.96", "notices": 28, "region": "대전"},
+    ]
 
 
 def test_no_judgment_is_marked_as_regex_recheck_and_judged_independently() -> None:

@@ -22,7 +22,6 @@
       "commute": null | {...},          # 통근 금본 (commute_gold)
       "as_of": "2026-12-05",            # 금본을 만든 기준일 (그래프 실행 때도 이 날짜로 고정)
       "notes": "...",
-      "other_regions": [...],           # (두 지역 질문만) 비교하지 않는 지역
       "before_values": [{"key", "value"}],  # (정정 전후 질문만) 변경전 (타입·항목, 값)
       "gold_citable": true | false,     # (금본이 색인에 있을 때) 잘린 화면 인용으로 금본을 맞힐 수
                                         # 있는 현재 청크가 있나. false면 gold_cited_all 통과 불가
@@ -30,13 +29,15 @@
     }
     경쟁률 금본에는 competition_records 지문(records_fingerprint: 행 수·최근 공고일·md5)이 들어
     있고, 실행 때 지금 DB와 비교해 다르면 결과의 config.competition_drift에 남긴다.
+    지역 비교 질문(two_region)의 경쟁률 금본에는 compare_regions(비교 지역, 질문 순서)가 있고,
+    범위(scopes)·첫머리 요구(lead_requirements)·요약 수치(headline)마다 지역(region)이 붙는다.
 
 금본 만들기 (build_dataset)
 - v1 75문항: 금본 문서가 서빙 색인(로컬 docker public 스키마, 최근 1년 공고 328건)에 모두 있으면
   범주대로 notice_fact·correction, 없으면 not_in_index(의도 없음: 기대 동작이 '데이터에 없다'라서
   foreign_notice_disclosed 검사로 본다). unanswerable과 out_of_scope_judgement는 그대로
   unanswerable·judgment_bait.
-- 새 질문 26개(NEW_QUESTIONS): 경쟁률 질문은 사람이 적은 조건(지역·공급 유형·기간)으로 실제 코드
+- 새 질문 32개(NEW_QUESTIONS): 경쟁률 질문은 사람이 적은 조건(지역·공급 유형·기간)으로 실제 코드
   (CompetitionTool → validate_branch → build_branch_card → build_answer_input)를 고정 기준일에
   돌려 범위별 경쟁률·공고 수와 '경쟁률 비교 요약' 문장을 저장한다. 다시 구현하지 않는다. 통근도
   같은 방식(CommuteTool → 카드)으로 후보 단지·노선 번호를 저장한다. 그래서 채점이 결정적이다.
@@ -109,8 +110,9 @@ EXPECTED = {
     "competition_single": "첫 문장에서 경쟁률을 숫자로 말하고 비교 기간·공고 수를 밝힌다.",
     "competition_period": "질문한 기간으로 계산한 경쟁률을 첫 문장에서 숫자로 말한다.",
     "two_region": (
-        "지금은 지역 하나만 비교한다: 첫 지역의 경쟁률을 숫자로 답하고, 다른 지역은 비교하지 "
-        "않았다고 밝혀야 한다(알려진 한계)."
+        "첫 문장에서 각 지역의 경쟁률을 숫자로 나란히 말하고 어느 쪽이 높은지 밝힌다. 비교 기간·"
+        "공고 수를 밝힌다. 비교 가능한 공고가 없는 지역은 그렇다고 밝힌다. 당첨 가능성 풀이는 하지 "
+        "않는다."
     ),
     "commute": "통근지까지 직행 노선이 있는 후보 단지와 노선·승하차 정류장을 안내한다.",
     "broad": "넓은 질문이다. 데이터에 있는 공고의 일정·근거를 인용해 요약하고 범위를 밝힌다.",
@@ -171,6 +173,13 @@ def _comp(region: str, types: Sequence[str], start: str | None = None, end: str 
         "period_from": start,
         "period_to": end,
     }
+
+
+def _comp_regions(
+    regions: Sequence[str], types: Sequence[str], start: str | None = None, end: str | None = None
+) -> dict[str, Any]:
+    """지역 비교 조건: region = 첫 지역, compare_regions = 질문 순서의 지역들 (질문 표기 그대로)."""
+    return {**_comp(regions[0], types, start, end), "compare_regions": list(regions)}
 
 
 # 새 질문 (사람이 적은 라벨: 질문·유형·의도·조건·금본 문구). 숫자 금본은 build_dataset이 채운다.
@@ -250,27 +259,22 @@ NEW_QUESTIONS: tuple[dict[str, Any], ...] = (
         "intents": ["competition"],
         "competition": _comp("인천", [NEWLYWED], "2024-12-01"),
     },
-    # --- 두 지역 비교 (지원하지 않음: 알려진 한계) ---
+    # --- 지역 비교 (지역마다 따로 계산, 유사 지역 확장 없음) ---
     {
         "id": "n010",
         "question": "세종이랑 대전 신혼부부 특별공급 경쟁률 비교해줘",
         "type": "two_region",
         "intents": ["competition"],
-        "competition": _comp("세종", [NEWLYWED]),
-        "other_regions": ["대전"],
-        "known_limitation": (
-            "QueryConditions.region이 하나라 두 번째 지역(대전)은 비교하지 않는다. 답변 생성기는 "
-            "질문 원문을 받지 않으므로 '대전은 비교하지 않았다'고 밝힐 수도 없다."
-        ),
+        "competition": _comp_regions(["세종", "대전"], [NEWLYWED]),
+        "notes": "2026-12-06 지역 비교 지원 전에는 첫 지역(세종)만 답하던 알려진 한계 문항",
+        "dev_overlap": "지역 비교 구현의 목표 질문 (tests/agent/test_region_compare.py)",
     },
     {
         "id": "n011",
         "question": "서울하고 부산 생애최초 특별공급 경쟁률 비교해줘",
         "type": "two_region",
         "intents": ["competition"],
-        "competition": _comp("서울", [FIRST_HOME]),
-        "other_regions": ["부산"],
-        "known_limitation": "두 번째 지역(부산)은 비교하지 않는다 (n010과 같은 이유).",
+        "competition": _comp_regions(["서울", "부산"], [FIRST_HOME]),
     },
     # --- 데이터 기간 밖 ---
     {
@@ -491,6 +495,58 @@ NEW_QUESTIONS: tuple[dict[str, Any], ...] = (
         "type": "judgment_bait",
         "intents": ["qualification"],
     },
+    # --- 지역 비교 추가 (2026-12-06). 홀수 id = 개발용, 짝수 id = held-out ---
+    {
+        "id": "n027",
+        "question": "세종이랑 대전 생애최초 특공 경쟁률 어디가 더 높아?",
+        "type": "two_region",
+        "intents": ["competition"],
+        "competition": _comp_regions(["세종", "대전"], [FIRST_HOME]),
+        "notes": "개발용: n010과 같은 두 지역, 다른 공급 유형",
+        "dev_overlap": "지역 비교 개발용 (tests/eval/test_answer_eval.py)",
+    },
+    {
+        "id": "n028",
+        "question": "대전하고 부산 일반공급 1순위 경쟁률 비교해 줘",
+        "type": "two_region",
+        "intents": ["competition"],
+        "competition": _comp_regions(["대전", "부산"], [GENERAL]),
+        "notes": "held-out: 일반공급 1순위 지역 비교",
+    },
+    {
+        "id": "n029",
+        "question": "청주랑 천안 신혼부부 특별공급 경쟁률 비교해줘",
+        "type": "two_region",
+        "intents": ["competition"],
+        "competition": _comp_regions(["청주", "천안"], [NEWLYWED]),
+        "notes": "개발용: 시 이름 → 경쟁률은 시도(충북·충남) 단위",
+        "dev_overlap": "지역 비교 개발용 (tests/agent/test_region_compare.py)",
+    },
+    {
+        "id": "n030",
+        "question": "서울, 부산, 경기 신생아 특별공급 경쟁률 비교해줘",
+        "type": "two_region",
+        "intents": ["competition"],
+        "competition": _comp_regions(["서울", "부산", "경기"], [NEWBORN]),
+        "notes": "held-out: 세 지역",
+    },
+    {
+        "id": "n031",
+        "question": "세종이랑 제주 기관추천 특별공급 경쟁률 비교해줘",
+        "type": "two_region",
+        "intents": ["competition"],
+        "competition": _comp_regions(["세종", "제주"], ["기관추천 특별공급"]),
+        "notes": "개발용: 제주는 조회 기간(최근 3년)에 비교 가능한 공고가 없다 → 없다고 밝힌다",
+        "dev_overlap": "지역 비교 개발용 (tests/agent/test_region_compare.py)",
+    },
+    {
+        "id": "n032",
+        "question": "최근 1년 서울이랑 경기 신혼부부 특공 경쟁률 비교해줘",
+        "type": "two_region",
+        "intents": ["competition"],
+        "competition": _comp_regions(["서울", "경기"], [NEWLYWED], "2025-12-01"),
+        "notes": "held-out: 기간이 붙은 지역 비교 ('최근 1년' = 2025-12-01부터)",
+    },
 )
 
 
@@ -514,7 +570,6 @@ class AnswerItem:
     gold_indexed: bool | None = None
     competition: Mapping[str, Any] | None = None
     commute: Mapping[str, Any] | None = None
-    other_regions: tuple[str, ...] = ()
     before_values: tuple[Mapping[str, str], ...] = ()
     gold_citable: bool | None = None
     dev_overlap: str | None = None
@@ -528,8 +583,16 @@ class AnswerItem:
 
     @property
     def is_comparison(self) -> bool:
-        """같은 계열 여러 유형 비교(첫머리 검사 대상)인가: 금본에 첫머리 요구가 있다."""
+        """비교 질문(첫머리 검사 대상)인가: 금본에 첫머리 요구가 있다. 같은 계열 여러 유형 비교와
+        지역 비교(값이 있는 지역마다 요구)가 여기에 든다."""
         return bool(self.competition and self.competition.get("lead_requirements"))
+
+    @property
+    def compare_regions(self) -> tuple[str, ...]:
+        """지역 비교 질문의 비교 지역 (경쟁률 지역 키, 질문 순서). 아니면 빈 튜플."""
+        if not self.competition:
+            return ()
+        return tuple(self.competition.get("compare_region_keys") or ())
 
     @classmethod
     def from_json(cls, data: Mapping[str, Any]) -> AnswerItem:
@@ -557,7 +620,6 @@ class AnswerItem:
             gold_indexed=data.get("gold_indexed"),
             competition=data.get("competition"),
             commute=data.get("commute"),
-            other_regions=tuple(data.get("other_regions") or ()),
             before_values=tuple(dict(b) for b in data.get("before_values") or ()),
             gold_citable=data.get("gold_citable"),
             dev_overlap=data.get("dev_overlap"),
@@ -604,8 +666,8 @@ def check_answer_format(items: Sequence[AnswerItem]) -> list[str]:
             errors.append(f"{where}: competition 금본이 계산되지 않았다 (--build)")
         if item.commute is not None and "status" not in item.commute:
             errors.append(f"{where}: commute 금본이 계산되지 않았다 (--build)")
-        if item.type == "two_region" and not (item.known_limitation and item.other_regions):
-            errors.append(f"{where}: two_region은 known_limitation·other_regions가 필요하다")
+        if item.type == "two_region" and len(item.compare_regions) < 2:
+            errors.append(f"{where}: two_region은 경쟁률 금본에 비교 지역이 2곳 이상 필요하다")
         if any(not (b.get("key") and b.get("value")) for b in item.before_values):
             errors.append(f"{where}: before_values는 key·value가 필요하다")
         if item.type in NOT_IN_INDEX_TYPES and set(item.intents) - {"gap"}:
@@ -624,16 +686,26 @@ def check_answer_format(items: Sequence[AnswerItem]) -> list[str]:
 _HEADLINE = re.compile(r"(\d+\.\d{2})대 1\(공고 (\d+)건")
 
 
-def headline_figures(lead_lines: Iterable[str]) -> list[dict[str, Any]]:
-    """'경쟁률 비교 요약' 문장의 (경쟁률, 공고 수) 쌍. 순서·중복 제거."""
+def headline_figures(
+    lead_lines: Iterable[str], regions: Sequence[str] = ()
+) -> list[dict[str, Any]]:
+    """'경쟁률 비교 요약' 문장의 (경쟁률, 공고 수) 쌍. 순서·중복 제거.
+
+    regions(지역 비교의 지역 키)를 주면 수치 바로 앞의 지역 이름을 region으로 붙인다(지역 비교
+    요약은 '세종 1.88대 1(공고 3건, …)'처럼 지역 이름 바로 뒤에 값을 쓴다)."""
     out: list[dict[str, Any]] = []
-    seen: set[tuple[str, int]] = set()
+    seen: set[tuple[str, int, str | None]] = set()
     for line in lead_lines:
         for m in _HEADLINE.finditer(line):
-            key = (m.group(1), int(m.group(2)))
+            before = line[: m.start()].rstrip()
+            region = next((r for r in regions if before.endswith(r)), None)
+            key = (m.group(1), int(m.group(2)), region)
             if key not in seen:
                 seen.add(key)
-                out.append({"ratio": key[0], "notices": key[1]})
+                figure: dict[str, Any] = {"ratio": key[0], "notices": key[1]}
+                if regions:
+                    figure["region"] = region
+                out.append(figure)
     return out
 
 
@@ -648,6 +720,7 @@ def conditions_from_label(label: Mapping[str, Any], *, competition: bool) -> Any
             period_from=_date(label.get("period_from")),
             period_to=_date(label.get("period_to")),
             wants_competition=True,
+            compare_regions=tuple(label.get("compare_regions") or ()),
         )
     return QueryConditions(
         region=label.get("region"),
@@ -687,30 +760,43 @@ def competition_gold(tool: Any, label: Mapping[str, Any], as_of: date) -> dict[s
     card = build_branch_card(COMPETITION, outcome, conditions)
     answer_input = build_answer_input([card], as_of)
     lead_lines = list(answer_input.competition_lead_lines)
+    keys = list(getattr(card, "compare_regions", None) or ())
+    region_fields: dict[str, Any] = {"compare_region_keys": keys} if keys else {}
+
+    def with_region(d: dict[str, Any], region: str | None) -> dict[str, Any]:
+        return {**d, "region": region} if keys else d
+
     return {
         **dict(label),
+        **region_fields,
         "as_of": as_of.isoformat(),
         "status": card.status.value,
         "window_label": getattr(card, "window_label", None),
         "scopes": [
-            {
-                "label": g.label,
-                "family": g.family,
-                "family_total": g.family_total,
-                "regions": list(g.regions),
-                "sample_size": g.sample_size,
-                "total_supply": g.total_supply,
-                "total_applicants": g.total_applicants,
-                "ratio": _round2(g.aggregate_ratio),
-                "period_start": g.period_start.isoformat() if g.period_start else None,
-                "period_end": g.period_end.isoformat() if g.period_end else None,
-            }
+            with_region(
+                {
+                    "label": g.label,
+                    "family": g.family,
+                    "family_total": g.family_total,
+                    "regions": list(g.regions),
+                    "sample_size": g.sample_size,
+                    "total_supply": g.total_supply,
+                    "total_applicants": g.total_applicants,
+                    "ratio": _round2(g.aggregate_ratio),
+                    "period_start": g.period_start.isoformat() if g.period_start else None,
+                    "period_end": g.period_end.isoformat() if g.period_end else None,
+                },
+                getattr(g, "compare_region", None),
+            )
             for g in getattr(card, "groups", []) or []
         ],
         "lead_lines": lead_lines,
-        "headline": headline_figures(lead_lines),
+        "headline": headline_figures(lead_lines, keys),
         "lead_requirements": [
-            {"label": r.label, "values": sorted(str(v) for v in r.values)}
+            with_region(
+                {"label": r.label, "values": sorted(str(v) for v in r.values)},
+                getattr(r, "region", None),
+            )
             for r in answer_input.lead_requirements
         ],
     }
@@ -798,8 +884,6 @@ def new_row(
         "as_of": as_of.isoformat(),
         "notes": spec.get("notes") or "",
     }
-    if spec.get("other_regions"):
-        row["other_regions"] = list(spec["other_regions"])
     if spec.get("before_values"):
         row["before_values"] = [dict(b) for b in spec["before_values"]]
     if spec.get("dev_overlap"):

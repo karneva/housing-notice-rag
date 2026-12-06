@@ -6,6 +6,8 @@
 | 함께 볼 단지 | commute | 직행 후보와 승·하차 정류장(또는 직선거리), 요청 시 돌봄 시설 |
 
 경쟁률 카드는 공급 계열(일반공급·특별공급)마다 따로 계산한 비교 범위(groups)를 모두 싣는다.
+지역을 이름으로 나란히 비교한 질문('세종이랑 대전')이면 범위를 지역마다 따로 싣고(compare_region),
+최상위 compare_regions에 비교한 지역을 밝힌다.
 최상위 수치는 대표 범위(groups[0], 보통 일반공급 1순위) 값이고 basis에 그 이름을 밝힌다
 ("기준: 일반공급 1순위"). 일반공급과 특별공급을 한 분모로 더한 경쟁률은 어디에도 싣지 않는다.
 범위마다 실제 비교한 공고의 기간(period_label: "비교 기간: 2023.12 ~ 2026.10 (공고 N건)")을,
@@ -144,6 +146,11 @@ class CompetitionGroupItem(BaseModel):
     family_total: bool = False  # 같은 계열 여러 유형의 합계 범위인가
     supply_types: list[str] = Field(default_factory=list)  # 이 범위에서 더한 공급 유형 (표준명)
     regions: list[str] = Field(default_factory=list)
+    # 지역 비교(카드 compare_regions)에서 이 범위를 계산한 지역. 같은 label이 지역마다 되풀이되므로
+    # 화면·답변은 이 값으로 지역을 구별한다. 지역 비교가 아니면 None.
+    compare_region: str | None = None
+    # 지역 비교에서 비교 가능 공고가 표본 기준보다 적다(유사 지역으로 넓히지 않았다, 참고용)
+    small_sample: bool = False
     # 카드 최상위 expansion_reason과 같으면 비운다 (확장 이유는 카드에 한 번만 보인다)
     expansion_reason: str | None = None
     compared_notices: list[ComparedNotice] = Field(default_factory=list)
@@ -189,9 +196,10 @@ def competition_period_fields(source: Any, sample_size: int) -> dict[str, Any]:
     }
 
 
-def competition_basis(label: str) -> str:
-    """최상위 수치가 어느 비교 범위 값인지 밝히는 문구. 예: "기준: 일반공급 1순위"."""
-    return f"기준: {label}"
+def competition_basis(label: str, region: str | None = None) -> str:
+    """최상위 수치가 어느 비교 범위 값인지 밝히는 문구. 예: "기준: 일반공급 1순위",
+    지역 비교면 "기준: 세종 · 신혼부부 특별공급"."""
+    return f"기준: {region} · {label}" if region else f"기준: {label}"
 
 
 def is_group_line(note: str, labels: Iterable[str]) -> bool:
@@ -232,6 +240,9 @@ class CompetitionCard(CardBase):
     # 최상위 수치가 어느 비교 범위 값인지. 예: "기준: 일반공급 1순위". 범위 정보가 없으면 None
     basis: str | None = None
     regions: list[str] = Field(default_factory=list)
+    # 이름으로 나란히 비교한 지역들 (지역 비교 질문만). 그때 groups는 (범위 × 지역) 순서이고
+    # 각 범위의 compare_region이 그 지역이다. 최상위 수치는 첫 지역의 첫 범위 값이다.
+    compare_regions: list[str] = Field(default_factory=list)
     expansion_reason: str | None = None
     compared_notices: list[ComparedNotice] = Field(default_factory=list)
     total_supply: int | None = None

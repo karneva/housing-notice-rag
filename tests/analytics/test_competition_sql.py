@@ -270,3 +270,72 @@ def test_sql_and_python_paths_agree():
     assert expanded_sql.regions == ("세종", "A")
     assert expanded_sql.per_notice_counts["A1"] == NoticeCounts(20, 40)
     assert len(expanded_sql.notes) == 1 and "1곳뿐" in expanded_sql.notes[0]
+
+
+REGION_RECORDS = [
+    *INTEGRATION_RECORDS,
+    CompetitionRecord("J1", "대전", date(2025, 6, 1), "신혼부부 특별공급", "084A", 10, 30),
+    CompetitionRecord("J2", "대전", date(2025, 7, 1), "신혼부부", "084A", 10, None),  # 접수 없음
+]
+
+
+@pytest.mark.integration
+def test_region_comparison_via_sql_matches_python_path():
+    # '세종이랑 대전' 지역 비교: SQL 요약 소스(지역 조건 없이 한 번)로 계산해도 파이썬 경로와 같고,
+    # 지역마다 따로 계산한 결과가 원값과 대조를 통과한다
+    from housing_rag.analytics.tools import CompetitionService, InMemoryCompetitionData
+
+    psycopg = pytest.importorskip("psycopg")
+    dsn = os.environ.get("DATABASE_URL", "postgresql://housing:housing@localhost:5432/housing")
+    try:
+        conn = psycopg.connect(dsn, connect_timeout=3)
+    except psycopg.OperationalError as exc:
+        pytest.skip(f"PostgreSQL에 연결할 수 없음: {exc}")
+
+    cond = QueryConditions(
+        region="세종",
+        supply_types=("신혼부부 특별공급",),
+        compare_regions=("세종", "대전"),
+        wants_competition=True,
+    )
+    memory = InMemoryCompetitionData(REGION_RECORDS)
+    with conn:
+        with conn.cursor() as cur:
+            cur.execute(competition_records_ddl(temporary=True))
+            cur.executemany(
+                "INSERT INTO competition_records VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                [
+                    (
+                        r.notice_id,
+                        r.region,
+                        r.notice_date,
+                        r.supply_type,
+                        r.housing_type,
+                        r.supply_count,
+                        r.applicant_count,
+                        r.aggregation_unit,
+                    )
+                    for r in REGION_RECORDS
+                ],
+            )
+        via_sql = CompetitionService(
+            PostgresNoticeSummarySource(conn),
+            memory,
+            raw_source=memory,
+            today=lambda: AS_OF,
+        ).compare(cond)
+        conn.rollback()
+    via_py = CompetitionService(memory, memory, raw_source=memory, today=lambda: AS_OF).compare(
+        cond
+    )
+
+    assert via_sql == via_py
+    assert via_sql.compare_regions == ("세종", "대전")
+    by_region = {g.scope.region: g.result for g in via_sql.groups}
+    assert by_region["세종"].included_notice_ids == ("S1", "W1", "W2")
+    assert by_region["세종"].regions == ("세종",)
+    # 대전: J2는 접수 건수가 없어 경쟁률을 계산하지 않고 제외, 1건이라 표본 적음(넓히지 않음)
+    assert by_region["대전"].included_notice_ids == ("J1",)
+    assert by_region["대전"].regions == ("대전",)
+    assert "J2" in {e.notice_id for e in by_region["대전"].exclusions}
+    assert by_region["대전"].aggregate_ratio == 3.0

@@ -257,3 +257,41 @@ async def test_page_falls_back_to_ids_for_candidates_without_summary(tmp_path: P
     )
     text = "\n".join(_render(tmp_path, [cards[0], old])["commute"])
     assert "노선 SJB293000204 전구간 · 승차 SJB293011111(3) → 하차 SJB293022222(9)" in text
+
+
+async def test_page_draws_region_comparison_side_by_side(tmp_path: Path) -> None:
+    # '세종이랑 대전 신혼부부 경쟁률 비교': 지역마다 따로 계산한 값을 한 표에 나란히 그린다
+    def rec(nid: str, region: str, supply: int, applicants: int) -> CompetitionRecord:
+        return CompetitionRecord(
+            nid, region, date(2025, 6, 1), NEWLYWED, "084A", supply, applicants
+        )
+
+    data = InMemoryCompetitionData(
+        [
+            rec("S1", "세종", 10, 30),
+            rec("S2", "세종", 10, 10),
+            rec("S3", "세종", 10, 20),
+            rec("D1", "대전", 10, 50),
+        ]
+    )
+    service = CompetitionService(data, data, today=lambda: AS_OF)
+    graph = _graph(service)
+    try:
+        out = await graph.run(
+            "세종이랑 대전 신혼부부 특별공급 경쟁률 비교해줘",
+            overrides={"compare_regions": ["세종", "대전"], "supply_types": [NEWLYWED]},
+        )
+    finally:
+        graph.close()
+    card = next(c for c in out.cards if isinstance(c, CompetitionCard))
+    assert card.compare_regions == ["세종", "대전"]
+    lines = _render(tmp_path, [card])["competition"]
+
+    assert "p: 비교 지역: 세종, 대전" in lines
+    assert "caption: 지역별 경쟁률 (지역마다 따로 계산)" in lines
+    assert f"tr: {NEWLYWED} 세종 3건 2.00 : 1 2025.06 (공고 3건)" in lines
+    assert f"tr: {NEWLYWED} 대전 1건 (표본 적음) 5.00 : 1 2025.06 (공고 1건)" in lines
+    assert f"caption: 기준: 세종 · {NEWLYWED}" in lines
+    assert f"h4: 대전 · {NEWLYWED} (특별공급)" in lines
+    # 두 지역을 한 분모로 더한 값(4건 110/40 = 2.75)은 어디에도 없다
+    assert "2.75" not in "\n".join(lines)
