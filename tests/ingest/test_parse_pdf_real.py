@@ -25,6 +25,7 @@ from pathlib import Path
 import pytest
 
 from housing_rag.domain import BlockKind
+from housing_rag.ingest.chunking import CHUNK_MAX_CHARS
 from housing_rag.ingest.parse_pdf import ParseOutcome, parse_pdf
 
 PDF_DIR = Path(__file__).resolve().parents[2] / "data" / "raw" / "applyhome" / "pdf"
@@ -272,7 +273,6 @@ def test_number_with_missing_period_does_not_end_the_list():
 D725 = "applyhome-2024000725-1437028-2"
 D563 = "applyhome-2025000563-1625180-3"
 D696 = "applyhome-2022000696-799523-7"
-CHUNK_MAX_CHARS = 800  # wiring.CHUNK_MAX_CHARS와 같은 값
 
 # 예전 파서가 값 칸 없는 '빈 표'를 내던 쪽들 (게시 전 검증 empty_table로 문서가 통째로 막혔다)
 EMPTY_TABLE_PAGES = [

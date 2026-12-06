@@ -108,11 +108,15 @@ def _fake_parse(doc, cache_dir):
 
 
 def test_chunk_sizes_match_load_path():
-    wiring = pytest.importorskip("housing_rag.wiring")
-    assert (cs.CHUNK_MAX_CHARS, cs.CHUNK_OVERLAP_CHARS) == (
-        wiring.CHUNK_MAX_CHARS,
-        wiring.CHUNK_OVERLAP_CHARS,
-    )
+    """적재 경로와 같은 청킹 크기(800/100)를 쓴다. 상수는 ingest.chunking 하나에서 오므로
+    값 자체와 chunk_blocks 기본값을 본다(이름끼리 비교하면 항상 참이다)."""
+    import inspect
+
+    from housing_rag.ingest.chunking import chunk_blocks
+
+    assert (cs.CHUNK_MAX_CHARS, cs.CHUNK_OVERLAP_CHARS) == (800, 100)
+    params = inspect.signature(chunk_blocks).parameters
+    assert (params["max_chars"].default, params["overlap_chars"].default) == (800, 100)
 
 
 def test_select_records_window_kinds_missing_and_lh(corpus):
