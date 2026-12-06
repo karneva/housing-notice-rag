@@ -1106,6 +1106,7 @@ def filter_new_chunk_versions(
     """DB에 아직 없는 (chunk_key, valid_from_version)만 남긴다.
 
     증분 적재에서 임베딩 API를 부르기 전에 걸러 호출 수·비용을 줄이는 용도.
+    현재 운영 적재 경로는 이 함수를 호출하지 않는다(통합 테스트에서만 쓴다).
     """
     if not versions:
         return []

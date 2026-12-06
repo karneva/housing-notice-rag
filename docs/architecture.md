@@ -128,8 +128,11 @@ START → extract_conditions ─┬─ evidence ────┐
 - 서빙 임베딩 기본값: 2.5초 timeout, 재시도 1회, 캐시 끔. 서버리스 파일시스템이 읽기 전용이고, 소득·증빙 검색어에 가구 상황이 들어가기 때문이다.
 - `api/app.py`
   - `POST /api/ask`: JSON 응답. 카드, 도구 호출 기록, 답변, 사용량이 들어간다.
-  - `POST /api/ask/stream`: SSE. 이벤트 순서는 `conditions → card… → cards_done → answer_delta… → answer_final → usage → done`이고, 오류가 나면 `error` 하나로 끝낸다. 10초 동안 보낼 것이 없으면 `: keep-alive`를 보낸다.
+  - `POST /api/ask/stream`: SSE. 이벤트 순서는 `(notice) → conditions → card… → cards_done → answer_delta… → answer_final → usage → done`이고(`notice`는 하루 비용 상한으로 LLM을 건너뛸 때만 맨 앞에 온다), 오류가 나면 `error` 하나로 끝낸다. 10초 동안 보낼 것이 없으면 `: keep-alive`를 보낸다.
   - `GET /`: 정적 화면(`api/static`). 검증 전 초안은 흐리게 표시하고, `answer_final`이 오면 검증본으로 바꾼다.
+  - `POST /api/feedback`: 답변 하나에 대한 👍/👎와 정해진 사유 코드. 질문·자유 입력·IP는 받지 않는다.
+  - `GET /api/coverage`: 화면 안내용 데이터 범위(게시 공고 수·공고일 범위, 경쟁률 기간).
+- `composition.py`(`api/app.py`가 아니라 조립 루트에서 붙인다)
   - `GET /api/health`: DB에 접속하지 않고 설정 요약만 돌려준다(`mode`, `answer_enabled`, `guard_enabled`, `guard_regex_addressed_default`, `guard_error`, `embedding_error` 등).
 - `EventStreamResponse`는 `http.disconnect`를 따로 기다린다. 끊기면 본문 생성기를 취소하고 항상 `aclose()`로 닫는다. send가 15초 넘게 멈춰도 끊긴 것으로 본다.
 

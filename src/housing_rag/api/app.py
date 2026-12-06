@@ -4,7 +4,8 @@
   반환한다. 답변 생성기가 붙어 있으면 검증된 답변(또는 카드만으로 만든 대체 답변)과
   요청별 사용량 요약(토큰·추정 비용·단계별 지연)을 함께 싣는다.
 - `POST /api/ask/stream`: 같은 입력, Server-Sent Events 응답. 이벤트 순서:
-      conditions → card(카드마다, 준비되는 즉시) → cards_done(상태·데이터 기준일)
+      (notice: 비용 상한으로 LLM을 건너뛸 때만) → conditions → card(카드마다, 준비되는 즉시)
+      → cards_done(상태·데이터 기준일)
       → answer_delta(답변 글 토막, 검증 전 초안) … → answer_final(검증본 또는 대체 답변+사유)
       → usage → done
   오류는 `error` 이벤트 하나로 알리고 끝낸다. 10초 넘게 보낼 것이 없으면 SSE 주석(`: keep-alive`)을
@@ -17,7 +18,8 @@
   DB 고정 창 2차, 해시한 IP), 하루 LLM 비용 상한(넘으면 LLM 없이 카드만). api.ops 참고.
 - `POST /api/feedback`: 답변 하나에 대한 👍/👎와 정해진 사유 코드. 질문·자유 입력·IP는 받지 않는다.
 - `GET /api/coverage`: 화면 안내용 데이터 범위(게시 공고 수·공고일 범위, 경쟁률 기간). 캐시.
-- 구조화 로그: request_id, tool, duration_ms, ok, error_type만 남긴다.
+- 구조화 로그: _LOG_FIELDS 화이트리스트의 코드·숫자 필드만 남긴다(request_id, tool, duration_ms,
+  ok, error_type 등).
   도구 호출은 끝나는 즉시 기록한다 → 요청 전체가 504로 끝나도 도구별 소요 시간이 남는다.
   가구 조건이 든 질문 원문과 비밀값은 남기지 않는다.
 

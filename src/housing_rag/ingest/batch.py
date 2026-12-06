@@ -2,7 +2,8 @@
 
 - 배치 ID는 처리할 문서들의 (document_id, checksum) 집합에서 결정적으로 만든다.
   입력 순서가 달라도, 같은 문서를 다시 돌려도 같은 ID가 나온다.
-  저장 계층은 (batch_id, chunk_key)로 upsert 하므로 재실행해도 청크가 중복되지 않는다.
+  저장 계층은 chunks의 (chunk_key, valid_from_version) 고유 키로 upsert 하므로
+  (store.repository.upsert_chunk_versions) 재실행해도 청크가 중복되지 않는다.
 - 임베딩은 (content_hash, model_name)으로 캐시해 같은 청크 텍스트를 다시 임베딩하지 않는다.
 """
 
@@ -88,7 +89,10 @@ class EmbeddingOutcome:
 
 @dataclass
 class EmbeddingCache:
-    """(content_hash, model_name) → 벡터. 운영에서는 이 내용을 DB 테이블로 영속화한다."""
+    """(content_hash, model_name) → 벡터 (프로세스 메모리).
+
+    운영 적재의 영속 캐시는 이것이 아니라 store.embedding_cache(CachedEmbedder, 로컬 SQLite)다.
+    """
 
     _store: dict[tuple[str, str], list[float]] = field(default_factory=dict)
 

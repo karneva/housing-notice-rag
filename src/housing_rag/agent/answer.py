@@ -43,6 +43,12 @@
       않는다(correction_denied). 공고 근거를 뺀 질문(통근만·경쟁률만)은 인용한 근거에 정정이
       있을 때만 '정정' 표시를 요구한다
     · 빠진 정보(needs_info·일시 실패·결과 없음 카드)가 있으면 missing_info가 비어 있지 않다
+      (missing_info_absent)
+    · 그 밖에 빈 답변·근거 없음, 비율 표기, 통근 내부 ID 노출, 변경전 값 표시, 정정으로 바뀐 값
+      표시, 첫머리 문장(기간 밖·못 찾음·확인 항목·물은 값·통근·범위 밖) 범주의 코드가 있다.
+      전체 코드 목록은 validate_draft docstring에 있다
+  REPAIRABLE에 든 코드(정정 표시·첫머리 문장 누락)는 LLM 글을 버리지 않고 결정적으로 고쳐 쓴
+  뒤(repair_*) 다시 검증한다. 나머지 코드는 대체 답변으로 간다.
 - 프롬프트 캐시: 고정 지시문을 developer 메시지 맨 앞에 두고 그 끝에 명시적 캐시 지점을 둔다
   (gpt-5.6 이후 모델). GPT-6.2부터 top-level instructions는 input 뒤에 붙고 캐시되지 않는다
   (https://developers.openai.com/api/docs/guides/prompt-caching, 2026-12-05 확인).
@@ -2603,6 +2609,19 @@ def validate_draft(
 
     한계: 숫자가 없는 사실 문장이 엉뚱한 근거(예: 데이터 기준일)를 인용해도 내용이 그 근거에서
     나왔는지는 판단하지 못한다(의미 대조가 필요). 번호·숫자·판정 표현·계열·정정 표시만 본다.
+
+    코드 (범주별, 순서는 발견 순서가 아니다):
+    - 빈 답변·인용: empty_answer, empty_sentence, uncited_sentence, unknown_citation, no_citations
+    - 숫자: uncited_number, ungrounded_number, ratio_mislabel
+    - 경쟁률 계열·기간: family_mislabel, unlabeled_family_mix, family_combined, missing_period,
+      missing_competition_lead
+    - 판정·노출: eligibility_judgment, commute_id_leak
+    - 정정·변경전 값: before_value_unmarked, before_value_swapped, correction_denied,
+      missing_correction_label, missing_change_label
+    - 빠진 정보: missing_info_absent
+    - 첫머리 문장: missing_period_lead, missing_gap_lead, missing_checklist_lead,
+      missing_answer_lead, missing_commute_lead, missing_scope_lead
+    REPAIRABLE에 든 코드만 고쳐 쓰기(repair_*) 대상이다.
     """
     problems: list[str] = []
 

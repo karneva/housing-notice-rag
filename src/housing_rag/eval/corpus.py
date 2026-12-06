@@ -162,7 +162,11 @@ def notice_metadata(doc: ManifestDocument) -> dict[str, str]:
 def chunk_document(
     doc: ManifestDocument, blocks: Sequence[ParsedBlock], *, merge_short_text: bool = False
 ) -> list[Chunk]:
-    """적재 경로와 같은 방식으로 청킹한다 (정정 안내 박스 나눔·구역 표시 포함, 있으면).
+    """청킹한다 (정정 안내 박스 나눔·구역 표시 포함, 있으면).
+
+    서빙 적재 경로(wiring._chunk)와 완전히 같지는 않다: analyze_correction_box에 is_correction을,
+    chunk_blocks에 supply_type_names를 넘기지 않는다. 그래서 안내 문장이 없는 정정공고는 박스를
+    찾지 못하고, 청크에 공급 유형 메타데이터가 붙지 않는다.
 
     merge_short_text: 실험 옵션. 박스 표시 뒤 이웃한 짧은 글 청크를 합친다
     (ingest.chunking.merge_short_text_chunks).
