@@ -223,7 +223,7 @@ class CountingComposer:
         self.meter = meter
         self.calls = 0
 
-    async def stream(self, answer_input: AnswerInput):  # noqa: ANN201
+    async def stream(self, answer_input: AnswerInput):
         self.calls += 1
         draft = {
             "sentences": [

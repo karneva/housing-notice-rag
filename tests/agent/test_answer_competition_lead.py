@@ -418,7 +418,7 @@ async def test_llm_answer_without_comparison_lead_falls_back_to_card_comparison(
     ).model_dump_json()
 
     class Composer:
-        async def stream(self, _input: AnswerInput):  # noqa: ANN202
+        async def stream(self, _input: AnswerInput):
             yield DraftDelta(bad)
             yield DraftDone("completed", text=bad, model="fake")
 

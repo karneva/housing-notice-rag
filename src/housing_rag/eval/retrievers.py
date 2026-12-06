@@ -664,7 +664,7 @@ def _load_each(
                 recorded_correction_date=getattr(doc, "correction_date", None),
                 recorded_correction_date_source=getattr(doc, "correction_date_source", None),
             )
-        except Exception as exc:  # noqa: BLE001 - 문서 하나의 실패를 기록하고 계속한다
+        except Exception as exc:  # 문서 하나의 실패를 기록하고 계속한다
             skipped[document_id] = f"{type(exc).__name__}: {exc}"
             continue
         if outcome.published:

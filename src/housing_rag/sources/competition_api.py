@@ -800,7 +800,7 @@ def map_rows(
 
 
 def _print(*parts: object) -> None:
-    print(*parts, flush=True)  # noqa: T201 - CLI 출력
+    print(*parts, flush=True)  # CLI 출력
 
 
 def _notice_table(records: Sequence[CompetitionRecord], notice_id: str) -> list[str]:

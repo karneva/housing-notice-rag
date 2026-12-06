@@ -586,7 +586,7 @@ class Composer:
     def __init__(self, body: AnswerDraft) -> None:
         self.raw = body.model_dump_json()
 
-    async def stream(self, _input: AnswerInput):  # noqa: ANN201
+    async def stream(self, _input: AnswerInput):
         yield DraftDelta(self.raw)
         yield DraftDone("completed", text=self.raw, model="fake")
 

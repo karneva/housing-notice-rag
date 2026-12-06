@@ -94,7 +94,7 @@ def driver():
     drv = neo4j.GraphDatabase.driver(uri, auth=auth)
     try:
         drv.verify_connectivity()
-    except Exception as exc:  # noqa: BLE001 - 연결 불가면 건너뛴다
+    except Exception as exc:  # 연결 불가면 건너뛴다
         drv.close()
         pytest.skip(f"Neo4j에 연결할 수 없음: {exc}")
     yield drv

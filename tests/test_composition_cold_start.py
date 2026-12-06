@@ -175,7 +175,7 @@ def test_abandoned_attempts_never_starve_a_new_call(slow_calls: int) -> None:
     def slow() -> None:
         try:
             embedder.embed(["q"])
-        except BaseException as exc:  # noqa: BLE001 - 테스트에서 결과로 모은다
+        except BaseException as exc:  # 테스트에서 결과로 모은다
             errors.append(exc)
 
     threads = [threading.Thread(target=slow) for _ in range(slow_calls)]

@@ -30,10 +30,10 @@ class FakeApi:
         self.meter = meter
         self.calls: list[list[str]] = []
 
-    def plan_batches(self, items):  # noqa: ANN001, ANN201
+    def plan_batches(self, items):
         return [list(items)]
 
-    def embed(self, texts):  # noqa: ANN001, ANN201
+    def embed(self, texts):
         self.calls.append(list(texts))
         self.meter.record(
             provider="openai",

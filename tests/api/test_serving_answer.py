@@ -38,7 +38,7 @@ class EchoComposer:
     def __init__(self) -> None:
         self.calls = 0
 
-    async def stream(self, answer_input: AnswerInput):  # noqa: ANN201
+    async def stream(self, answer_input: AnswerInput):
         self.calls += 1
         first = answer_input.sources[0].id
         draft = {

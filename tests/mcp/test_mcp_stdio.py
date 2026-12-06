@@ -9,8 +9,8 @@ import pytest
 
 pytest.importorskip("mcp")
 
-from mcp.client.client import Client  # noqa: E402
-from mcp.client.stdio import StdioServerParameters  # noqa: E402
+from mcp.client.client import Client
+from mcp.client.stdio import StdioServerParameters
 
 
 async def test_stdio_server_demo_backend(tmp_path: Path) -> None:

@@ -50,7 +50,7 @@ def needs_pdf(document_id: str) -> pytest.MarkDecorator:
 
 
 @pytest.fixture
-def first_pages(monkeypatch: pytest.MonkeyPatch):  # noqa: ANN201
+def first_pages(monkeypatch: pytest.MonkeyPatch):
     """parse_pdf가 앞 3쪽만 읽게 한다 (박스는 1쪽, 전체 파싱은 문서마다 십수 초)."""
     pdfplumber = pytest.importorskip("pdfplumber")
     original = pdfplumber.open
@@ -74,7 +74,7 @@ def _line_with(text: str | None, needle: str) -> str:
 
 
 @needs_pdf("applyhome-2026000323-1929369-3")
-def test_2026000323_green_building_correction(first_pages) -> None:  # noqa: ANN001
+def test_2026000323_green_building_correction(first_pages) -> None:
     note = first_pages("applyhome-2026000323-1929369-3")
 
     assert note is not None
@@ -106,7 +106,7 @@ CORRECTED = [
     [pytest.param(*case, marks=needs_pdf(case[0]), id=case[0]) for case in CORRECTED],
 )
 def test_other_corrected_reissues(
-    first_pages,  # noqa: ANN001
+    first_pages,
     document_id: str,
     correction_date: date | None,
     entries: list[tuple[int, str | None]],
@@ -120,7 +120,7 @@ def test_other_corrected_reissues(
 
 
 @needs_pdf("applyhome-2022000696-799523-7")
-def test_696_inline_before_after(first_pages) -> None:  # noqa: ANN001
+def test_696_inline_before_after(first_pages) -> None:
     note = first_pages("applyhome-2022000696-799523-7")
     assert note is not None
     account, fee = note.entries
@@ -130,7 +130,7 @@ def test_696_inline_before_after(first_pages) -> None:  # noqa: ANN001
 
 
 @needs_pdf("applyhome-2025000563-1625180-3")
-def test_563_table_cells_are_read_or_left_unknown(first_pages) -> None:  # noqa: ANN001
+def test_563_table_cells_are_read_or_left_unknown(first_pages) -> None:
     """'정정 전 | 정정 후' 표가 표로 뽑히면 칸 값을, 글로 풀리면 None을 싣는다 (지어내지 않는다)."""
     note = first_pages("applyhome-2025000563-1625180-3")
     assert note is not None
@@ -145,7 +145,7 @@ ORIGINALS = [r["document_id"] for r in ROWS if r.get("kind") == "original"]
 
 @pytest.mark.skipif(not ORIGINALS, reason="로컬 데이터 없음: 원공고 PDF")
 @pytest.mark.parametrize("document_id", ORIGINALS or ["none"])
-def test_original_notices_have_no_correction_box(first_pages, document_id: str) -> None:  # noqa: ANN001
+def test_original_notices_have_no_correction_box(first_pages, document_id: str) -> None:
     assert first_pages(document_id) is None
 
 

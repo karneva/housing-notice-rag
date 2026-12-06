@@ -348,7 +348,7 @@ class CommuteResult:
 # ---------------------------------------------------------------------------
 
 
-class ToolNeedsInfo(Exception):  # noqa: N818 - 오류가 아니라 '되물어야 함' 신호
+class ToolNeedsInfo(Exception):  # 오류가 아니라 '되물어야 함' 신호
     """질문만으로는 도구가 답할 수 없어 사용자에게 되물어야 할 때 도구가 올린다.
 
     에이전트는 이 예외를 일시적 실패가 아니라 CardStatus.NEEDS_INFO로 바꾼다.

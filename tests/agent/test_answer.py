@@ -194,7 +194,7 @@ class FakeComposer:
         self.calls = 0
         self.cancelled = False
 
-    async def stream(self, _input: AnswerInput):  # noqa: ANN201
+    async def stream(self, _input: AnswerInput):
         self.calls += 1
         try:
             for i in range(0, len(self.raw), self.chunk):

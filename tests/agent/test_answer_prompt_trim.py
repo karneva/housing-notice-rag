@@ -501,7 +501,7 @@ class RecordingComposer:
         self.block = block
         self.inputs: list[AnswerInput] = []
 
-    async def stream(self, answer_input: AnswerInput):  # noqa: ANN201
+    async def stream(self, answer_input: AnswerInput):
         self.inputs.append(answer_input)
         for i in range(0, len(self.raw), 7):
             yield DraftDelta(self.raw[i : i + 7])

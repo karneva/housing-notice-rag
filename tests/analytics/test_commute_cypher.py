@@ -304,7 +304,7 @@ def test_neo4j_circular_route_fixture():
     driver = neo4j.GraphDatabase.driver(uri, auth=auth)
     try:
         driver.verify_connectivity()
-    except Exception as exc:  # noqa: BLE001 - 연결 불가면 건너뛴다
+    except Exception as exc:  # 연결 불가면 건너뛴다
         driver.close()
         pytest.skip(f"Neo4j에 연결할 수 없음: {exc}")
 

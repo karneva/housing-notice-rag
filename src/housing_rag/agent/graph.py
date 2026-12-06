@@ -981,7 +981,7 @@ class AskGraph:
         for bulkhead in self.bulkheads.values():
             bulkhead.shutdown()
 
-    def _build(self):  # noqa: ANN202 - CompiledStateGraph 제네릭 타입이 길어 생략
+    def _build(self):  # CompiledStateGraph 제네릭 타입이 길어 생략
         g = StateGraph(AskState)
         g.add_node("extract_conditions", self._extract_conditions)
         g.add_node(EVIDENCE, self._evidence_branch)
@@ -1335,7 +1335,7 @@ class AskGraph:
             window = await asyncio.wait_for(
                 asyncio.to_thread(get), timeout=self._settings.tool_timeout_s
             )
-        except Exception:  # noqa: BLE001 - 기간을 모르면 기간 없이 안내한다
+        except Exception:  # 기간을 모르면 기간 없이 안내한다
             return None
         if (
             isinstance(window, tuple)

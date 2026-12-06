@@ -367,7 +367,7 @@ class _Composer:
     def __init__(self) -> None:
         self.inputs: list[AnswerInput] = []
 
-    async def stream(self, answer_input: AnswerInput):  # noqa: ANN201
+    async def stream(self, answer_input: AnswerInput):
         self.inputs.append(answer_input)
         yield DraftDone(status="failed", reason="test")
 

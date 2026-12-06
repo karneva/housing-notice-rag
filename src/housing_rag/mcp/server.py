@@ -172,7 +172,7 @@ async def _invoke(fn: Callable[..., Any], *args: Any, timeout_s: float) -> Any |
         return _Failure("temporary_failure", NOT_CONFIGURED, MSG_NOT_CONFIGURED)
     except StopOrderUnavailable:  # 데이터가 없을 뿐 일시적 장애가 아니다
         return _Failure("empty", STOP_ORDER_UNAVAILABLE, MSG_NO_STOP_ORDER)
-    except Exception as exc:  # noqa: BLE001 - 유형만 남긴다 (메시지에 조건이 섞일 수 있음)
+    except Exception as exc:  # 유형만 남긴다 (메시지에 조건이 섞일 수 있음)
         return _Failure("temporary_failure", type(exc).__name__, MSG_FAILURE)
 
 

@@ -73,7 +73,7 @@ target-version = "py312"
 src = ["src", "tests"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP", "SIM"]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF100"]
 
 [tool.ruff.lint.isort]
 # src/housing_rag/mcp 패키지 이름과 같아 ruff가 공식 SDK(mcp)를 first-party로 오인하지 않게 한다.

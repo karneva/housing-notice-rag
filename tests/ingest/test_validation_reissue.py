@@ -41,7 +41,7 @@ def chunks(document_id: str) -> list[Chunk]:
     return [Chunk(f"{document_id}:p1:0", "N1", document_id, 1, "", BlockKind.TEXT, "", "본문", "h")]
 
 
-def run(documents: list[SourceDocument], **kwargs):  # noqa: ANN003, ANN201
+def run(documents: list[SourceDocument], **kwargs):
     return validate_batch(
         documents,
         {d.document_id: chunks(d.document_id) for d in documents},

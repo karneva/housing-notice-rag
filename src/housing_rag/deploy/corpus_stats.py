@@ -243,7 +243,7 @@ def parse_all(
             doc = futures[future]
             try:
                 note(future.result())
-            except Exception as exc:  # noqa: BLE001 - 작업자 하나의 실패를 기록하고 계속한다
+            except Exception as exc:  # 작업자 하나의 실패를 기록하고 계속한다
                 note(
                     ParseResult(
                         doc.document.document_id, None, f"{type(exc).__name__}: {exc}", False, 0.0
@@ -1042,7 +1042,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         stats = run(args, log)
-    except Exception as exc:  # noqa: BLE001 - 접속 주소가 든 오류를 가려서 보고한다
+    except Exception as exc:  # 접속 주소가 든 오류를 가려서 보고한다
         from housing_rag.deploy.connection import redact
 
         print(f"corpus_stats 실패: {type(exc).__name__}: {redact(exc)}", file=sys.stderr)

@@ -141,7 +141,7 @@ class StaticComposer:
     def __init__(self, obj: dict[str, Any] | None = None) -> None:
         self.obj = obj
 
-    async def stream(self, answer_input: AnswerInput):  # noqa: ANN201
+    async def stream(self, answer_input: AnswerInput):
         obj = self.obj
         if obj is None:  # 카드 근거를 옮긴 초안 (검증을 항상 통과한다)
             fb = fallback_answer(answer_input, "x")
@@ -307,7 +307,7 @@ def test_misconfigured_guard_fails_safe(env: dict[str, str], fail_mode: str, blo
 
 async def test_blocking_guard_never_calls_composer() -> None:
     class Boom:
-        async def stream(self, answer_input: AnswerInput):  # noqa: ANN201
+        async def stream(self, answer_input: AnswerInput):
             raise AssertionError("설정 오류 + fail closed면 생성기를 부르지 않는다")
             yield  # pragma: no cover
 
@@ -440,7 +440,7 @@ def test_openai_classifier_request_and_parse() -> None:
                 incomplete_details=SimpleNamespace(reason="max_output_tokens"),
             ),
             "incomplete:max_output_tokens",
-        ),  # noqa: E501
+        ),
         (
             response(
                 None,
@@ -451,7 +451,7 @@ def test_openai_classifier_request_and_parse() -> None:
                         content=[SimpleNamespace(type="refusal", refusal="no")],
                     )
                 ],
-            ),  # noqa: E501
+            ),
             "refusal",
         ),
         (
@@ -464,7 +464,7 @@ def test_openai_classifier_request_and_parse() -> None:
                         content=[SimpleNamespace(type="output_text", text="{not json")],
                     )
                 ],
-            ),  # noqa: E501
+            ),
             "parse_error",
         ),
     ],

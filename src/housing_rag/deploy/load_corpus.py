@@ -440,7 +440,7 @@ def load_documents(
             )
         except BudgetExceeded:
             raise
-        except Exception as exc:  # noqa: BLE001 - 문서 하나의 실패를 격리하고 계속한다
+        except Exception as exc:  # 문서 하나의 실패를 격리하고 계속한다
             summary.quarantined[document_id] = f"{type(exc).__name__}: {redact(exc)}"[:500]
             log(f"[{index}/{len(ordered)}] {document_id} error {type(exc).__name__}")
             continue
@@ -995,7 +995,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except BudgetExceeded as exc:
         print(f"load_corpus 멈춤 (비용 상한): {exc}", file=sys.stderr, flush=True)
         return 3
-    except Exception as exc:  # noqa: BLE001 - 접속 주소가 든 오류를 가려서 보고한다
+    except Exception as exc:  # 접속 주소가 든 오류를 가려서 보고한다
         print(f"load_corpus 실패: {type(exc).__name__}: {redact(exc)}", file=sys.stderr, flush=True)
         return 1
     text = json.dumps(report, ensure_ascii=False, indent=2, default=str)

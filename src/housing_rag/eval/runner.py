@@ -165,7 +165,7 @@ def run_items(
         try:
             results = retriever.search(item.question, config.k, filters)
             error = ""
-        except Exception as exc:  # noqa: BLE001 - 질문 하나의 오류는 기록하고 계속한다
+        except Exception as exc:  # 질문 하나의 오류는 기록하고 계속한다
             results, error = [], f"{type(exc).__name__}: {exc}"
         latency_ms = (clock() - started) * 1000
         embed_ms = getattr(retriever, "last_embed_ms", None)

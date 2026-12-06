@@ -171,7 +171,7 @@ def test_side_by_side_box_sections_stop_before_schedule_table() -> None:
     box = analyze_correction_box(side_by_side_box())
     pairs = list(zip(box.blocks, box.sections, strict=True))
 
-    def sections_of(predicate) -> set[str | None]:  # noqa: ANN001
+    def sections_of(predicate) -> set[str | None]:
         return {s for b, s in pairs if predicate(b.text)}
 
     assert sections_of(lambda t: "구글플레이스토어" in t) == {None}  # 박스 앞 앱 설치 표
@@ -622,7 +622,7 @@ def unstructured_box() -> list[ParsedBlock]:
     ]
 
 
-def _sections(box) -> dict[str, str | None]:  # noqa: ANN001
+def _sections(box) -> dict[str, str | None]:
     return {b.text: s for b, s in zip(box.blocks, box.sections, strict=True)}
 
 

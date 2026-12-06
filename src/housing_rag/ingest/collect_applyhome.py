@@ -759,7 +759,7 @@ def check_pdf_content(
         return ContentInfo("missing")
     try:
         pages = reader(path)
-    except Exception as exc:  # noqa: BLE001 - 깨진 PDF 하나로 전체를 멈추지 않는다
+    except Exception as exc:  # 깨진 PDF 하나로 전체를 멈추지 않는다
         return ContentInfo("error", date_note=f"{type(exc).__name__}: {exc}"[:200])
     return scan_correction_text(pages, notice_date, collected_at)
 

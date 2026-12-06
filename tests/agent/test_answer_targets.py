@@ -638,7 +638,7 @@ class _Composer:
     def __init__(self) -> None:
         self.inputs: list[AnswerInput] = []
 
-    async def stream(self, answer_input: AnswerInput):  # noqa: ANN201
+    async def stream(self, answer_input: AnswerInput):
         from housing_rag.agent.answer import DraftDone
 
         self.inputs.append(answer_input)
@@ -991,7 +991,7 @@ class _DraftComposer:
     def __init__(self, draft: AnswerDraft) -> None:
         self.raw = draft.model_dump_json()
 
-    async def stream(self, answer_input: Any):  # noqa: ANN201
+    async def stream(self, answer_input: Any):
         yield DraftDone(status="completed", text=self.raw, model="fake")
 
 

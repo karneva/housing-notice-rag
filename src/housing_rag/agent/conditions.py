@@ -1453,7 +1453,7 @@ class ExtractionOutcome:
     attempts: int = 1
 
 
-class ExtractorFellBack(Exception):  # noqa: N818 - error_type으로 그대로 보이는 이름
+class ExtractorFellBack(Exception):  # error_type으로 그대로 보이는 이름
     """LLM 추출이 실패해 규칙 기반 결과로 대체했다(extract_or_raise 전용).
 
     그래프의 call_tool은 예외 클래스 이름을 tools_called.error_type에 남기므로, 사유별

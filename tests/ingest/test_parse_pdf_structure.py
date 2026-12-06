@@ -30,7 +30,7 @@ BODY = 9.0
 LONG = "본문 설명이 이어지는 긴 줄입니다. 글자 수가 가장 많은 크기를 본문 크기로 정합니다."
 
 
-def L(text: str, lead: float = BODY, size: float | None = None) -> PageLine:  # noqa: N802
+def L(text: str, lead: float = BODY, size: float | None = None) -> PageLine:
     """크기를 아는 줄. lead는 첫 글자 크기, size는 줄 대부분의 크기 (없으면 lead)."""
     return PageLine(text, size if size is not None else lead, lead)
 

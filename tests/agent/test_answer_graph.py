@@ -124,7 +124,7 @@ class FakeComposer:
         self.inputs: list[AnswerInput] = []
         self.cancelled = asyncio.Event()
 
-    async def stream(self, answer_input: AnswerInput):  # noqa: ANN201
+    async def stream(self, answer_input: AnswerInput):
         self.inputs.append(answer_input)
         try:
             if self.hold is not None:

@@ -257,7 +257,7 @@ class PostgresNoticeResolver:
         """게시 여부를 미리 읽는다 (실패는 다음 resolve가 다시 시도)."""
         try:
             self.catalog()
-        except Exception as exc:  # noqa: BLE001 - 데우기 실패는 요청을 막지 않는다
+        except Exception as exc:  # 데우기 실패는 요청을 막지 않는다
             _log.info("notice catalog prewarm failed: %s", type(exc).__name__)
 
     def catalog(self) -> NoticeCatalog:

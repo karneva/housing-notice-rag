@@ -168,7 +168,7 @@ class CopyComposer:
 
     model = "fake-answer"
 
-    async def stream(self, answer_input: AnswerInput):  # noqa: ANN201
+    async def stream(self, answer_input: AnswerInput):
         fb = fallback_answer(answer_input, "x")
         draft = {"sentences": [s.model_dump() for s in fb.sentences], "missing_info": []}
         yield DraftDone("completed", text=json.dumps(draft, ensure_ascii=False), model="fake")

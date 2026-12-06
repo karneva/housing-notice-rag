@@ -72,7 +72,7 @@ class ErrorComposer:
 
     model = "fake-answer"
 
-    async def stream(self, _input: Any):  # noqa: ANN201
+    async def stream(self, _input: Any):
         yield DraftDone("error", reason="error:Fake")
 
 

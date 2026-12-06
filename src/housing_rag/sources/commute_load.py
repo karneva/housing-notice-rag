@@ -890,7 +890,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 2
         try:
             return run_demo(driver, args.demo, args.to, top=args.top)
-        except Exception as exc:  # noqa: BLE001 - 연결 실패 문구의 호스트를 가리고 종료 코드 2
+        except Exception as exc:  # 연결 실패 문구의 호스트를 가리고 종료 코드 2
             _print(f"조회 실패: {type(exc).__name__}: {redact_host(str(exc), uri)}")
             return 2
         finally:
@@ -948,7 +948,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         load_transit_network(driver, **rows)
         actual = transit_counts(driver, network.cities)
-    except Exception as exc:  # noqa: BLE001 - 적재 실패는 원인만 보여 주고 종료 코드 2
+    except Exception as exc:  # 적재 실패는 원인만 보여 주고 종료 코드 2
         _print(f"적재 실패: {type(exc).__name__}: {redact_host(str(exc), uri)}")
         return 2
     finally:

@@ -115,7 +115,7 @@ def _chunk(key: str, text: str, section: str | None, page: int = 1) -> Chunk:
     )
 
 
-def _load(conn, batch_id: str, chunks: list[Chunk], note: CorrectionNote | None = NOTE) -> None:  # noqa: ANN001
+def _load(conn, batch_id: str, chunks: list[Chunk], note: CorrectionNote | None = NOTE) -> None:
     repo.upsert_documents(conn, [_doc()])
     repo.begin_batch(conn, batch_id)
     versions = initial_versions(chunks)
@@ -128,7 +128,7 @@ def _load(conn, batch_id: str, chunks: list[Chunk], note: CorrectionNote | None 
 
 
 @pytest.mark.integration
-def test_migration_is_idempotent_and_creates_correction_notes(pg_conn) -> None:  # noqa: ANN001
+def test_migration_is_idempotent_and_creates_correction_notes(pg_conn) -> None:
     repo.apply_migrations(pg_conn, DIM)
     repo.apply_migrations(pg_conn, DIM)
     columns = {
@@ -150,7 +150,7 @@ def test_migration_is_idempotent_and_creates_correction_notes(pg_conn) -> None: 
 
 
 @pytest.mark.integration
-def test_note_is_visible_only_after_publish_and_published_note_is_immutable(pg_conn) -> None:  # noqa: ANN001
+def test_note_is_visible_only_after_publish_and_published_note_is_immutable(pg_conn) -> None:
     repo.apply_migrations(pg_conn, DIM)
     _load(pg_conn, "b1", [_chunk("■2", "적용여부: 미적용", SECTION_AFTER)])
 
@@ -168,7 +168,7 @@ def test_note_is_visible_only_after_publish_and_published_note_is_immutable(pg_c
 
 
 @pytest.mark.integration
-def test_rerun_of_failed_batch_clears_its_note(pg_conn) -> None:  # noqa: ANN001
+def test_rerun_of_failed_batch_clears_its_note(pg_conn) -> None:
     repo.apply_migrations(pg_conn, DIM)
     _load(pg_conn, "b1", [_chunk("■2", "적용여부: 미적용", SECTION_AFTER)])
     repo.mark_batch_failed(pg_conn, "b1", "검증 실패")
@@ -179,7 +179,7 @@ def test_rerun_of_failed_batch_clears_its_note(pg_conn) -> None:  # noqa: ANN001
 
 
 @pytest.mark.integration
-def test_search_never_returns_before_or_mixed_box_chunks(pg_conn) -> None:  # noqa: ANN001
+def test_search_never_returns_before_or_mixed_box_chunks(pg_conn) -> None:
     from contextlib import nullcontext
 
     repo.apply_migrations(pg_conn, DIM)

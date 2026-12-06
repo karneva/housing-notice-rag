@@ -1156,5 +1156,5 @@ def parse_pdf(
         stats = ParseStats()
         blocks = split_items(lines, document_id, tables, numbers, stats=stats)
         return ParseOutcome(document_id, blocks, stats=stats)
-    except Exception as exc:  # noqa: BLE001 - 격리 대상이므로 모든 예외를 잡는다
+    except Exception as exc:  # 격리 대상이므로 모든 예외를 잡는다
         return ParseOutcome(document_id, [], f"{type(exc).__name__}: {exc}")

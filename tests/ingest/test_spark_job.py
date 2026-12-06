@@ -163,7 +163,7 @@ class FakeRDD:
     def __init__(self, items):
         self.items = list(items)
 
-    def mapPartitions(self, f):  # noqa: N802 - pyspark API 이름
+    def mapPartitions(self, f):  # pyspark API 이름
         return FakeRDD(f(iter(self.items)))
 
     def cache(self):
@@ -205,7 +205,7 @@ class FakeDataFrame:
 
 
 class FakeRecord(dict):
-    def asDict(self):  # noqa: N802 - pyspark API 이름
+    def asDict(self):  # pyspark API 이름
         return dict(self)
 
 
@@ -226,7 +226,7 @@ class FakeRDDCollect:
 
 
 class FakeContext:
-    def parallelize(self, rows, numSlices):  # noqa: N803 - pyspark API 이름
+    def parallelize(self, rows, numSlices):  # pyspark API 이름
         return FakeRDD(rows)
 
 
@@ -236,7 +236,7 @@ class FakeSpark:
         self.read = FakeReader(storage)
         self.sparkContext = FakeContext()
 
-    def createDataFrame(self, rdd, schema):  # noqa: N802 - pyspark API 이름
+    def createDataFrame(self, rdd, schema):  # pyspark API 이름
         return FakeDataFrame(self.storage, rdd.items)
 
 

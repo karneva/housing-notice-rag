@@ -113,7 +113,7 @@ def make_graph(
     competition: FakeCompetitionTool | None = None,
     commute: FakeCommuteTool | None = None,
     settings: AgentSettings = FAST,
-    extractor=None,  # noqa: ANN001
+    extractor=None,
 ) -> AskGraph:
     return AskGraph(
         extractor=extractor or RuleBasedExtractor(),
@@ -125,7 +125,7 @@ def make_graph(
     )
 
 
-def by_kind(result) -> dict:  # noqa: ANN001
+def by_kind(result) -> dict:
     return {card.kind: card for card in result.cards}
 
 
@@ -379,7 +379,7 @@ async def test_request_budget_is_a_safety_net_for_unbudgeted_delays() -> None:
     """도구 타임아웃 밖의 지연(여기서는 검증 단계가 멈춤)은 전체 한도에서 끊는다."""
 
     class StuckValidateGraph(AskGraph):
-        async def _validate(self, state):  # noqa: ANN001, ANN202
+        async def _validate(self, state):
             await asyncio.sleep(5)
 
     settings = AgentSettings(

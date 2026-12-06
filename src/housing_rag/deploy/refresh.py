@@ -401,7 +401,7 @@ def run_refresh(
         started = time.perf_counter()
         try:
             value = fn()
-        except Exception as exc:  # noqa: BLE001 - 단계 실패를 보고서에 남기고 멈춘다
+        except Exception as exc:  # 단계 실패를 보고서에 남기고 멈춘다
             seconds = round(time.perf_counter() - started, 1)
             message = f"{type(exc).__name__}: {redact(exc)}"[:1000]
             report.steps[name] = {"status": "failed", "seconds": seconds, "error": message}
@@ -464,7 +464,7 @@ def run_refresh(
     finally:
         try:
             steps.close()
-        except Exception as exc:  # noqa: BLE001 - 닫기 실패는 결과를 바꾸지 않는다
+        except Exception as exc:  # 닫기 실패는 결과를 바꾸지 않는다
             log(f"close 실패: {type(exc).__name__}")
         report.finished_at = clock().isoformat(timespec="seconds")
     return report
@@ -1166,7 +1166,7 @@ class LiveSteps:
                     )
                 except lc.BudgetExceeded:
                     raise
-                except Exception as exc:  # noqa: BLE001 - 문서 하나의 실패를 격리하고 계속한다
+                except Exception as exc:  # 문서 하나의 실패를 격리하고 계속한다
                     summary.quarantined[document_id] = (
                         f"correction mapping: {type(exc).__name__}: {redact(exc)}"[:500]
                     )

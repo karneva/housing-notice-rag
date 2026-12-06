@@ -202,7 +202,7 @@ def process_partition(
                 notice_metadata=notice_metadata_of(row),
                 supply_type_names=supply_type_names,
             )
-        except Exception as exc:  # noqa: BLE001 - 문서 하나의 실패를 격리한다
+        except Exception as exc:  # 문서 하나의 실패를 격리한다
             yield _quarantine_row(batch_id, doc, "chunk", f"{type(exc).__name__}: {exc}")
             continue
         for chunk in result.chunks:

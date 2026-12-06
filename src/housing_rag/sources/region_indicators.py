@@ -202,7 +202,7 @@ def build_indicators(
 
 
 def _print(*parts: object) -> None:
-    print(*parts, flush=True)  # noqa: T201 - CLI 출력
+    print(*parts, flush=True)  # CLI 출력
 
 
 def _collect(args: argparse.Namespace) -> dict[str, KosisSnapshot]:

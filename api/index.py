@@ -18,7 +18,7 @@ try:
 except ImportError:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from housing_rag.composition import configure_logging, create_serving_app  # noqa: E402
+from housing_rag.composition import configure_logging, create_serving_app
 
 configure_logging()
 app = create_serving_app()

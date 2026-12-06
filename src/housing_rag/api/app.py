@@ -1253,7 +1253,7 @@ def create_app(
         return retry_after
 
     @app.middleware("http")
-    async def request_id_and_rate_limit(request: Request, call_next):  # noqa: ANN001, ANN202
+    async def request_id_and_rate_limit(request: Request, call_next):
         rid = resolve_request_id(request.headers.get(REQUEST_ID_HEADER))
         request.state.request_id = rid
         # 본문 검증보다 먼저 제한한다 → 잘못된 요청을 반복해 보내는 것도 횟수에 포함.

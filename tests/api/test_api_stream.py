@@ -129,7 +129,7 @@ class FakeComposer:
         self.started = asyncio.Event()
         self.cancelled = asyncio.Event()
 
-    async def stream(self, _input: AnswerInput):  # noqa: ANN201
+    async def stream(self, _input: AnswerInput):
         self.started.set()
         try:
             for i in range(0, len(self.raw), 10):

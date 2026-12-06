@@ -202,7 +202,6 @@ def test_real_implementations_satisfy_domain_protocols() -> None:
     assert callable(data_version_tool.data_as_of)
 
 
-@pytest.mark.asyncio
 async def test_representative_question_returns_three_cards_with_shared_fields() -> None:
     evidence = FakeEvidenceTool(by_keyword={"소득": [INCOME]}, default=[GENERAL])
     graph = build_graph(evidence, data_version=FakeDataVersionTool(DATA_AS_OF))
@@ -270,7 +269,6 @@ def test_competition_service_result_matches_card_contract() -> None:
     assert result.as_of == TODAY
 
 
-@pytest.mark.asyncio
 async def test_straight_line_fallback_reaches_commute_card_with_distance() -> None:
     graph = build_graph(
         FakeEvidenceTool(default=[GENERAL]), commute=commute_service(stop_order=False)
@@ -397,7 +395,6 @@ def pg_factory() -> Iterator[Any]:
 
 
 @pytest.mark.integration
-@pytest.mark.asyncio
 async def test_correction_flows_from_ingest_through_store_to_cards(pg_factory) -> None:
     from housing_rag.ingest.versioning import CorrectionAction, CorrectionMapping
     from housing_rag.store import repository as repo
@@ -823,7 +820,6 @@ def _reissue_blocks(document_id: str = REISSUE_DOC) -> list[ParsedBlock]:
 
 
 @pytest.mark.integration
-@pytest.mark.asyncio
 async def test_reissue_loads_as_first_version_and_later_correction_applies(pg_factory) -> None:
     from housing_rag.ingest.correction_notice import (
         META_SECTION,
@@ -969,7 +965,6 @@ async def test_reissue_loads_as_first_version_and_later_correction_applies(pg_fa
 
 
 @pytest.mark.integration
-@pytest.mark.asyncio
 async def test_boxless_reissue_citations_reach_the_checklist(pg_factory) -> None:
     """박스를 찾지 못한 정정 반영본(전국 정정공고 다수)도 인용이 카드에 실린다.
 

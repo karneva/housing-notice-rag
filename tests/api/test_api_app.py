@@ -78,7 +78,7 @@ DATA_AS_OF = date(2026, 12, 1)
 FAST = AgentSettings(tool_timeout_s=0.3, extractor_timeout_s=0.3, request_budget_s=3.0)
 
 
-def graph_factory(  # noqa: ANN201
+def graph_factory(
     commute: FakeCommuteTool | None = None,
     data_version: FakeDataVersionTool | None = None,
     competition: FakeCompetitionTool | None = None,
