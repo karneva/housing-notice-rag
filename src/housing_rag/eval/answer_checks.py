@@ -86,7 +86,8 @@ _LESS = r"낮|덜"
 _DIRECTION = re.compile(f"({_MORE})|({_LESS})")
 _SIMILAR_REGION = "유사 지역"
 INTENT_PATTERNS: dict[str, re.Pattern[str]] = {
-    "competition": re.compile(r"경쟁률"),
+    # '경쟁률'이라는 낱말 없이 비율로만 답해도('부산 생애최초 특별공급은 1.57대 1') 경쟁률을 답했다
+    "competition": re.compile(r"경쟁률|\d+(?:\.\d+)?\s*대\s*1(?!\d)"),
     "qualification": re.compile(
         r"소득|자격|요건|무주택|거주|청약통장|가입\s*기간|세대구성원|세대주|납입|자산|확인 항목"
     ),

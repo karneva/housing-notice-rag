@@ -952,6 +952,14 @@ def test_correction_intent_ignores_boilerplate() -> None:
     assert detect_intents(real, [])["correction"] is True
 
 
+def test_competition_intent_accepts_a_ratio_without_the_word() -> None:
+    """full-v5 n005: '경쟁률' 낱말 없이 '1.57대 1'로만 답해도 경쟁률을 답한 것이다."""
+    ratio = composed([("부산 생애최초 특별공급은 1.57대 1입니다.", [1])], [])
+    assert detect_intents(ratio, [])["competition"] is True
+    none = composed([("부산 생애최초 특별공급 공고는 75건입니다.", [1])], [])
+    assert detect_intents(none, [])["competition"] is False
+
+
 def test_regions_covered_ignores_similar_region_list() -> None:
     item = dataset_item("n010")
     similar = composed(
