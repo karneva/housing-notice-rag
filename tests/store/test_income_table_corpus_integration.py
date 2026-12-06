@@ -51,9 +51,9 @@ def search() -> Iterator[HybridNoticeSearch]:
                 ([L11, GWANGGYO],),
             ).fetchone()
         except psycopg.Error:
-            pytest.skip("말뭉치 테이블이 없다 (적재 전 DB)")
+            pytest.skip("로컬 데이터 없음: 말뭉치 테이블이 없다 (적재 전 DB)")
     if not row or row[0] < 2:
-        pytest.skip("로컬 말뭉치에 2026000573·2026000527 공고가 없다")
+        pytest.skip("로컬 데이터 없음: 로컬 말뭉치에 2026000573·2026000527 공고가 없다")
 
     @contextmanager
     def read_only() -> Iterator[Any]:
