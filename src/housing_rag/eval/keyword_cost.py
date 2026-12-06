@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from housing_rag.eval.dataset import EvalItem, load_dataset
+from housing_rag.eval.serving_latency import quantiles
 
 DEFAULT_DATABASE_URL = "postgresql://housing:housing@localhost:5432/housing"
 
@@ -45,19 +46,6 @@ SELECT count(*)
    AND c.valid_to_version IS NULL
    AND {citable_section_sql("c")}
    AND {keyword_tsvector_sql("c")} @@ to_tsquery('simple', %s)"""
-
-
-def _quantiles(values: Sequence[float]) -> dict[str, float | None]:
-    if not values:
-        return {"p50": None, "p95": None, "max": None, "mean": None}
-    ordered = sorted(values)
-    p95 = ordered[min(len(ordered) - 1, max(0, round(0.95 * len(ordered)) - 1))]
-    return {
-        "p50": round(statistics.median(ordered), 1),
-        "p95": round(p95, 1),
-        "max": round(ordered[-1], 1),
-        "mean": round(statistics.fmean(ordered), 1),
-    }
 
 
 def measure(
@@ -127,10 +115,10 @@ def summarize(rows: Sequence[dict[str, Any]], names: Sequence[str]) -> dict[str,
     for name in names:
         entries = [r[name] for r in rows]
         summary[name] = {
-            "matched": _quantiles([e["matched"] for e in entries]),
-            "ranked": _quantiles([e["ranked"] for e in entries]),
-            "keyword_ms": _quantiles([e["keyword_ms"] for e in entries]),
-            "hybrid_ms": _quantiles([e["hybrid_ms"] for e in entries]),
+            "matched": quantiles([e["matched"] for e in entries]),
+            "ranked": quantiles([e["ranked"] for e in entries]),
+            "keyword_ms": quantiles([e["keyword_ms"] for e in entries]),
+            "hybrid_ms": quantiles([e["hybrid_ms"] for e in entries]),
             "skipped": sum(1 for e in entries if e["plan"]["skip_reason"]),
             "fallback": sum(1 for e in entries if e["plan"]["fallback_reason"] == "no_df"),
         }
@@ -147,7 +135,7 @@ def summarize(rows: Sequence[dict[str, Any]], names: Sequence[str]) -> dict[str,
             "ranked_p50_ratio": round(
                 summary[base]["ranked"]["p50"] / max(summary[new]["ranked"]["p50"], 1), 1
             ),
-            "per_question_ratio": _quantiles(ratios),
+            "per_question_ratio": quantiles(ratios),
             "questions_below_10x": sum(1 for x in ratios if x < 10),
         }
     return summary

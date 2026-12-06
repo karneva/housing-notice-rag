@@ -25,7 +25,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from housing_rag.eval.dataset import UNANSWERABLE, EvalItem
+from housing_rag.eval.dataset import UNANSWERABLE, EvalItem, notice_of
 from housing_rag.eval.matcher import (
     RetrievedChunk,
     is_forbidden,
@@ -65,11 +65,6 @@ class RunResult:
         }
 
 
-def _notice_of(document_id: str) -> str:
-    parts = document_id.split("-")
-    return parts[1] if len(parts) >= 2 and parts[0] == "applyhome" else document_id
-
-
 def blocked_reason(item: EvalItem, indexed: set[str] | None) -> str:
     if indexed is None or item.category == UNANSWERABLE:
         return ""
@@ -77,7 +72,7 @@ def blocked_reason(item: EvalItem, indexed: set[str] | None) -> str:
     if missing:
         return "gold document not indexed: " + ", ".join(missing)
     if item.notice_ids is not None:
-        indexed_notices = {_notice_of(d) for d in indexed}
+        indexed_notices = {notice_of(d) for d in indexed}
         if not set(item.notice_ids) & indexed_notices:
             return "scope notice not indexed: " + ", ".join(item.notice_ids)
     return ""

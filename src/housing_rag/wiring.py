@@ -73,7 +73,11 @@ from housing_rag.domain import (
     SourceDocument,
 )
 from housing_rag.ingest.batch import compute_batch_id
-from housing_rag.ingest.chunking import chunk_blocks
+from housing_rag.ingest.chunking import (  # 청킹 크기는 재노출한다
+    CHUNK_MAX_CHARS,
+    CHUNK_OVERLAP_CHARS,
+    chunk_blocks,
+)
 from housing_rag.ingest.correction_notice import (
     DATE_SOURCE_LABELS,
     CorrectionBox,
@@ -93,10 +97,6 @@ from housing_rag.ingest.versioning import (
     latest_version,
 )
 from housing_rag.store import repository as repo
-
-# 청킹 크기. 박스 청크 표시(mark_correction_chunks)도 같은 값으로 조각을 맞춘다.
-CHUNK_MAX_CHARS = 800
-CHUNK_OVERLAP_CHARS = 100
 
 
 @dataclass(frozen=True)

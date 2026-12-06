@@ -27,8 +27,8 @@ from dataclasses import dataclass
 from datetime import date
 
 from housing_rag.analytics.competition import DEFAULT_AGGREGATION_UNIT, resolve_supply_types
-from housing_rag.analytics.supply_types import SupplyTypeMapper
 from housing_rag.domain import CompetitionRecord, CompetitionResult
+from housing_rag.supply_types import SupplyTypeMapper
 
 _REL_TOL = 1e-9
 

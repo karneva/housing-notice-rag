@@ -24,9 +24,8 @@ from housing_rag.domain import (
     ParsedBlock,
     SourceDocument,
 )
+from housing_rag.ingest.chunking import CHUNK_MAX_CHARS, CHUNK_OVERLAP_CHARS
 
-CHUNK_MAX_CHARS = 800
-CHUNK_OVERLAP_CHARS = 100
 DEFAULT_CACHE_DIR = Path("eval/.cache")
 REGION_NAMES = {"세종": "세종특별자치시"}
 

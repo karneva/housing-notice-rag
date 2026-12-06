@@ -102,6 +102,11 @@ from housing_rag.domain import (
     ToolNeedsInfo,
     search_evidence_batch,
 )
+from housing_rag.store.schema import (
+    META_EMBEDDING_DIM,
+    META_EMBEDDING_MODEL,
+    META_EMBEDDING_PROVIDER,
+)
 
 if TYPE_CHECKING:
     from fastapi import FastAPI
@@ -771,11 +776,6 @@ class EmbeddingModelMismatch(RuntimeError):
     다른 벡터 공간이다."""
 
 
-# store.schema와 같은 키 (store.repository.set_embedding_identity가 기록한다)
-META_EMBEDDING_PROVIDER = "embedding_provider"
-META_EMBEDDING_MODEL = "embedding_model"
-
-
 def embedding_identity(settings: LLMSettings) -> str:
     """임베딩 공간을 가리키는 이름 "<provider>:<model>" (로그·오류 문장용). 차원은 따로 비교한다.
 
@@ -797,7 +797,9 @@ def _stored_identity(meta: Mapping[str, str]) -> tuple[str | None, str | None]:
 def stored_embedding_dim(conn_factory: ConnFactory) -> int | None:
     """적재 때 기록한 임베딩 차원 (schema_meta.embedding_dim). 없으면 None."""
     with conn_factory() as conn:
-        row = conn.execute("SELECT value FROM schema_meta WHERE key = 'embedding_dim'").fetchone()
+        row = conn.execute(
+            f"SELECT value FROM schema_meta WHERE key = '{META_EMBEDDING_DIM}'"
+        ).fetchone()
     return int(row[0]) if row and row[0] is not None else None
 
 
@@ -806,14 +808,15 @@ def stored_embedding_meta(conn_factory: ConnFactory) -> dict[str, str]:
     with conn_factory() as conn:
         rows = conn.execute(
             "SELECT key, value FROM schema_meta "
-            "WHERE key IN ('embedding_dim', 'embedding_provider', 'embedding_model')"
+            f"WHERE key IN ('{META_EMBEDDING_DIM}', '{META_EMBEDDING_PROVIDER}', "
+            f"'{META_EMBEDDING_MODEL}')"
         ).fetchall()
     return {str(k): str(v) for k, v in rows if v is not None}
 
 
 def check_stored_embedding(meta: Mapping[str, str], settings: LLMSettings) -> None:
     """DB 벡터와 서빙 임베더가 같은 공간인지 확인한다. 다르면 예외(근거 카드만 실패)."""
-    stored_dim = meta.get("embedding_dim")
+    stored_dim = meta.get(META_EMBEDDING_DIM)
     if stored_dim is not None and int(stored_dim) != settings.embedding_dim:
         raise EmbeddingDimMismatch(
             f"DB embedding_dim={stored_dim} but serving EMBEDDING_DIM={settings.embedding_dim} "

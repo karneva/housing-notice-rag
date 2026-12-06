@@ -223,21 +223,10 @@ def test_message_has_no_internal_details():
         assert internal not in message
 
 
-def test_analytics_path_re_exports_the_same_objects():
+def test_competition_uses_the_shared_error_type():
     import housing_rag.supply_types as shared
     from housing_rag.analytics import competition
-    from housing_rag.analytics import supply_types as legacy
 
-    for name in (
-        "DEFAULT_ALIASES",
-        "DEFAULT_NON_TARGET_LABELS",
-        "DEFAULT_RESIDUAL_TYPES",
-        "WHITESPACE_CHARS",
-        "WHITESPACE_RUN_PATTERN",
-        "SupplyTypeMapper",
-        "normalize_name",
-    ):
-        assert getattr(legacy, name) is getattr(shared, name)
     assert competition.UnknownSupplyTypeError is shared.UnknownSupplyTypeError
 
 

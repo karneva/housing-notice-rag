@@ -18,7 +18,7 @@ DB 기본 동작에 맡기면 두 경로의 결과가 달라진다.
 
 공용 모듈인 이유: 경쟁률 집계(analytics)와 공고 근거 검색(store.retrieval)이 **같은 별칭표**로
 공급 유형을 맞춘다. 그래서 이 모듈은 domain만 import하고 analytics·store·ingest에 기대지
-않는다. ``housing_rag.analytics.supply_types``는 예전 import 경로를 위한 재노출이다.
+않는다.
 
 질문 조건의 공급 유형 해석 — 경쟁률 집계(resolve_canonical_names, match_aliases)
 - 요청한 이름마다 표준명을 찾는다. 별칭표에 없는 이름(비대상 표기 '일반공급' 등 포함)이 하나라도

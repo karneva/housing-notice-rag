@@ -72,6 +72,11 @@ from housing_rag.domain import META_SUPPLY_TYPES, BlockKind, Chunk, ParsedBlock,
 # 마침표 없는 단순 줄바꿈은 PDF 줄바꿈일 가능성이 커서 경계로 보지 않는다.
 _SENTENCE_BOUNDARY = re.compile(r"(?<=[다요음함임]\.)\s+|(?<=[.!?])\n\s*|\n\s*\n\s*")
 
+# 청킹 크기 (적재·평가·용량 추정이 같이 쓴다). 박스 청크 표시(mark_correction_chunks)도
+# 같은 값으로 조각을 맞춘다.
+CHUNK_MAX_CHARS = 800
+CHUNK_OVERLAP_CHARS = 100
+
 
 @dataclass(frozen=True)
 class ChunkingResult:
@@ -428,8 +433,8 @@ def _check_metadata_args(
 def chunk_blocks(
     notice_id: str,
     blocks: Sequence[ParsedBlock],
-    max_chars: int = 800,
-    overlap_chars: int = 100,
+    max_chars: int = CHUNK_MAX_CHARS,
+    overlap_chars: int = CHUNK_OVERLAP_CHARS,
     notice_metadata: Mapping[str, str] | None = None,
     supply_type_names: Sequence[str] = (),
 ) -> ChunkingResult:
@@ -498,7 +503,7 @@ def chunk_blocks(
 # ---------------------------------------------------------------------------
 
 SHORT_TEXT_CHARS = 200  # 이 길이 미만인 글 청크만 합친다
-MERGE_MAX_CHARS = 800  # 합친 청크의 최대 길이 (CHUNK_MAX_CHARS와 같게)
+MERGE_MAX_CHARS = CHUNK_MAX_CHARS  # 합친 청크의 최대 길이
 MERGE_SEPARATOR = "\n"
 META_MERGED_CHUNKS = "merged_chunks"
 # 겹침 분할의 이어지는 조각으로 볼 최소 겹침 길이 (앞 조각 끝 = 뒤 조각 앞)

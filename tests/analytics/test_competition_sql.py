@@ -21,8 +21,8 @@ from housing_rag.analytics.competition_sql import (
     competition_records_ddl,
     rows_to_summaries,
 )
-from housing_rag.analytics.supply_types import WHITESPACE_RUN_PATTERN, SupplyTypeMapper
 from housing_rag.domain import CompetitionRecord, NoticeCounts, QueryConditions, RegionStats
+from housing_rag.supply_types import WHITESPACE_RUN_PATTERN, SupplyTypeMapper
 
 AS_OF = date(2026, 1, 1)
 COND = QueryConditions(region="세종", supply_types=("신혼부부 특별공급",))

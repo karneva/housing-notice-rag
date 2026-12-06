@@ -13,7 +13,7 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -40,7 +40,7 @@ ToolStatus = Literal["ok", "empty", "needs_info", "temporary_failure"]
 DataSource = Literal["demo", "postgres"]
 
 # domain.CardStatus와 값이 같아야 한다 (테스트가 확인).
-STATUS_VALUES: tuple[str, ...] = ("ok", "empty", "needs_info", "temporary_failure")
+STATUS_VALUES: tuple[str, ...] = get_args(ToolStatus)
 
 NOT_ELIGIBILITY_DECISION = (
     "자격 판정이 아닙니다. 신청 자격·소득·자산 기준은 인용한 공고 원문과 사업주체에 직접 "

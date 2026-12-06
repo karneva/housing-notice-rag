@@ -57,13 +57,12 @@ from pathlib import Path
 from typing import Any
 
 from housing_rag.domain import META_REGION, BlockKind, Chunk, DocumentKind, ParsedBlock
+from housing_rag.ingest.chunking import CHUNK_MAX_CHARS, CHUNK_OVERLAP_CHARS
+from housing_rag.llm.settings import DEFAULT_OPENAI_EMBEDDING_MODEL
 
 DEFAULT_MANIFEST = Path("data/raw/applyhome-national/manifest.jsonl")
 NO_ATTACHMENT_NAME = "no_attachment_lh.txt"
 DEFAULT_CACHE_DIR = Path("eval/.cache")
-# wiring.CHUNK_MAX_CHARS / CHUNK_OVERLAP_CHARS와 같아야 한다 (테스트가 확인)
-CHUNK_MAX_CHARS = 800
-CHUNK_OVERLAP_CHARS = 100
 CHARS_PER_TOKEN = 1.6  # tiktoken이 없을 때 쓰는 기본 추정치 (작업 지시의 규칙)
 # 실측 보정: eval/results/embedding-ledger.json의 text-embedding-3-small 사용량 1,742,037토큰 /
 # 같은 세종 평가 말뭉치 고유 텍스트 4,013개(지금 청킹으로 4,014개)의 글자 수 1,839,809자.
@@ -604,7 +603,7 @@ def embedding_costs(
     }
 
 
-def openai_embedding_price(model: str = "text-embedding-3-small") -> float | None:
+def openai_embedding_price(model: str = DEFAULT_OPENAI_EMBEDDING_MODEL) -> float | None:
     from housing_rag.llm.usage import PriceTable
 
     price = PriceTable.load().lookup("openai", model)

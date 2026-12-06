@@ -187,13 +187,13 @@ def check_format(items: Sequence[EvalItem]) -> list[str]:
                 if span.page < 1:
                     errors.append(f"{where}: {kind} page < 1")
                 if item.notice_ids is not None and not any(
-                    _notice_of(span.document_id) == n for n in item.notice_ids
+                    notice_of(span.document_id) == n for n in item.notice_ids
                 ):
                     errors.append(f"{where}: {kind} {span.document_id}가 notice_ids 밖")
     return errors
 
 
-def _notice_of(document_id: str) -> str:
+def notice_of(document_id: str) -> str:
     """'applyhome-<notice_id>-<seq>-<sn>' 형식에서 notice_id. 형식이 다르면 그대로."""
     parts = document_id.split("-")
     return parts[1] if len(parts) >= 2 and parts[0] == "applyhome" else document_id

@@ -114,6 +114,8 @@ from typing import Any
 
 from housing_rag.domain import BlockKind, Chunk, Citation, ParsedBlock, TableData
 from housing_rag.ingest.chunking import (
+    CHUNK_MAX_CHARS,
+    CHUNK_OVERLAP_CHARS,
     content_hash,
     sanitize_block,
     sanitize_blocks,
@@ -1343,8 +1345,8 @@ def mark_correction_chunks(
     chunks: Sequence[Chunk],
     box: CorrectionBox,
     *,
-    max_chars: int = 800,
-    overlap_chars: int = 100,
+    max_chars: int = CHUNK_MAX_CHARS,
+    overlap_chars: int = CHUNK_OVERLAP_CHARS,
 ) -> list[Chunk]:
     """box.blocks를 청킹한 청크 중 박스에서 나온 청크에 metadata[META_SECTION]을 붙인다.
 

@@ -2,7 +2,7 @@ import sys
 
 import pytest
 
-from housing_rag.analytics.supply_types import WHITESPACE_CHARS, SupplyTypeMapper, normalize_name
+from housing_rag.supply_types import WHITESPACE_CHARS, SupplyTypeMapper, normalize_name
 
 
 @pytest.mark.parametrize(
