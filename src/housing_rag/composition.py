@@ -1250,10 +1250,11 @@ def _build_extractor(settings: LLMSettings | None) -> Any:
 
     if settings is None:
         return RuleBasedExtractor()
-    from housing_rag.llm.settings import build_extractor
+    from housing_rag.llm.settings import build_extractor, build_usage_meter
 
     try:
-        return build_extractor(settings)
+        # 계측기를 넘겨야 추출 호출도 요청 사용량(usage)과 하루 비용 상한 집계에 들어간다.
+        return build_extractor(settings, meter=build_usage_meter(settings))
     except Exception as exc:
         logger.warning(
             "condition extractor fallback to rule-based: %s: %s",

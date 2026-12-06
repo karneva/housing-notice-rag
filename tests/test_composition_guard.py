@@ -225,3 +225,14 @@ def test_request_usage_includes_guard_call_and_step(monkeypatch: pytest.MonkeyPa
     assert "judgment_guard" in steps and steps.index("judgment_guard") < steps.index(
         "answer_composer"
     )
+
+
+def test_serving_extractor_records_usage_for_the_daily_budget() -> None:
+    # 운영 추출기도 계측기를 가져야 조건 추출 호출이 요청 usage와 하루 비용 상한에 들어간다
+    from housing_rag.agent.conditions import OpenAIExtractor
+    from housing_rag.llm.settings import LLMSettings
+
+    settings = LLMSettings.from_env({"OPENAI_API_KEY": FAKE_KEY}, env_file=None)
+    extractor = comp._build_extractor(settings)
+    assert isinstance(extractor, OpenAIExtractor)
+    assert isinstance(extractor._meter, UsageMeter)
