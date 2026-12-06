@@ -29,7 +29,7 @@
     · 범위 합계 근거(비교 기간이 있는 competition 근거)로 경쟁률을 말하는 문장은 그 범위의
       비교 기간 시작·끝 연월을 밝힌다(missing_period). 같은 근거를 인용한 다른 문장에 밝혀도
       된다. 대체 답변은 근거 글(비교 기간 포함)을 그대로 옮기므로 통과한다
-    · 경쟁률 카드가 있으면 카드 수치로 만든 '경쟁률 비교 요약' 근거(competition_lead_sentences,
+    · 경쟁률 카드가 있으면 카드 수치로 만든 '경쟁률 비교 요약' 근거(_lead_lines,
       근거 목록 맨 끝)를 싣는다. 같은 계열에서 고른 유형을 둘 이상 비교한 질문이면(카드에
       '<계열> 합계(요청 유형)'이 있음) 첫 문장이 그중 한 범위의 경쟁률을, 첫 (범위 수 + 2)문장이
       범위마다의 경쟁률을 그 근거와 함께 말해야 한다(missing_competition_lead). 대체 답변은
@@ -834,11 +834,6 @@ def _exclusion_source(
     )
 
 
-def _competition_sources(card: CompetitionCard, next_id: Callable[[], int]) -> list[AnswerCitation]:
-    """경쟁률 카드 → 근거 (_competition_block의 근거 목록만)."""
-    return _competition_block(card, next_id).sources
-
-
 @dataclass(frozen=True)
 class _CompetitionBlock:
     """경쟁률 카드 근거와, 경쟁률 비교 요약 문장·첫머리 요구 (요약 근거 번호는 아직 없음)."""
@@ -853,7 +848,7 @@ def _competition_block(card: CompetitionCard, next_id: Callable[[], int]) -> _Co
     """경쟁률 카드 → 근거 + 경쟁률 비교 요약 문장 + 첫머리에서 밝힐 범위들.
 
     상태가 ok이고 종합 경쟁률이 있는 범위가 있으면 '경쟁률 비교 요약' 문장
-    (competition_lead_sentences)을 만든다. build_answer_input이 근거 목록 끝에 요약 근거로
+    (_lead_lines)을 만든다. build_answer_input이 근거 목록 끝에 요약 근거로
     싣는다(기존 근거 번호를 바꾸지 않게). 경쟁률을 물은 질문의 직접 답이고, LLM이 없을 때
     대체 답변의 첫 문장이 된다. 그 밖의 근거는 비교 범위(일반공급 1순위, 특별공급 합계 …)마다
     따로 만든다.
@@ -1067,11 +1062,6 @@ def _subject(label: str) -> str:
     if "가" <= last <= "힣" and (ord(last) - 0xAC00) % 28 == 0:
         return f"{label}는"
     return f"{label}은"
-
-
-def competition_lead_sentences(scopes: Sequence[_Scope]) -> list[str]:
-    """경쟁률 질문의 직접 답 문장들 (_lead_lines의 글만)."""
-    return [text for text, _ in _lead_lines(scopes)]
 
 
 def _lead_lines(scopes: Sequence[_Scope]) -> list[tuple[str, tuple[_Scope, ...]]]:

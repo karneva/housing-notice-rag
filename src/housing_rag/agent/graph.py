@@ -968,10 +968,6 @@ class AskGraph:
             return None
         return self._composer
 
-    def attach_composer(self, composer: AnswerComposer | None) -> None:
-        """조립 루트가 답변 생성기를 붙인다(요청을 받기 전에 한 번). None이면 답변 없이 카드만."""
-        self._composer = composer
-
     @property
     def guard(self) -> JudgmentGuard | None:
         return self._guard
@@ -979,10 +975,6 @@ class AskGraph:
     @property
     def resolver(self) -> NoticeResolver | None:
         return self._resolver
-
-    def attach_guard(self, guard: JudgmentGuard | None) -> None:
-        """조립 루트가 판정 검사(정규식 설정 + LLM 2차 검사)를 붙인다. None이면 정규식 기본값만."""
-        self._guard = guard
 
     def close(self) -> None:
         """앱 종료 시 스레드 풀을 정리한다 (멈춘 호출은 기다리지 않는다)."""

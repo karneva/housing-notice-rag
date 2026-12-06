@@ -67,7 +67,6 @@ ROUTE_SERVICE = "BusRouteInfoInqireService"
 STOP_SERVICE = "BusSttnInfoInqireService"
 OP_CITY_CODES = "getCtyCodeList"
 OP_ROUTES = "getRouteNoList"
-OP_ROUTE_INFO = "getRouteInfoIem"
 OP_ROUTE_STOPS = "getRouteAcctoThrghSttnList"
 OP_CITY_STOPS = "getSttnNoList"
 

@@ -172,23 +172,8 @@ def chunk_document(
     if merge_short_text:
         return merge_short_text_chunks(chunk_document(doc, blocks))
 
-    try:
-        from housing_rag.ingest.correction_notice import (
-            analyze_correction_box,
-            mark_correction_chunks,
-        )
-    except ImportError:  # pragma: no cover
-        analyze_correction_box = None  # type: ignore[assignment]
-        mark_correction_chunks = None  # type: ignore[assignment]
+    from housing_rag.ingest.correction_notice import analyze_correction_box, mark_correction_chunks
 
-    if analyze_correction_box is None or mark_correction_chunks is None:
-        return chunk_blocks(
-            doc.document.notice_id,
-            blocks,
-            max_chars=CHUNK_MAX_CHARS,
-            overlap_chars=CHUNK_OVERLAP_CHARS,
-            notice_metadata=notice_metadata(doc),
-        ).chunks
     box = analyze_correction_box(blocks)
     chunks = chunk_blocks(
         doc.document.notice_id,

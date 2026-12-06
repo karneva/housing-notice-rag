@@ -74,8 +74,6 @@ DEFAULT_WINDOW_MONTHS = 12
 DEFAULT_MAX_DELETE_FRACTION = 0.25
 MIB = 1024 * 1024
 
-# 공고에 딸린 테이블 (지우는 순서 = 외래키 역순)
-NOTICE_TABLES = ("correction_notes", "chunks", "notice_versions", "documents", "notices")
 VACUUM_TABLES = (
     "chunks",
     "documents",

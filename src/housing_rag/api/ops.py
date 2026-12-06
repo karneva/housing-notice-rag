@@ -169,13 +169,12 @@ class DailyBudget:
         자리표시 기록으로 이미 한 번 셌으므로 비용만 더한다(호출 수는 더하지 않는다)."""
         if not self.enabled:
             return
-        cost, _calls = usage_cost(records)
-        calls = 0
+        cost, _ = usage_cost(records)
         if cost <= 0:
             return
         day = self.today()
         try:
-            total = self._store.add_usage(day, cost, calls)
+            total = self._store.add_usage(day, cost, 0)
         except Exception as exc:
             _log_failure("llm budget late record failed", exc)
             return

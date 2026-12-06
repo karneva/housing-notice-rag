@@ -92,7 +92,6 @@ ASK_PATH = "/api/ask"
 ASK_STREAM_PATH = "/api/ask/stream"
 FEEDBACK_PATH = "/api/feedback"
 COVERAGE_PATH = "/api/coverage"
-RATE_LIMITED_PATHS = frozenset({ASK_PATH, ASK_STREAM_PATH})
 # 호출 횟수 제한 범위: 경로 → 범위 이름 (DB 창 키에 들어간다)
 RATE_LIMIT_SCOPES = {ASK_PATH: "ask", ASK_STREAM_PATH: "ask", FEEDBACK_PATH: "feedback"}
 HEARTBEAT_S = 10.0  # 보낼 이벤트가 없을 때 SSE 주석을 보내는 간격 (프록시 유휴 연결 끊김 방지)
@@ -1186,7 +1185,7 @@ def _static_response(name: str) -> Response:
         raise ApiError(404, "not_found", "없는 파일입니다.")
     try:
         body = resources.files("housing_rag.api").joinpath("static", name).read_bytes()
-    except (FileNotFoundError, IsADirectoryError, NotADirectoryError, OSError):
+    except OSError:
         raise ApiError(404, "not_found", "없는 파일입니다.") from None
     suffix = name[name.rfind(".") :]
     headers = {"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"}
@@ -1260,7 +1259,7 @@ def create_app(
         if request.method == "POST" and scope is not None:
             retry_after = await rate_limited(scope, request)
             if retry_after is not None:
-                event = "ask_rejected" if scope == "ask" else f"{scope}_rejected"
+                event = f"{scope}_rejected"
                 log_event(event, request_id=rid, status=429, error_type="rate_limited")
                 body = ErrorResponse(
                     request_id=rid,

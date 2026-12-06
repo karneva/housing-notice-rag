@@ -109,9 +109,6 @@ class CheckResult:
         return asdict(self)
 
 
-NA = CheckResult(applies=False)
-
-
 def _na(required: bool = True) -> CheckResult:
     return CheckResult(applies=False, required=required)
 

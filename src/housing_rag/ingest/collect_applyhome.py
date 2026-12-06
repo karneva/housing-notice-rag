@@ -1249,10 +1249,6 @@ def fetch_detail(http: PoliteClient, notice: NoticeRef) -> DetailPage:
     return parse_detail(resp.text, notice)
 
 
-def fetch_attachments(http: PoliteClient, notice: NoticeRef) -> list[AttachmentRef]:
-    return fetch_detail(http, notice).attachments
-
-
 @dataclass(frozen=True)
 class _Downloaded:
     """한 상세 화면에서 이번에 새로 받은 첨부 하나 (아직 기록 전)."""

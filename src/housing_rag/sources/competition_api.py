@@ -734,13 +734,6 @@ def fetch_all_general(
     return _fetch(client, GENERAL, None, raw_dir, now)
 
 
-def fetch_all_special(
-    client: OdcloudClient, raw_dir: Path = DEFAULT_RAW_DIR, *, now: Callable[[], datetime] = _utcnow
-) -> Snapshot:
-    """특별공급 신청현황 전체."""
-    return _fetch(client, SPECIAL, None, raw_dir, now)
-
-
 def fetch_by_notice(
     client: OdcloudClient,
     house_manage_no: str,

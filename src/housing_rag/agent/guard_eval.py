@@ -44,7 +44,6 @@ from housing_rag.agent.guard import FEW_SHOT_IDS, JudgmentClassifier
 from housing_rag.agent.judgment import is_judgment
 
 MODES = ("regex_on", "regex_off", "llm_only", "regex_on+llm", "regex_off+llm")
-LLM_MODES = frozenset({"llm_only", "regex_on+llm", "regex_off+llm"})
 DEFAULT_MAX_COST_USD = 0.50
 COST_HEADROOM = 1.2
 MAX_CONSECUTIVE_ERRORS = 3
