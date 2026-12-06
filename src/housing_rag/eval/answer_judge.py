@@ -32,6 +32,8 @@ from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from pydantic import BaseModel, Field, ValidationError
 
+from housing_rag.llm.openai_responses import final_text
+
 if TYPE_CHECKING:
     from housing_rag.llm.usage import UsageMeter
 
@@ -191,8 +193,6 @@ class OpenAIAnswerJudge:
         return request
 
     def judge(self, payload: str) -> JudgeOutput:
-        from housing_rag.agent.answer import _final_text
-
         started = self._clock()
         try:
             response = self._client.responses.create(**self.request(payload))
@@ -203,7 +203,7 @@ class OpenAIAnswerJudge:
         self._record(
             started, response, error_type=None if status in (None, "completed") else str(status)
         )
-        text, refused = _final_text(response)
+        text, refused = final_text(response)
         if refused:
             raise JudgeUnavailable("refusal")
         if status not in (None, "completed"):

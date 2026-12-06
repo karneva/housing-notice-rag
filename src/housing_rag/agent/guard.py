@@ -75,6 +75,8 @@ from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from pydantic import BaseModel, ValidationError
 
+from housing_rag.llm.openai_responses import final_text, supports_explicit_cache
+
 if TYPE_CHECKING:
     from housing_rag.llm.settings import LLMSettings
     from housing_rag.llm.usage import UsageMeter
@@ -289,8 +291,6 @@ class OpenAIJudgmentClassifier:
         meter: UsageMeter | None = None,
         clock: Callable[[], float] = time.perf_counter,
     ) -> None:
-        from housing_rag.agent.answer import supports_explicit_cache
-
         if timeout_s <= 0 or max_output_tokens <= 0:
             raise ValueError("timeout_s·max_output_tokens는 양수")
         self._client = client
@@ -329,8 +329,6 @@ class OpenAIJudgmentClassifier:
         return request
 
     def classify(self, sentences: list[str]) -> list[bool | None]:
-        from housing_rag.agent.answer import _final_text
-
         if not sentences:
             return []
         started = self._clock()
@@ -345,7 +343,7 @@ class OpenAIJudgmentClassifier:
             response,
             error_type=None if status in (None, "completed") else str(status),
         )
-        text, refused = _final_text(response)
+        text, refused = final_text(response)
         if refused:
             raise GuardUnavailable("refusal")
         if status == "incomplete":

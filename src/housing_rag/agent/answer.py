@@ -94,8 +94,14 @@ from housing_rag.agent.conditions import (
     uncovered_topics,
 )
 from housing_rag.agent.judgment import is_judgment
-from housing_rag.analytics.competition import REQUESTED_TOTAL_MARK, split_region_only_label
+from housing_rag.analytics.competition import (
+    REQUESTED_TOTAL_MARK,
+    month_span,
+    split_region_only_label,
+)
 from housing_rag.domain import CardStatus, DocumentKind
+from housing_rag.llm.openai_responses import final_text as _final_text
+from housing_rag.llm.openai_responses import supports_explicit_cache
 from housing_rag.regions import CITIES, PROVINCES
 
 if TYPE_CHECKING:
@@ -1034,40 +1040,42 @@ def _lead_scopes(scopes: Sequence[_Scope]) -> list[tuple[_Scope, _Scope | None]]
     return [(sc, alone_of.get(sc.label or "")) for sc in chosen[:MAX_LEAD_SCOPES]]
 
 
-def _ratio_text(value: float) -> str:
-    return f"{value:.2f}대 1"
-
-
-def _span(start: date | None, end: date | None) -> str | None:
-    if start is None or end is None:
-        return None
-    if (start.year, start.month) == (end.year, end.month):
-        return f"{start:%Y.%m}"
-    return f"{start:%Y.%m} ~ {end:%Y.%m}"
-
-
 def _figure(sc: _Scope, *, small: bool = False) -> str:
     """'1.88대 1(공고 3건, 2025.01 ~ 2026.07)'. 비교 기간은 카드 값 그대로."""
     parts = [f"공고 {sc.sample_size}건"]
-    span = _span(sc.period_start, sc.period_end)
+    span = month_span(sc.period_start, sc.period_end)
     if span:
         parts.append(span)
     if small:
         parts.append("표본 적음")
     assert sc.aggregate_ratio is not None
-    return f"{_ratio_text(sc.aggregate_ratio)}({', '.join(parts)})"
+    return f"{_ratio(sc.aggregate_ratio)}({', '.join(parts)})"
 
 
 def _has_ratio(sc: _Scope | None) -> bool:
     return sc is not None and sc.aggregate_ratio is not None and bool(sc.compared_notices)
 
 
+def _josa(word: str, batchim: str, plain: str) -> str:
+    """받침 있으면 batchim, 없으면 plain을 붙인다 ('대전' → '대전이', '경기' → '경기가')."""
+    last = word[-1] if word else ""
+    if "가" <= last <= "힣" and (ord(last) - 0xAC00) % 28 == 0:
+        return f"{word}{plain}"
+    return f"{word}{batchim}"
+
+
 def _subject(label: str) -> str:
     """'신혼부부 특별공급' → '신혼부부 특별공급은', 받침 없는 끝 글자면 '는'."""
-    last = label[-1] if label else ""
-    if "가" <= last <= "힣" and (ord(last) - 0xAC00) % 28 == 0:
-        return f"{label}는"
-    return f"{label}은"
+    return _josa(label, "은", "는")
+
+
+def _topic_subject(label: str) -> str:
+    """'관리비 금액' → '관리비 금액은'. 괄호로 끝나면 괄호 앞 글자로 조사를 고른다."""
+    core = label
+    if label.endswith(")") and "(" in label:
+        core = label[: label.rfind("(")].strip() or label
+    particle = _subject(core)[len(core) :]
+    return f"{label}{particle}"
 
 
 def _lead_lines(scopes: Sequence[_Scope]) -> list[tuple[str, tuple[_Scope, ...]]]:
@@ -1157,9 +1165,9 @@ def _lead_lines(scopes: Sequence[_Scope]) -> list[tuple[str, tuple[_Scope, ...]]
         # 글에 쓰는 값(소수 둘째 자리)으로 견준다. 반올림하면 같아 보이는 두 값에 '더 높다'를
         # 쓰지 않는다.
         ranked = sorted(headline, key=lambda h: round(h.ratio, 2), reverse=True)
-        if _ratio_text(ranked[0].ratio) != _ratio_text(ranked[1].ratio) and round(
-            ranked[0].ratio, 2
-        ) > round(ranked[1].ratio, 2):
+        if _ratio(ranked[0].ratio) != _ratio(ranked[1].ratio) and round(ranked[0].ratio, 2) > round(
+            ranked[1].ratio, 2
+        ):
             top = ranked[:2] if len(ranked) == 2 else ranked
             if len(ranked) == 2:
                 text = f"{where} 기준으로는 {ranked[0].label} 경쟁률이 {ranked[1].label}보다 높"
@@ -1190,14 +1198,6 @@ def _region_lead_scopes(scopes: Sequence[_Scope]) -> list[_Scope]:
     chosen = [base.label for base, _ in _lead_scopes(first)]
     chosen = chosen[: max(1, MAX_LEAD_SCOPES // len(regions))]
     return [sc for label in chosen for sc in scopes if sc.label == label and sc.compare_region]
-
-
-def _josa(word: str, batchim: str, plain: str) -> str:
-    """받침 있으면 batchim, 없으면 plain을 붙인다 ('대전' → '대전이', '경기' → '경기가')."""
-    last = word[-1] if word else ""
-    if "가" <= last <= "힣" and (ord(last) - 0xAC00) % 28 == 0:
-        return f"{word}{plain}"
-    return f"{word}{batchim}"
 
 
 def _region_lead_lines(scopes: Sequence[_Scope]) -> list[tuple[str, tuple[_Scope, ...]]]:
@@ -2379,6 +2379,11 @@ _DIGITS = re.compile(r"\d+")
 _YEAR = re.compile(r"(?:19|20)\d{2}")
 
 
+def _bare(text: str) -> str:
+    """근거 번호 표시([1])를 뺀 문장 글."""
+    return _MARKER.sub("", text)
+
+
 def _numbers(text: str) -> list[str]:
     return _NUMBER.findall(text)
 
@@ -2661,7 +2666,7 @@ def validate_draft(
         cited_ids |= known
         if not ids:
             add("uncited_sentence")
-        bare = _MARKER.sub("", text)
+        bare = _bare(text)
         tokens = _numbers(bare)
         if tokens and not known:
             add("uncited_number")
@@ -2766,7 +2771,7 @@ def validate_draft(
         for s in head
         if period_id is None or period_id not in s.citations or gap_id in s.citations
     ]
-    if gap_asked and head and not any(GAP_LEAD.search(_MARKER.sub("", s.text)) for s in gap_head):
+    if gap_asked and head and not any(GAP_LEAD.search(_bare(s.text)) for s in gap_head):
         add("missing_gap_lead")
     # 자격·당첨 여부 질문은 첫 문장이 공고 근거(확인 항목)를 인용한다(경쟁률·서류 안내로 시작하지
     # 않는다). 공고 근거가 없으면 걸지 않는다.
@@ -2842,7 +2847,7 @@ def _states_commute(sentence: DraftSentence, ids: frozenset[int], state: str | N
     밝힌다."""
     if not set(sentence.citations) & ids:
         return False
-    return state != "empty" or GAP_LEAD.search(_MARKER.sub("", sentence.text)) is not None
+    return state != "empty" or GAP_LEAD.search(_bare(sentence.text)) is not None
 
 
 def commute_lead_missing(draft: AnswerDraft, answer_input: AnswerInput) -> bool:
@@ -2879,7 +2884,7 @@ def _states_scope(sentence: DraftSentence, sid: int, topics: Sequence[str]) -> b
     않'과 그 주제 낱말이 있다."""
     if sid not in sentence.citations:
         return False
-    bare = _MARKER.sub("", sentence.text)
+    bare = _bare(sentence.text)
     if SCOPE_LEAD.search(bare) is None:
         return False
     return any(w.search(bare) for t in topics if (w := OUT_OF_SCOPE_WORDS.get(t)) is not None)
@@ -2940,7 +2945,7 @@ def _states_period(sentence: DraftSentence, sid: int) -> bool:
     '데이터 기간·아직 없·기간 밖' 또는 '찾지 못했다' 말이 있다."""
     if sid not in sentence.citations:
         return False
-    bare = _MARKER.sub("", sentence.text)
+    bare = _bare(sentence.text)
     return PERIOD_LEAD.search(bare) is not None or GAP_LEAD.search(bare) is not None
 
 
@@ -3125,7 +3130,7 @@ def _term_verdict(
     'contradicts'가 나와도 그 문장을 빼고 근거 행을 그대로 옮긴 문장으로 바꿀 뿐이다.
     """
     pattern = ASKED_TERM_SOURCE[label]
-    bare = _MARKER.sub("", sentence.text)
+    bare = _bare(sentence.text)
     matches = list(pattern.finditer(bare))
     if not matches:
         return None
@@ -3565,7 +3570,7 @@ def repair_correction_labels(draft: AnswerDraft, answer_input: AnswerInput) -> A
     labeled: set[int] = set()
     changed: set[int] = set()
     for sentence in draft.sentences:
-        bare = _MARKER.sub("", sentence.text)
+        bare = _bare(sentence.text)
         ids = [i for i in sentence.citations if i in by_id]
         cited.extend(i for i in ids if i not in cited)
         if "정정" in bare:
@@ -3606,7 +3611,7 @@ def repair_correction_labels(draft: AnswerDraft, answer_input: AnswerInput) -> A
                 citations=ids,
             )
         )
-    has_label = any("정정" in _MARKER.sub("", s.text) for s in [*draft.sentences, *lines])
+    has_label = any("정정" in _bare(s.text) for s in [*draft.sentences, *lines])
     if answer_input.correction_label_required(cited) and not has_label:
         pool = (
             [by_id[i] for i in cited]
@@ -3840,7 +3845,7 @@ def _stated_values(
     sentence: DraftSentence, requirement: LeadRequirement, names: _ScopeNames
 ) -> set[Decimal]:
     """문장이 그 범위 이름으로(또는 이름 없이) 밝히고 근거를 인용한 그 범위의 경쟁률 값들."""
-    bare = _MARKER.sub("", sentence.text)
+    bare = _bare(sentence.text)
     ids = set(sentence.citations) | {int(m) for m in _MARKER.findall(sentence.text)}
     if not ids & requirement.ids:
         return set()
@@ -3891,7 +3896,7 @@ def lead_missing(draft: AnswerDraft, answer_input: AnswerInput) -> bool:
 
 def guard_texts(draft: AnswerDraft) -> list[str]:
     """LLM 판정 검사에 넘길 글: 문장(근거 번호 표기를 뺀 것)과 missing_info, 빈 것은 뺀다."""
-    texts = [_MARKER.sub("", s.text).strip() for s in draft.sentences]
+    texts = [_bare(s.text).strip() for s in draft.sentences]
     texts += [m.strip() for m in draft.missing_info]
     return [t for t in texts if t]
 
@@ -4132,15 +4137,6 @@ def _with_period_line(
     return [line, *sentences]
 
 
-def _topic_subject(label: str) -> str:
-    """'관리비 금액' → '관리비 금액은'. 괄호로 끝나면 괄호 앞 글자로 조사를 고른다."""
-    core = label
-    if label.endswith(")") and "(" in label:
-        core = label[: label.rfind("(")].strip() or label
-    particle = _subject(core)[len(core) :]
-    return f"{label}{particle}"
-
-
 NO_EVIDENCE_LEAD = (
     "질문하신 내용에 맞는 공고 근거를 이 서비스에 게시된 공고 데이터에서 찾지 못했습니다."
 )
@@ -4324,34 +4320,6 @@ async def compose_answer(
 # ---------------------------------------------------------------------------
 # OpenAI 구현 (Responses API 스트리밍 + 구조화 출력)
 # ---------------------------------------------------------------------------
-
-_MODEL_VERSION = re.compile(r"^gpt-(\d+)(?:\.(\d+))?")
-
-
-def supports_explicit_cache(model: str) -> bool:
-    """prompt_cache_options·명시적 캐시 지점은 gpt-5.6 이후 모델만 받는다(SDK 타입 설명)."""
-    m = _MODEL_VERSION.match(model)
-    if not m:
-        return False
-    return (int(m.group(1)), int(m.group(2) or 0)) >= (5, 6)
-
-
-def _final_text(response: Any) -> tuple[str | None, bool]:
-    """(최종 답변 메시지의 글, 거절 여부). 단계가 final_answer가 아닌 메시지는 뺀다."""
-    texts: list[str] = []
-    refused = False
-    for item in getattr(response, "output", None) or []:
-        if getattr(item, "type", None) != "message":
-            continue
-        if getattr(item, "phase", None) not in (None, "final_answer"):
-            continue
-        for content in getattr(item, "content", None) or []:
-            ctype = getattr(content, "type", None)
-            if ctype == "refusal":
-                refused = True
-            elif ctype == "output_text" and getattr(content, "text", None):
-                texts.append(content.text)
-    return ("".join(texts) if texts else None), refused
 
 
 class OpenAIAnswerComposer:

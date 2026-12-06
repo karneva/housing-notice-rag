@@ -241,17 +241,21 @@ def resolve_window(
     )
 
 
+def month_span(start: date | None, end: date | None) -> str | None:
+    """'2023.12 ~ 2026.10'. 같은 달이면 '2026.10'. 끝 하나라도 없으면 None."""
+    if start is None or end is None:
+        return None
+    if (start.year, start.month) == (end.year, end.month):
+        return f"{start:%Y.%m}"
+    return f"{start:%Y.%m} ~ {end:%Y.%m}"
+
+
 def compared_period_label(start: date | None, end: date | None, notices: int) -> str | None:
     """'비교 기간: 2023.12 ~ 2026.10 (공고 N건)'. 한 달이면 '비교 기간: 2026.10 (공고 N건)'.
     비교 공고가 없으면 None."""
     if start is None or end is None or notices <= 0:
         return None
-    span = (
-        f"{start:%Y.%m}"
-        if (start.year, start.month) == (end.year, end.month)
-        else (f"{start:%Y.%m} ~ {end:%Y.%m}")
-    )
-    return f"비교 기간: {span} (공고 {notices}건)"
+    return f"비교 기간: {month_span(start, end)} (공고 {notices}건)"
 
 
 def spans_eras(start: date | None, end: date | None) -> bool:

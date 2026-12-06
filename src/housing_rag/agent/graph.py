@@ -104,7 +104,9 @@ from housing_rag.agent.conditions import (
     in_scope_topics,
     is_income_situation,
     qualification_query_terms,
+    reporting_extract,
     situation_label,
+    situation_labels,
     situation_topic,
     topic_search_terms,
     wants_correction_text,
@@ -1245,7 +1247,7 @@ class AskGraph:
         extract = (
             self._fallback_extractor.extract
             if llm_skip_reason() is not None
-            else getattr(self._extractor, "extract_or_raise", self._extractor.extract)
+            else reporting_extract(self._extractor)
         )
         # 단지·공고 이름 해석은 결정적 규칙(LLM 없음)이라 추출과 동시에 돌린다: 추출이 늦거나
         # 규칙 기반으로 떨어져도 이름 해석은 그대로다. 실패·타임아웃이면 이름 해석 없이 진행한다.
@@ -1816,9 +1818,7 @@ def income_table_notes(
 def income_proof_query(conditions: QueryConditions) -> str:
     """소득 산정·증빙 검색 질의. 가구 사정은 라벨로만 쓴다('맞벌이 월 600만원' → '맞벌이'):
     사용자 금액을 외부 임베딩 API·키워드 검색에 보내지 않는다(금액은 검색에도 도움이 안 된다)."""
-    situations = " ".join(
-        dict.fromkeys(situation_label(x) for x in conditions.household_situations)
-    )
+    situations = " ".join(situation_labels(conditions.household_situations))
     return f"{_scope(conditions)} {situations} 소득 산정 증빙 서류".strip()
 
 

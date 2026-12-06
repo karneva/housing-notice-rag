@@ -35,6 +35,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from housing_rag.analytics.competition import WHOLE_HISTORY, compare_region_pairs, lookback_start
 from housing_rag.domain import QueryConditions
+from housing_rag.llm.openai_responses import final_text
 from housing_rag.regions import CITIES, PROVINCES, competition_region
 
 if TYPE_CHECKING:
@@ -1532,12 +1533,9 @@ def _raise_on_fallback(result: tuple[QueryConditions, ExtractionOutcome]) -> Que
 def reporting_extract(extractor: ConditionExtractor) -> Callable[[str], QueryConditions]:
     """대체 경로를 예외로 드러내는 추출 함수. 없으면(규칙 기반·가짜 구현) 그냥 extract.
 
-    그래프용 계약: agent/graph.py `_extract_conditions`의 call_tool 인자
-    `self._extractor.extract,` 를
-    `getattr(self._extractor, "extract_or_raise", self._extractor.extract),` 로 바꾸면
-    (이 함수와 같은 동작, import 없이 한 줄) LLM 거절·타임아웃·파싱 실패가
-    tools_called에 ok=False, error_type="ExtractorTimeout" 등으로 남고, 그래프는 지금처럼
-    규칙 기반으로 계속 진행한다.
+    그래프(agent/graph.py `_extract_conditions`)가 이 함수로 추출 함수를 고른다. 그래서 LLM
+    거절·타임아웃·파싱 실패가 tools_called에 ok=False, error_type="ExtractorTimeout" 등으로
+    남고, 그래프는 규칙 기반으로 계속 진행한다.
     """
     return getattr(extractor, "extract_or_raise", extractor.extract)
 
@@ -1818,27 +1816,21 @@ class OpenAIExtractor:
 
 
 def _read_parsed(response: Any) -> tuple[ExtractedConditions | None, str | None]:
-    """최종 답변 메시지의 JSON을 스키마로 검증한다. 실패하면 (None, 사유)."""
-    texts: list[str] = []
-    for item in getattr(response, "output", None) or []:
-        if getattr(item, "type", None) != "message":
-            continue
-        # SDK parse_text와 같은 규칙: 단계가 명시됐는데 final_answer가 아니면 결과가 아니다.
-        if getattr(item, "phase", None) not in (None, "final_answer"):
-            continue
-        for content in getattr(item, "content", None) or []:
-            ctype = getattr(content, "type", None)
-            if ctype == "refusal":
-                return None, "refusal"
-            if ctype == "output_text" and getattr(content, "text", None):
-                texts.append(content.text)
+    """최종 답변 메시지의 JSON을 스키마로 검증한다. 실패하면 (None, 사유).
+
+    거절은 미완료(incomplete)보다 먼저 본다. 최종 메시지 고르기는 llm.openai_responses.final_text
+    (SDK parse_text와 같은 규칙: 단계가 명시됐는데 final_answer가 아니면 결과가 아니다).
+    """
+    text, refused = final_text(response)
+    if refused:
+        return None, "refusal"
     if getattr(response, "status", None) == "incomplete":
         detail = getattr(getattr(response, "incomplete_details", None), "reason", None)
         return None, f"incomplete:{detail or 'unknown'}"
-    if not texts:
+    if text is None:
         return None, "no_output"
     try:
-        return ExtractedConditions.model_validate_json("".join(texts)), None
+        return ExtractedConditions.model_validate_json(text), None
     except ValidationError:
         return None, "parse_error"
 
