@@ -1,0 +1,528 @@
+{
+ "measured_at": "2026-12-06",
+ "site": "https://housing-notice-rag.vercel.app",
+ "commit": "eb87e80",
+ "endpoint": "POST /api/ask (non-streaming)",
+ "question": "세종 신혼부부 특별공급이랑 신생아 특별공급 경쟁률 비교해줘",
+ "note": "같은 질문을 연달아 5번 보냈다. run 0은 이 측정의 첫 요청, 나머지는 데운 상태. cost_usd는 응답 usage가 집계한 LLM 호출(답변·판정 검사) 비용이다.",
+ "summary": {
+  "warm_total_ms": [
+   9751.3,
+   10315.8
+  ],
+  "first_total_ms": 12347.9,
+  "cost_usd": [
+   0.007941,
+   0.008511
+  ],
+  "first_card_ms_warm": [
+   2801.9,
+   3155.8
+  ]
+ },
+ "runs": [
+  {
+   "run": 0,
+   "client_wall_s": 12.57,
+   "answer_source": "llm",
+   "total_ms": 12347.9,
+   "first_card_ms": 4814.7,
+   "answer_ms": 6873.8,
+   "cost_usd": 0.008265,
+   "input_tokens": 9568,
+   "cached_tokens": 8232,
+   "output_tokens": 477,
+   "steps": {
+    "condition_extractor": 3323.1,
+    "notice_resolver": 5.8,
+    "competition": 1487.2,
+    "notice_evidence": 2143.9,
+    "data_as_of": 8.4,
+    "judgment_guard": 1703.0,
+    "answer_composer": 6872.9
+   },
+   "llm_calls": [
+    {
+     "model": "gpt-6.2-sol",
+     "operation": "answer",
+     "latency_ms": 5164.5,
+     "cost_usd": 0.0066782
+    },
+    {
+     "model": "gpt-6.2-sol",
+     "operation": "guard",
+     "latency_ms": 1702.5,
+     "cost_usd": 0.0015869999999999999
+    }
+   ]
+  },
+  {
+   "run": 1,
+   "client_wall_s": 10.5,
+   "answer_source": "llm",
+   "total_ms": 10315.8,
+   "first_card_ms": 3103.6,
+   "answer_ms": 6833.3,
+   "cost_usd": 0.008229,
+   "input_tokens": 9565,
+   "cached_tokens": 8232,
+   "output_tokens": 474,
+   "steps": {
+    "condition_extractor": 2451.2,
+    "notice_resolver": 1.0,
+    "notice_evidence": 649.0,
+    "competition": 1025.1,
+    "data_as_of": 6.2,
+    "judgment_guard": 1683.5,
+    "answer_composer": 6832.3
+   },
+   "llm_calls": [
+    {
+     "model": "gpt-6.2-sol",
+     "operation": "answer",
+     "latency_ms": 5144.4,
+     "cost_usd": 0.0066482
+    },
+    {
+     "model": "gpt-6.2-sol",
+     "operation": "guard",
+     "latency_ms": 1683.0,
+     "cost_usd": 0.001581
+    }
+   ]
+  },
+  {
+   "run": 2,
+   "client_wall_s": 10.47,
+   "answer_source": "llm",
+   "total_ms": 10281.3,
+   "first_card_ms": 3155.8,
+   "answer_ms": 7060.9,
+   "cost_usd": 0.008511,
+   "input_tokens": 9556,
+   "cached_tokens": 8232,
+   "output_tokens": 504,
+   "steps": {
+    "condition_extractor": 2235.0,
+    "notice_resolver": 4.5,
+    "notice_evidence": 917.4,
+    "competition": 979.1,
+    "data_as_of": 6.0,
+    "judgment_guard": 2091.9,
+    "answer_composer": 7060.1
+   },
+   "llm_calls": [
+    {
+     "model": "gpt-6.2-sol",
+     "operation": "answer",
+     "latency_ms": 4964.2,
+     "cost_usd": 0.0065582
+    },
+    {
+     "model": "gpt-6.2-sol",
+     "operation": "guard",
+     "latency_ms": 2091.3,
+     "cost_usd": 0.001953
+    }
+   ]
+  },
+  {
+   "run": 3,
+   "client_wall_s": 10.44,
+   "answer_source": "llm",
+   "total_ms": 10109.0,
+   "first_card_ms": 3019.0,
+   "answer_ms": 6933.5,
+   "cost_usd": 0.008191,
+   "input_tokens": 9561,
+   "cached_tokens": 8232,
+   "output_tokens": 471,
+   "steps": {
+    "condition_extractor": 2196.1,
+    "notice_resolver": 4.4,
+    "notice_evidence": 819.3,
+    "competition": 973.1,
+    "data_as_of": 5.7,
+    "judgment_guard": 1752.7,
+    "answer_composer": 6932.6
+   },
+   "llm_calls": [
+    {
+     "model": "gpt-6.2-sol",
+     "operation": "answer",
+     "latency_ms": 5175.8,
+     "cost_usd": 0.0066082
+    },
+    {
+     "model": "gpt-6.2-sol",
+     "operation": "guard",
+     "latency_ms": 1752.2,
+     "cost_usd": 0.001583
+    }
+   ]
+  },
+  {
+   "run": 4,
+   "client_wall_s": 9.97,
+   "answer_source": "llm",
+   "total_ms": 9751.3,
+   "first_card_ms": 2801.9,
+   "answer_ms": 6552.7,
+   "cost_usd": 0.007941,
+   "input_tokens": 9541,
+   "cached_tokens": 8232,
+   "output_tokens": 450,
+   "steps": {
+    "condition_extractor": 2135.2,
+    "notice_resolver": 4.5,
+    "notice_evidence": 663.2,
+    "competition": 1057.0,
+    "data_as_of": 6.0,
+    "judgment_guard": 1730.8,
+    "answer_composer": 6551.9
+   },
+   "llm_calls": [
+    {
+     "model": "gpt-6.2-sol",
+     "operation": "answer",
+     "latency_ms": 4817.2,
+     "cost_usd": 0.006408199999999999
+    },
+    {
+     "model": "gpt-6.2-sol",
+     "operation": "guard",
+     "latency_ms": 1730.3,
+     "cost_usd": 0.001533
+    }
+   ]
+  }
+ ],
+ "after_extract_metering": {
+  "commit": "d23305e",
+  "note": "추출 호출을 집계에 넣은 뒤 같은 질문 5번. run 0은 조건 추출이 마감을 넘겨(ok=false) 규칙 기반으로 넘어갔고, 그 추출 호출 비용은 응답 usage에 없다(문서의 알려진 한계). 나머지 4번은 추출·답변·판정 검사 세 호출이 모두 집계됐다.",
+  "summary": {
+   "warm_total_ms": [
+    10008.8,
+    10495.4
+   ],
+   "warm_cost_usd": [
+    0.01043,
+    0.01109
+   ],
+   "warm_extract_cost_usd": [
+    0.0022125,
+    0.0024825000000000003
+   ]
+  },
+  "runs": [
+   {
+    "run": 0,
+    "client_wall_s": 14.01,
+    "answer_source": "llm",
+    "total_ms": 13083.6,
+    "first_card_ms": 5186.4,
+    "answer_ms": 7268.1,
+    "cost_usd": 0.008427,
+    "cost_is_lower_bound": false,
+    "steps": {
+     "condition_extractor": {
+      "ok": false,
+      "ms": 3720.1
+     },
+     "notice_resolver": {
+      "ok": true,
+      "ms": 216.0
+     },
+     "competition": {
+      "ok": true,
+      "ms": 1455.6
+     },
+     "notice_evidence": {
+      "ok": true,
+      "ms": 2081.5
+     },
+     "data_as_of": {
+      "ok": true,
+      "ms": 121.7
+     },
+     "judgment_guard": {
+      "ok": true,
+      "ms": 2204.7
+     },
+     "answer_composer": {
+      "ok": true,
+      "ms": 7267.1
+     }
+    },
+    "llm_calls": [
+     {
+      "model": "gpt-6.2-sol",
+      "operation": "answer",
+      "ok": true,
+      "latency_ms": 5056.8,
+      "cost_usd": 0.0064881999999999995
+     },
+     {
+      "model": "gpt-6.2-sol",
+      "operation": "guard",
+      "ok": true,
+      "latency_ms": 2204.0,
+      "cost_usd": 0.0019390000000000002
+     }
+    ]
+   },
+   {
+    "run": 1,
+    "client_wall_s": 10.43,
+    "answer_source": "llm",
+    "total_ms": 10039.4,
+    "first_card_ms": 2734.0,
+    "answer_ms": 6888.0,
+    "cost_usd": 0.01043,
+    "cost_is_lower_bound": false,
+    "steps": {
+     "condition_extractor": {
+      "ok": true,
+      "ms": 2084.8
+     },
+     "notice_resolver": {
+      "ok": true,
+      "ms": 4.4
+     },
+     "notice_evidence": {
+      "ok": true,
+      "ms": 645.3
+     },
+     "competition": {
+      "ok": true,
+      "ms": 1059.2
+     },
+     "data_as_of": {
+      "ok": true,
+      "ms": 6.4
+     },
+     "judgment_guard": {
+      "ok": true,
+      "ms": 1785.4
+     },
+     "answer_composer": {
+      "ok": true,
+      "ms": 6886.9
+     }
+    },
+    "llm_calls": [
+     {
+      "model": "gpt-6.2-sol",
+      "operation": "extract",
+      "ok": true,
+      "latency_ms": 2083.6,
+      "cost_usd": 0.0022125
+     },
+     {
+      "model": "gpt-6.2-sol",
+      "operation": "answer",
+      "ok": true,
+      "latency_ms": 5097.4,
+      "cost_usd": 0.0066382
+     },
+     {
+      "model": "gpt-6.2-sol",
+      "operation": "guard",
+      "ok": true,
+      "latency_ms": 1784.8,
+      "cost_usd": 0.001579
+     }
+    ]
+   },
+   {
+    "run": 2,
+    "client_wall_s": 10.39,
+    "answer_source": "llm",
+    "total_ms": 10008.8,
+    "first_card_ms": 3186.2,
+    "answer_ms": 6576.6,
+    "cost_usd": 0.01058,
+    "cost_is_lower_bound": false,
+    "steps": {
+     "condition_extractor": {
+      "ok": true,
+      "ms": 2465.4
+     },
+     "notice_resolver": {
+      "ok": true,
+      "ms": 4.8
+     },
+     "notice_evidence": {
+      "ok": true,
+      "ms": 717.2
+     },
+     "competition": {
+      "ok": true,
+      "ms": 960.3
+     },
+     "data_as_of": {
+      "ok": true,
+      "ms": 6.3
+     },
+     "judgment_guard": {
+      "ok": true,
+      "ms": 1536.7
+     },
+     "answer_composer": {
+      "ok": true,
+      "ms": 6575.7
+     }
+    },
+    "llm_calls": [
+     {
+      "model": "gpt-6.2-sol",
+      "operation": "extract",
+      "ok": true,
+      "latency_ms": 2464.7,
+      "cost_usd": 0.0024825000000000003
+     },
+     {
+      "model": "gpt-6.2-sol",
+      "operation": "answer",
+      "ok": true,
+      "latency_ms": 5035.0,
+      "cost_usd": 0.006538199999999999
+     },
+     {
+      "model": "gpt-6.2-sol",
+      "operation": "guard",
+      "ok": true,
+      "latency_ms": 1536.1,
+      "cost_usd": 0.001559
+     }
+    ]
+   },
+   {
+    "run": 3,
+    "client_wall_s": 10.7,
+    "answer_source": "llm",
+    "total_ms": 10332.1,
+    "first_card_ms": 3069.5,
+    "answer_ms": 6840.2,
+    "cost_usd": 0.010616,
+    "cost_is_lower_bound": false,
+    "steps": {
+     "condition_extractor": {
+      "ok": true,
+      "ms": 2440.7
+     },
+     "notice_resolver": {
+      "ok": true,
+      "ms": 4.9
+     },
+     "notice_evidence": {
+      "ok": true,
+      "ms": 625.3
+     },
+     "competition": {
+      "ok": true,
+      "ms": 1044.8
+     },
+     "data_as_of": {
+      "ok": true,
+      "ms": 6.8
+     },
+     "judgment_guard": {
+      "ok": true,
+      "ms": 1950.9
+     },
+     "answer_composer": {
+      "ok": true,
+      "ms": 6839.3
+     }
+    },
+    "llm_calls": [
+     {
+      "model": "gpt-6.2-sol",
+      "operation": "extract",
+      "ok": true,
+      "latency_ms": 2440.0,
+      "cost_usd": 0.0024825000000000003
+     },
+     {
+      "model": "gpt-6.2-sol",
+      "operation": "answer",
+      "ok": true,
+      "latency_ms": 4884.3,
+      "cost_usd": 0.0063882
+     },
+     {
+      "model": "gpt-6.2-sol",
+      "operation": "guard",
+      "ok": true,
+      "latency_ms": 1950.4,
+      "cost_usd": 0.001745
+     }
+    ]
+   },
+   {
+    "run": 4,
+    "client_wall_s": 10.92,
+    "answer_source": "llm",
+    "total_ms": 10495.4,
+    "first_card_ms": 2922.6,
+    "answer_ms": 7204.0,
+    "cost_usd": 0.01109,
+    "cost_is_lower_bound": false,
+    "steps": {
+     "condition_extractor": {
+      "ok": true,
+      "ms": 2289.2
+     },
+     "notice_resolver": {
+      "ok": true,
+      "ms": 4.2
+     },
+     "notice_evidence": {
+      "ok": true,
+      "ms": 630.0
+     },
+     "competition": {
+      "ok": true,
+      "ms": 995.8
+     },
+     "data_as_of": {
+      "ok": true,
+      "ms": 6.6
+     },
+     "judgment_guard": {
+      "ok": true,
+      "ms": 2177.3
+     },
+     "answer_composer": {
+      "ok": true,
+      "ms": 7203.2
+     }
+    },
+    "llm_calls": [
+     {
+      "model": "gpt-6.2-sol",
+      "operation": "extract",
+      "ok": true,
+      "latency_ms": 2288.5,
+      "cost_usd": 0.0024825000000000003
+     },
+     {
+      "model": "gpt-6.2-sol",
+      "operation": "answer",
+      "ok": true,
+      "latency_ms": 5021.9,
+      "cost_usd": 0.0066382
+     },
+     {
+      "model": "gpt-6.2-sol",
+      "operation": "guard",
+      "ok": true,
+      "latency_ms": 2176.7,
+      "cost_usd": 0.0019690000000000003
+     }
+    ]
+   }
+  ]
+ }
+}
