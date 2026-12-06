@@ -12,6 +12,7 @@ import asyncio
 import json
 import threading
 from contextlib import aclosing
+from dataclasses import replace
 from datetime import date
 from typing import Any
 
@@ -86,6 +87,12 @@ DRAFT = {
             "section": "요약",
             "text": "공고 N-1의 7쪽 Ⅲ-2 항목을 정정공고 v2 문구 기준으로 확인하세요.",
             "citations": [1],
+        },
+        # 통근도 물었다 → 다른 첫머리 바로 다음 문장에 통근 결과 (missing_commute_lead)
+        {
+            "section": "요약",
+            "text": "단지 C-1에서 노선 B1로 정부세종청사까지 갈아타지 않고 갈 수 있습니다.",
+            "citations": [5],
         },
         {"section": "경쟁률", "text": "세종 종합 경쟁률은 5.00대 1입니다.", "citations": [3]},
     ],
@@ -362,6 +369,46 @@ def test_answer_focus_reads_conditions_and_correction_words() -> None:
     household = QueryConditions(household_situations=("맞벌이",))
     focus = answer_focus("정정공고로 바뀐 소득 기준 있어?", household)
     assert focus == AnswerFocus(wants_correction=True, has_household=True)
+
+
+def test_answer_focus_puts_commute_first_only_for_commute_questions() -> None:
+    from housing_rag.agent.graph import answer_focus
+
+    extractor = RuleBasedExtractor()
+    # n015 꼴: 통근만 물음 → 첫 문장이 통근 후보
+    question = "정부세종청사로 출퇴근하기 좋은 세종 단지 알려줘"
+    conditions = extractor.extract(question)
+    assert conditions.wants_commute
+    focus = answer_focus(question, conditions)
+    assert focus.wants_commute and focus.commute_first and not focus.has_supply_types
+
+    # 경쟁률을 섞으면 경쟁률이 먼저(통근은 바로 뒤)
+    mixed = replace(conditions, wants_competition=True)
+    assert not answer_focus(question, mixed).commute_first
+    assert answer_focus(question, mixed).wants_commute
+    # 공고를 가리키면 그 공고 값이 먼저
+    scoped = replace(conditions, notice_ids=("2026000573",))
+    assert not answer_focus(question, scoped).commute_first
+    # 공급 유형을 말하면 통근은 그대로 먼저지만 공고 근거는 줄이지 않는다(has_supply_types)
+    typed = replace(conditions, supply_types=("신혼부부 특별공급",))
+    typed_focus = answer_focus(question, typed)
+    assert typed_focus.commute_first and typed_focus.has_supply_types
+    # 통근을 묻지 않으면 둘 다 거짓
+    assert not answer_focus("세종 경쟁률", QueryConditions(wants_competition=True)).wants_commute
+
+
+async def test_commute_only_question_reaches_llm_with_commute_first_and_no_general_notices() -> (
+    None
+):
+    composer = FakeComposer()
+    await graph(composer).run("정부세종청사로 출퇴근하기 좋은 세종 단지 알려줘")
+    (seen,) = composer.inputs
+    payload = json.loads(seen.prompt_payload())
+    assert payload["asked"]["commute"] == "found" and payload["asked"]["commute_first"] is True
+    # 일반 공고 근거는 빠지고, 정정공고 문구 근거(정정 표시용) 하나만 남는다
+    general = [s for s in seen.sources if s.kind == "notice" and s.topic == "공고 근거"]
+    assert len(general) <= 1 and all(s.notice_version == 2 for s in general)
+    assert any(s.kind == "commute" for s in seen.sources)
 
 
 def test_agent_settings_answer_defaults_fit_function_limit() -> None:

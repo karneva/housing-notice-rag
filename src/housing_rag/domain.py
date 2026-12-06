@@ -330,6 +330,7 @@ class CommuteOption:
     route_no: str | None = field(default=None, compare=False)  # 노선 번호. 예: "B2", "661"
     board_stop_name: str | None = field(default=None, compare=False)  # 승차 정류장 이름
     alight_stop_name: str | None = field(default=None, compare=False)  # 하차 정류장 이름
+    complex_name: str | None = field(default=None, compare=False)  # 단지 이름 (공고의 주택명)
 
 
 @dataclass(frozen=True)
@@ -337,6 +338,9 @@ class CommuteResult:
     destination: str
     options: tuple[CommuteOption, ...]
     childcare_facilities: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    # 직행 후보를 찾아본 단지 수 (통근 그래프에 있는 범위 안 단지). 후보가 없을 때 "몇 곳 중에서
+    # 찾지 못했는지"를 밝히는 데 쓴다. 모르면 None. 결과의 정체성이 아니라 같음 비교에서 뺀다.
+    complexes_checked: int | None = field(default=None, compare=False)
 
 
 # ---------------------------------------------------------------------------

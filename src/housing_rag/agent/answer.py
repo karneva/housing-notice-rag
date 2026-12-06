@@ -54,6 +54,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import re
 import threading
 import time
@@ -69,12 +70,19 @@ from pydantic import BaseModel, Field, ValidationError
 
 from housing_rag.agent.cards import (
     Card,
+    CommuteCandidate,
     CommuteCard,
     CompetitionCard,
     EvidenceItem,
     NoticeChecklistCard,
+    direction_label,
 )
-from housing_rag.agent.conditions import SUPPLY_TYPE_KEYWORDS, uncovered_topics
+from housing_rag.agent.conditions import (
+    OUT_OF_SCOPE_TOPICS,
+    OUT_OF_SCOPE_WORDS,
+    SUPPLY_TYPE_KEYWORDS,
+    uncovered_topics,
+)
 from housing_rag.agent.judgment import is_judgment
 from housing_rag.analytics.competition import REQUESTED_TOTAL_MARK, split_region_only_label
 from housing_rag.domain import CardStatus, DocumentKind
@@ -124,7 +132,12 @@ FALLBACK_MESSAGES: dict[str, str] = {
     "validation_failed": "생성된 답변이 근거 검증을 통과하지 못해 카드의 근거만 정리했습니다.",
     "daily_budget": "오늘 사용량 한도에 도달해 카드의 근거만 정리했습니다.",
     "budget_unavailable": "사용량을 확인하지 못해 카드의 근거만 정리했습니다.",
+    # 범위 밖 주제만 물었고(AnswerInput.scope_only) 답할 근거(공고·경쟁률·통근)가 없다: LLM 없이
+    # 서비스 범위를 안내한 결정적 답. 대체 답변의 일반 안내 줄로는 쓰지 않는다(그 답은 범위 밖
+    # 문장으로 시작한다).
+    "out_of_scope": "청약 공고가 다루지 않는 주제라 서비스 범위를 안내했습니다.",
 }
+SCOPE_ONLY_REASON = "out_of_scope"
 DEFAULT_FALLBACK_MESSAGE = "답변을 생성하지 못해 카드의 근거만 정리했습니다."
 # 공고 근거 카드의 error_type: 질문한 단지 공고가 서비스 데이터에 없다(agent.graph). 대체 답변은
 # 일반 안내 대신 이 카드의 안내를 첫 줄로 쓴다.
@@ -141,18 +154,100 @@ NOT_INDEXED_NEXT_STEP = (
 )
 
 
-def not_indexed_fact(labels: str) -> str:
-    """질문한 단지 공고가 게시본에 없다는 사실 문장 (labels: 공고 이름·ID·공고일 목록)."""
-    named = f"({labels})" if labels else ""
-    return (
-        f"질문하신 단지의 공고{named}는 청약홈 모집공고 목록에는 있지만 이 서비스에 게시된 공고 "
-        "원문 데이터에는 없습니다."
-    )
+_MONTH_DAYS = 365.25 / 12
 
 
-def not_indexed_message(labels: str) -> str:
+def window_span(start: date, end: date) -> str:
+    """게시 공고의 공고일 범위 → '최근 1년(2025.12.05 ~ 2026.12.04)'.
+
+    개월 수는 기간 길이에서 센다(코드에 박지 않는다). 12의 배수면 '년', 한 달이 안 되면 날짜만.
+    """
+    dates = f"{start:%Y.%m.%d} ~ {end:%Y.%m.%d}"
+    months = round(((end - start).days + 1) / _MONTH_DAYS)
+    if months < 1:
+        return dates
+    span = f"최근 {months // 12}년" if months % 12 == 0 else f"최근 {months}개월"
+    return f"{span}({dates})"
+
+
+def not_indexed_fact(
+    labels: str,
+    window: tuple[date, date] | None = None,
+    notice_dates: Sequence[date | None] = (),
+) -> str:
+    """질문한 단지 공고가 게시본에 없다는 사실 문장 (labels: 공고 이름·ID·공고일 목록).
+
+    window: 게시 공고의 공고일 범위(이름 해석기의 indexed_window). 있으면 왜 없는지를 그 기간으로
+    밝힌다. 후보 공고일(notice_dates)이 모두 기간 앞이면 '그보다 앞선 공고', 모두 기간 안이면
+    '기간 안이지만 수집·검증하지 못함', 모두 기간 뒤면 '아직 담지 못함', 섞였거나 모르면 기간만.
+    공고일에서 모집 중인지 같은 추론은 하지 않는다. '데이터에 없습니다'는 늘 쓴다(평가가 본다).
+    """
+    subject = labels or "단지의 공고"
+    if window is None:
+        return (
+            f"질문하신 {subject} 원문은 청약홈 모집공고 목록에는 있지만 이 서비스 데이터에 "
+            "없습니다."
+        )
+    start, end = window
+    head = f"질문하신 {subject} 원문은 이 서비스 데이터에 없습니다."
+    span = window_span(start, end)
+    known = [d for d in notice_dates if d is not None]
+    whole = bool(known) and len(known) == len(notice_dates)
+    if whole and all(d < start for d in known):
+        return (
+            f"{head} 이 서비스는 {span} 모집공고 원문만 담고 있어 그보다 앞선 공고는 원문 근거로 "
+            "답할 수 없습니다."
+        )
+    if whole and all(start <= d <= end for d in known):
+        return (
+            f"{head} 공고일은 이 서비스의 데이터 기간인 {span} 안이지만 원문을 수집·검증하지 "
+            "못했습니다."
+        )
+    if whole and all(d > end for d in known):
+        return (
+            f"{head} 이 서비스는 {span} 모집공고 원문을 담고 있어 그 뒤에 나온 공고는 아직 담지 "
+            "못했습니다."
+        )
+    return f"{head} 이 서비스는 {span} 모집공고 원문을 담고 있습니다."
+
+
+def not_indexed_message(
+    labels: str,
+    window: tuple[date, date] | None = None,
+    notice_dates: Sequence[date | None] = (),
+) -> str:
     """공고 근거 카드의 안내 (사실 문장 + 대신 답하지 않는다는 문장)."""
-    return f"{not_indexed_fact(labels)} {NOT_INDEXED_POLICY}"
+    return f"{not_indexed_fact(labels, window, notice_dates)} {NOT_INDEXED_POLICY}"
+
+
+# 청약 공고가 다루지 않는 주제(conditions.OUT_OF_SCOPE_TOPICS)를 물었을 때의 결정적 근거·문장
+SCOPE_CHECK_TITLE = "서비스 범위"
+SCOPE_SERVICE_TEXT = "이 서비스는 청약 모집·정정공고 원문, 경쟁률, 통근 경로를 안내합니다."
+SCOPE_NEXT_STEP = (
+    "청약 일정·신청 자격·공급 세대수·분양가처럼 공고에 적힌 내용을 물어 주시면 원문 근거로 "
+    "안내합니다."
+)
+# 범위 밖 주제를 밝힌 문장 ('다루지 않·제공하지 않'). 주제 낱말(OUT_OF_SCOPE_WORDS)도 함께 본다.
+SCOPE_LEAD = re.compile(r"다루지\s*않|제공하지\s*않|안내하지\s*않")
+
+
+def scope_lead_sentence(topics: Sequence[str]) -> str:
+    """'관리비 금액은 청약 공고가 다루지 않는 정보라 이 서비스에서는 제공하지 않습니다.'"""
+    subject = _topic_subject(", ".join(topics))
+    return f"{subject} 청약 공고가 다루지 않는 정보라 이 서비스에서는 제공하지 않습니다."
+
+
+def scope_check_source(sid: int, topics: Sequence[str]) -> AnswerCitation:
+    """범위 밖 주제의 '서비스 범위' 근거 (결정적, kind=data). 범위 밖 첫 문장이 인용한다."""
+    return AnswerCitation(
+        id=sid,
+        kind="data",
+        title=SCOPE_CHECK_TITLE,
+        text=(
+            f"{SCOPE_CHECK_TITLE} | {SCOPE_SERVICE_TEXT} 질문이 물은 "
+            f"{_topic_subject(', '.join(topics))} 청약 공고가 다루지 않는 정보입니다."
+        ),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -268,21 +363,54 @@ class AnswerInput:
     # 질문이 물었는데 근거 글에 그 주제의 낱말이 없는 주제 (conditions.uncovered_topics). 있으면
     # 답변 첫 문장이 '공고 근거에서 찾지 못했다'를 먼저 밝힌다(validate_draft의 missing_gap_lead).
     asked_uncovered: tuple[str, ...] = ()
+    # 질문이 물은, 청약 공고가 다루지 않는 주제 중 근거 글에 그 낱말이 없는 것
+    # (conditions.OUT_OF_SCOPE_TOPICS). 있으면 '서비스 범위' 근거(SCOPE_CHECK_TITLE)를 싣고 답변이
+    # '공고가 다루지 않는 정보라 제공하지 않는다'를 밝힌다(validate_draft의 missing_scope_lead).
+    # scope_only: 범위 밖 주제만 물었다 → 그 문장이 첫 줄이다(missing_scope_lead 창 1). 답할 근거가
+    # 없을 때만 LLM 없이 결정적으로 답하고(compose_answer), 근거가 있으면 LLM이 첫 문장에 그것을
+    # 밝힌 뒤 질문의 나머지에 답한다: 범위 밖 판정은 정규식이라 범위 안 질문을 잘못 잡을 수 있어
+    # 근거가 있는 답을 버리지 않는다.
+    asked_out_of_scope: tuple[str, ...] = ()
+    scope_only: bool = False
     # 질문한 공고의 경쟁률을 물었을 때 그 공고의 공고별 경쟁률 줄이 근거에 있는가
     # ('found' | 'missing' | None = 묻지 않음·경쟁률 카드 없음, trim_prompt_sources)
     asked_notice_competition: str | None = None
+    # 통근 카드 결과로 만든 첫머리 근거 (build_answer_input): 후보가 있으면 '통근 후보 요약'
+    # (kind=commute), 결과 없음·일시 실패면 '통근 후보 조회 결과'(kind=data)의 번호.
+    # commute_lead_lines: 그 근거 글의 문장들 (대체 답변·결정적 재작성이 그대로 옮긴다).
+    # commute_lead_citations: 그 문장마다 달 근거 번호 (첫머리 근거 + 후보 근거).
+    # commute_state: 'found' | 'empty' | 'failed' | None (통근 카드 없음·되묻기)
+    commute_lead: int | None = None
+    commute_lead_lines: tuple[str, ...] = ()
+    commute_lead_citations: tuple[tuple[int, ...], ...] = ()
+    commute_state: str | None = None
+    # 질문이 통근을 물었는가(with_asked, AnswerFocus.wants_commute)와 통근이 첫 문장인가
+    # (commute_first: 경쟁률·자격·공고 지정·근거에 없는 주제·정정 내용을 함께 묻지 않음).
+    # commute_asked가 거짓이면(초점을 모름) 통근 첫머리 검사(missing_commute_lead)를 걸지 않는다.
+    commute_asked: bool = False
+    commute_first: bool = False
+    # LLM 입력의 카드 to_confirm에서 뺄 줄 (trim_prompt_sources). 통근만 물은 질문에 '관심
+    # 공급 유형을 알려 주시면…' 같은 공고 좁히기 요청이 missing_info로 번지지 않게 한다.
+    # 화면 카드는 그대로.
+    prompt_hidden_to_confirm: frozenset[str] = frozenset()
 
     def for_prompt(self) -> AnswerInput:
         """LLM이 보는 입력: 제외한 근거를 뺀 사본. 근거 번호는 바꾸지 않는다.
 
         정정 여부(has_correction)는 전체 근거 기준을 그대로 넘긴다.
         """
-        if not self.prompt_excluded:
+        if not self.prompt_excluded and not self.prompt_hidden_to_confirm:
             return self
+        hidden = self.prompt_hidden_to_confirm
         return replace(
             self,
             sources=tuple(s for s in self.sources if s.id not in self.prompt_excluded),
+            cards=tuple(
+                replace(c, to_confirm=tuple(t for t in c.to_confirm if t not in hidden))
+                for c in self.cards
+            ),
             prompt_excluded=frozenset(),
+            prompt_hidden_to_confirm=frozenset(),
             correction_on_cards=self.has_correction,
             hidden_correction_history=self._excluded_history(),
         )
@@ -303,7 +431,9 @@ class AnswerInput:
             self.asked_notice
             or self.asked_form == ELIGIBILITY_FORM
             or bool(self.asked_uncovered)
+            or bool(self.asked_out_of_scope)
             or self.asked_notice_competition is not None
+            or (self.commute_asked and self.commute_state is not None)
         )
 
     @property
@@ -339,7 +469,9 @@ class AnswerInput:
                     "title": c.title,
                     "status": c.status.value,
                     "message": c.message,
-                    "to_confirm": list(c.to_confirm),
+                    "to_confirm": [
+                        t for t in c.to_confirm if t not in self.prompt_hidden_to_confirm
+                    ],
                 }
                 for c in self.cards
             ],
@@ -357,8 +489,14 @@ class AnswerInput:
             }
             if self.asked_uncovered:
                 asked["uncovered_topics"] = list(self.asked_uncovered)
+            if self.asked_out_of_scope:
+                asked["out_of_scope_topics"] = list(self.asked_out_of_scope)
+                asked["out_of_scope_first"] = self.scope_only
             if self.asked_notice_competition is not None:
                 asked["notice_competition"] = self.asked_notice_competition
+            if self.commute_asked and self.commute_state is not None:
+                asked["commute"] = self.commute_state
+                asked["commute_first"] = self.commute_first
             payload["asked"] = asked
         return json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
 
@@ -982,29 +1120,165 @@ def _where(regions: tuple[str, ...]) -> str:
     return regions[0] if len(regions) == 1 else "전국"
 
 
+COMMUTE_LEAD_TITLE = "통근 후보 요약"
+# 통근 카드가 결과 없음·일시 실패일 때 그 결과를 옮긴 근거 (kind=data). '찾지 못했습니다' 첫 문장이
+# 인용한다(EVIDENCE_RESULT_TITLE과 같은 쓰임).
+COMMUTE_RESULT_TITLE = "통근 후보 조회 결과"
+MAX_COMMUTE_LEAD_GROUPS = 4  # 통근 요약 첫 문장에 직접 쓰는 후보 묶음 수 상한 (나머지는 '외 N곳')
+# TAGO 노선·정류장 ID 꼴 (SJB293000188, CJB270000634). 답변 문장에 나오면 commute_id_leak.
+TAGO_ID = re.compile(r"(?<![A-Za-z0-9])[A-Z]{3}\d{9}(?!\d)")
+
+
+def _complex_label(c: CommuteCandidate) -> str:
+    """단지 표시: 이름이 있으면 '<이름>(공고 <ID>)', 없으면(데모 그래프) '단지 <ID>'."""
+    return f"{c.complex_name}(공고 {c.complex_id})" if c.complex_name else f"단지 {c.complex_id}"
+
+
+def _route_body(c: CommuteCandidate) -> str:
+    """후보 한 줄의 경로 부분. 노선 번호·정류장 이름으로 쓴 카드 요약(summary)을 그대로 쓴다.
+
+    요약이 없으면(이전 카드) 이름, 그것도 없으면 ID로 만든다. 직선거리 후보는 거리만 쓴다.
+    """
+    if c.distance_kind == "straight_line":
+        meters = "미상" if c.distance_m is None else f"{round(c.distance_m)}m"
+        return f"직선거리 {meters} (정류소 순서 자료 없음, 직행 여부 미확인)"
+    if c.summary:
+        return c.summary
+    route = f"{c.route_no}번" if c.route_no else f"노선 {c.route_id}"
+    label = direction_label(c.direction)
+    if label:
+        route = f"{route}({label})"
+    board = c.board_stop_name or c.board_stop_id
+    alight = c.alight_stop_name or c.alight_stop_id
+    return f"{route} {board} 승차 → {alight} 하차"
+
+
 def _commute_sources(card: CommuteCard, next_id: Callable[[], int]) -> list[AnswerCitation]:
+    """통근 후보마다 근거 하나. 단지 이름·노선 번호·정류장 이름으로 쓴다(TAGO ID는 이름이
+    없을 때만).
+
+    LLM은 근거 글을 그대로 옮기므로 글에 ID가 있으면 답변에도 ID가 나온다.
+    """
     sources: list[AnswerCitation] = []
     if card.status is not CardStatus.OK:
         return sources
     for c in card.candidates[:MAX_COMMUTE_SOURCES]:
-        if c.distance_kind == "straight_line":
-            meters = "미상" if c.distance_m is None else f"{round(c.distance_m)}m"
-            body = f"직선거리 {meters} (정류소 순서 자료 없음, 직행 여부 미확인)"
-        else:
-            body = (
-                f"노선 {c.route_id} {c.direction} | 승차 {c.board_stop_id}(순서 {c.board_seq})"
-                f" → 하차 {c.alight_stop_id}(순서 {c.alight_seq})"
-            )
-        text = f"통근 후보 단지 {c.complex_id} | {body} | 통근지 {card.destination or '미상'}"
+        text = (
+            f"통근 후보 | {_complex_label(c)} | {_route_body(c)} | "
+            f"통근지 {card.destination or '미상'}"
+        )
         facilities = (card.childcare_facilities or {}).get(c.complex_id)
         if facilities:
             text += f" | 돌봄 시설: {', '.join(facilities)}"
-        sources.append(
-            AnswerCitation(
-                id=next_id(), kind="commute", title=f"통근 · 단지 {c.complex_id}", text=text
-            )
-        )
+        title = f"통근 · {c.complex_name}" if c.complex_name else f"통근 · 단지 {c.complex_id}"
+        sources.append(AnswerCitation(id=next_id(), kind="commute", title=title, text=text))
     return sources
+
+
+def _merge_names(names: Sequence[str]) -> str:
+    """같은 경로 후보 단지 이름을 한 덩이로. 이름 앞뒤가 같고 가운데만 짧게 다르면 묶는다.
+
+    ['세종 번암리 리치빌 1차', '… 2차', '… 3차'] → '세종 번암리 리치빌 1·2·3차'.
+    가운데가 숫자(차수·단지 번호)일 때만 묶는다: '세종 리첸시아'·'세종 리더스'처럼 낱말 중간에서
+    갈리는 이름을 '세종 리첸시아·더스'로 잘라 잇지 않는다. 같은 이름은 한 번만 쓴다. 아니면 쉼표로
+    잇는다.
+    """
+    names = list(dict.fromkeys(names))
+    if len(names) < 2:
+        return names[0] if names else ""
+    prefix = os.path.commonprefix(names)
+    # 숫자 중간에서 갈리지 않게: '리치빌 1차'·'리치빌 10차'의 공통 접두 '리치빌 1'은 '리치빌 '로.
+    prefix = prefix.rstrip("0123456789")
+    rest = [n[len(prefix) :] for n in names]
+    suffix = os.path.commonprefix([r[::-1] for r in rest])[::-1]
+    suffix = suffix.lstrip("0123456789")
+    middles = [r[: len(r) - len(suffix)] for r in rest]
+    if prefix and all(_MERGEABLE_MIDDLE.fullmatch(m) for m in middles):
+        return f"{prefix}{'·'.join(middles)}{suffix}"
+    return ", ".join(names)
+
+
+# 묶을 수 있는 이름 가운데: 차수·단지 번호 (예: '1', '12', '3-1')
+_MERGEABLE_MIDDLE = re.compile(r"\d{1,3}(?:-\d{1,2})?")
+
+
+def _lead_key(c: CommuteCandidate) -> tuple[str, ...]:
+    """요약 문장에서 한 덩이로 묶는 열쇠: 같은 노선(번호)이면 같은 덩이. 직선거리 후보는 단지마다.
+
+    승하차 정류장은 후보별 통근 근거에 있으므로 요약에는 노선 번호만 쓴다.
+    """
+    if c.distance_kind == "straight_line":
+        return ("straight_line", c.complex_id)
+    return ("route", c.route_no or c.route_id or "")
+
+
+def commute_lead_lines(
+    card: CommuteCard, ids: Sequence[int]
+) -> tuple[tuple[str, ...], tuple[tuple[int, ...], ...]]:
+    """통근 후보 요약 문장들과 문장마다 인용할 후보 근거 번호 (결정적, 카드 값만).
+
+    ids: card.candidates 앞에서부터 _commute_sources가 매긴 근거 번호. 같은 노선 후보는 한 덩이로
+    묶는다(리치빌 1·2·3차가 같은 경로라 세 번 쓰지 않는다).
+    """
+    destination = card.destination or "통근지"
+    groups: dict[tuple[str, ...], list[tuple[CommuteCandidate, int]]] = {}
+    for c, sid in zip(card.candidates, ids, strict=False):
+        groups.setdefault(_lead_key(c), []).append((c, sid))
+    routed: list[str] = []
+    routed_ids: list[int] = []
+    straight: list[str] = []
+    straight_ids: list[int] = []
+    for members in groups.values():
+        first = members[0][0]
+        names = _merge_names([c.complex_name or f"단지 {c.complex_id}" for c, _ in members])
+        if first.distance_kind == "straight_line":
+            meters = "거리 미상" if first.distance_m is None else f"{round(first.distance_m)}m"
+            straight.append(f"{names}(직선거리 {meters})")
+            straight_ids.extend(sid for _, sid in members)
+            continue
+        route = f"{first.route_no}번" if first.route_no else f"노선 {first.route_id}"
+        routed.append(f"{names}({route})")
+        routed_ids.extend(sid for _, sid in members)
+    lines: list[str] = []
+    cites: list[tuple[int, ...]] = []
+    for items, sids, head in (
+        (routed, routed_ids, f"{destination}까지 갈아타지 않고 가는 버스가 있는 후보 단지는 "),
+        (
+            straight,
+            straight_ids,
+            "정류소 순서 자료가 없어 직행 여부는 확인하지 못했고, 직선거리로 본 후보 단지는 ",
+        ),
+    ):
+        if not items:
+            continue
+        shown = ", ".join(items[:MAX_COMMUTE_LEAD_GROUPS])
+        more = len(items) - MAX_COMMUTE_LEAD_GROUPS
+        if more > 0:
+            shown += f" 외 {more}곳"
+        lines.append(f"{head}{shown}입니다.")
+        cites.append(tuple(dict.fromkeys(sids)))
+    return tuple(lines), tuple(cites)
+
+
+def commute_result_line(card: CommuteCard) -> str | None:
+    """통근 카드가 결과 없음·일시 실패일 때의 결과 문장 (결정적). 그 밖이면 None.
+
+    결과 없음은 찾아본 단지 범위를 함께 밝힌다: 통근 그래프에 있는 단지는 일부뿐이라 '없다'가
+    '세종 전체에 없다'로 읽히지 않게 한다.
+    """
+    destination = card.destination or "통근지"
+    if card.status is CardStatus.EMPTY:
+        scope = (
+            f"통근 노선 자료가 있는 단지 {card.complexes_checked}곳 중에서"
+            if card.complexes_checked
+            else "통근 노선 자료가 있는 단지 중에서"
+        )
+        return (
+            f"{scope} {destination}까지 갈아타지 않고 가는 버스가 있는 후보 단지를 찾지 못했습니다."
+        )
+    if card.status is CardStatus.TEMPORARY_FAILURE:
+        return f"{destination} 통근 경로를 일시적으로 조회하지 못해 후보 단지를 찾지 못했습니다."
+    return None
 
 
 def build_answer_input(cards: Sequence[Card], data_as_of: date | None) -> AnswerInput:
@@ -1021,6 +1295,9 @@ def build_answer_input(cards: Sequence[Card], data_as_of: date | None) -> Answer
     lead_ids: tuple[tuple[int, ...], ...] = ()
     lead_citations: tuple[tuple[int, ...], ...] = ()
     lead_requirements: tuple[LeadRequirement, ...] = ()
+    commute_state: str | None = None
+    commute_lines: tuple[str, ...] = ()
+    commute_ids: tuple[tuple[int, ...], ...] = ()
     for card in cards:
         to_confirm: tuple[str, ...] = ()
         if isinstance(card, NoticeChecklistCard):
@@ -1068,7 +1345,16 @@ def build_answer_input(cards: Sequence[Card], data_as_of: date | None) -> Answer
                 lead_lines, lead_ids = block.lead_lines, block.lead_ids
                 lead_requirements = block.requirements
         elif isinstance(card, CommuteCard):
-            sources.extend(_commute_sources(card, next_id))
+            found = _commute_sources(card, next_id)
+            sources.extend(found)
+            if commute_state is not None:
+                pass  # 통근 카드는 하나다. 혹시 둘이면 첫 카드로만 첫머리 근거를 만든다
+            elif found:
+                commute_state = "found"
+                commute_lines, commute_ids = commute_lead_lines(card, [s.id for s in found])
+            elif (line := commute_result_line(card)) is not None:
+                commute_state = "empty" if card.status is CardStatus.EMPTY else "failed"
+                commute_lines, commute_ids = (line,), ((),)
         notes.append(
             CardStatusNote(
                 card.kind, card.title, card.status, card.message, to_confirm, card.error_type
@@ -1099,6 +1385,23 @@ def build_answer_input(cards: Sequence[Card], data_as_of: date | None) -> Answer
             )
         )
         lead_citations = tuple((competition_lead, *ids) for ids in lead_ids)
+    commute_lead: int | None = None
+    commute_citations: tuple[tuple[int, ...], ...] = ()
+    if commute_lines:
+        # 통근 후보 요약(후보가 있을 때, kind=commute)이나 조회 결과(없음·실패, kind=data)도 맨 끝
+        # 번호로 싣는다. 통근을 물은 답변의 첫 문장(commute_first)이 인용할 근거다.
+        commute_lead = next_id()
+        found_lead = commute_state == "found"
+        title = COMMUTE_LEAD_TITLE if found_lead else COMMUTE_RESULT_TITLE
+        sources.append(
+            AnswerCitation(
+                id=commute_lead,
+                kind="commute" if found_lead else "data",
+                title=title,
+                text=f"{title} | " + " ".join(commute_lines),
+            )
+        )
+        commute_citations = tuple((commute_lead, *ids) for ids in commute_ids)
     return AnswerInput(
         tuple(sources),
         tuple(notes),
@@ -1108,6 +1411,10 @@ def build_answer_input(cards: Sequence[Card], data_as_of: date | None) -> Answer
         competition_lead_lines=lead_lines,
         competition_lead_citations=lead_citations,
         lead_requirements=lead_requirements,
+        commute_lead=commute_lead,
+        commute_lead_lines=commute_lines,
+        commute_lead_citations=commute_citations,
+        commute_state=commute_state,
     )
 
 
@@ -1134,6 +1441,16 @@ class AnswerFocus:
     # conditions.asked_gap_topics: 공고가 흔히 다루지 않는 주제(정책 대출 금리, 향후 분양 계획 …)
     asked_gap_topics: tuple[str, ...] = ()
     notice_ids: tuple[str, ...] = ()  # 질문이 가리킨 공고 (QueryConditions.notice_ids)
+    # 통근을 물었다 (QueryConditions.wants_commute). commute_first: 통근이 질문의 요지라 답변 첫
+    # 문장을 통근 후보로 시작한다 — 경쟁률·자격 여부·공고 지정·공고가 다루지 않는 주제·정정 내용을
+    # 함께 묻지 않았을 때만 (그때는 그 첫 문장 규칙이 먼저고 통근은 바로 뒤에 온다).
+    wants_commute: bool = False
+    commute_first: bool = False
+    has_supply_types: bool = False  # 공급 유형을 말했다 (QueryConditions.supply_types)
+    # asked_gap_topics에 든 청약 공고가 다루지 않는 주제(conditions.OUT_OF_SCOPE_TOPICS)만 물었다:
+    # 공고 사실 주제·다른 근거에 없는 주제·경쟁률·통근·자격·정정·공급 유형·공고 지정을 함께 말하지
+    # 않았다.
+    scope_only: bool = False
 
 
 ELIGIBILITY_FORM = "eligibility"
@@ -1145,15 +1462,25 @@ def with_asked(answer_input: AnswerInput, focus: AnswerFocus) -> AnswerInput:
     - 질문한 공고 안 근거로 답할 때: 주제 이름·주택형·공급 유형·질문 꼴.
     - 자격·당첨 여부를 물었을 때(공고를 정하지 않아도): 질문 꼴 'eligibility'와 공급 유형.
     - 공고가 흔히 다루지 않는 주제를 물었는데 근거 글에 그 낱말이 없을 때: uncovered_topics.
+      그중 청약 공고가 아예 다루지 않는 주제(conditions.OUT_OF_SCOPE_TOPICS)는 따로
+      out_of_scope_topics로 싣는다.
     - 질문한 공고의 경쟁률을 물었을 때(자격 질문 말고): 그 공고의 공고별 경쟁률 줄이 근거에
       있는지(notice_competition).
+    - 통근을 물었을 때: 통근 카드 결과('found' | 'empty' | 'failed')와 통근이 첫 문장인지
+      (commute_first).
     찾지 못한 것(주제·그 공고의 경쟁률 줄)은 대조 결과를 data 근거(GAP_CHECK_TITLE)로 덧붙인다:
-    '찾지 못했습니다' 첫 문장이 인용할 근거다(대체 답변도 같은 근거를 인용한다).
+    '찾지 못했습니다' 첫 문장이 인용할 근거다(대체 답변도 같은 근거를 인용한다). 범위 밖 주제는
+    '서비스 범위' data 근거(SCOPE_CHECK_TITLE)로 덧붙인다: '공고가 다루지 않는 정보라 제공하지
+    않습니다' 문장이 인용한다.
     """
+    if focus.wants_commute:
+        answer_input = replace(answer_input, commute_asked=True, commute_first=focus.commute_first)
     notices = [s for s in answer_input.sources if s.kind == "notice"]
-    uncovered = uncovered_topics(focus.asked_gap_topics, [s.text for s in notices])
+    missing_topics = uncovered_topics(focus.asked_gap_topics, [s.text for s in notices])
+    out_of_scope = tuple(t for t in missing_topics if t in OUT_OF_SCOPE_TOPICS)
+    uncovered = tuple(t for t in missing_topics if t not in OUT_OF_SCOPE_TOPICS)
     eligibility = focus.asked_form == ELIGIBILITY_FORM
-    if not (focus.notice_scoped or eligibility or uncovered):
+    if not (focus.notice_scoped or eligibility or uncovered or out_of_scope):
         return answer_input
     asked_notices = set(focus.notice_ids) if focus.notice_scoped else set()
     notice_competition: str | None = None
@@ -1174,6 +1501,9 @@ def with_asked(answer_input: AnswerInput, focus: AnswerFocus) -> AnswerInput:
     if gaps:
         next_id = max((s.id for s in sources), default=0) + 1
         sources = (*sources, gap_check_source(next_id, gaps, len(notices)))
+    if out_of_scope:
+        next_id = max((s.id for s in sources), default=0) + 1
+        sources = (*sources, scope_check_source(next_id, out_of_scope))
     return replace(
         answer_input,
         sources=sources,
@@ -1183,6 +1513,12 @@ def with_asked(answer_input: AnswerInput, focus: AnswerFocus) -> AnswerInput:
         asked_form=focus.asked_form,
         asked_supply_types=focus.asked_supply_types,
         asked_uncovered=uncovered,
+        asked_out_of_scope=out_of_scope,
+        # 범위 밖으로 물은 주제 중 하나라도 공고 원문에 있으면(예: 월 관리비 금액) 그 답을 써야
+        # 하므로 결정적 거절(scope_only)로 끝내지 않는다.
+        scope_only=focus.scope_only
+        and bool(out_of_scope)
+        and set(out_of_scope) == set(focus.asked_gap_topics),
         asked_notice_competition=notice_competition,
     )
 
@@ -1211,9 +1547,20 @@ def gap_check_id(answer_input: AnswerInput) -> int | None:
     )
 
 
+def scope_check_id(answer_input: AnswerInput) -> int | None:
+    return next(
+        (s.id for s in answer_input.sources if s.kind == "data" and s.title == SCOPE_CHECK_TITLE),
+        None,
+    )
+
+
 DEFAULT_COMPETITION_NOTICE_LIMIT = 2
 # 질문 글로 찾은 일반 공고 근거의 주제 (agent.graph.GENERAL_TOPIC). 경쟁률 질문에서 줄이는 대상.
 GENERAL_NOTICE_TOPIC = "공고 근거"
+# 공고 근거 카드의 to_confirm 중 공고를 좁히는 요청 (agent.graph.checklist_to_confirm이 쓴다).
+# 통근만 물은 질문의 LLM 입력에서는 뺀다(trim_prompt_sources): 답에 엉뚱한 요청이 붙지 않게.
+REGION_HINT = "관심 지역을 알려 주시면 해당 지역 공고 근거로 좁혀 드립니다."
+SUPPLY_TYPE_HINT = "관심 공급 유형(예: 신혼부부 특별공급)을 알려 주시면 해당 조항을 찾아 드립니다."
 
 
 def trim_prompt_sources(
@@ -1236,6 +1583,10 @@ def trim_prompt_sources(
     3. 경쟁률을 물었고 가구 조건이 없으면 일반 공고 근거(주제 '공고 근거')는 앞에서
        competition_notice_limit개만 남긴다 (0이면 제한 없음). 소득·증빙, 자격 질문의 신청 자격
        조항, 정정 전후 대조 근거는 줄이지 않는다.
+    4. 통근만 물었고(focus.commute_first) 공급 유형·가구 조건이 없으면 일반 공고 근거(주제
+       '공고 근거')를 모두 뺀다: 통근 후보와 상관없는 공고 문구가 LLM 입력 앞자리를 차지해 첫
+       문장을 공고 안내로 끌고 가지 않게. 공고 카드의 공고 좁히기 요청(REGION_HINT,
+       SUPPLY_TYPE_HINT)도 LLM 입력의 to_confirm에서 뺀다. 화면 카드와 인용 칩은 그대로다.
     빼고 나서 답할 근거(데이터 기준일 말고)가 없으면 아무것도 빼지 않는다.
 
     정정: 검증은 전체 근거의 정정 여부로 '정정' 표시를 요구하므로(AnswerInput.correction_on_cards),
@@ -1248,6 +1599,12 @@ def trim_prompt_sources(
     cap_notices = (
         focus.wants_competition and not focus.has_household and competition_notice_limit > 0
     )
+    commute_only = (
+        focus.commute_first
+        and answer_input.commute_state is not None
+        and not focus.has_supply_types
+        and not focus.has_household
+    )
     excluded: set[int] = set()
     general_kept = 0
     asked_notices = set(focus.notice_ids) if focus.notice_scoped else set()
@@ -1256,21 +1613,28 @@ def trim_prompt_sources(
             s.kind == "competition" and s.notice_id is not None and s.notice_id not in asked_notices
         )
         unasked_history = s.kind == "correction" and not focus.wants_correction
-        if per_notice_ratio or unasked_history:
+        general = s.kind == "notice" and s.topic == GENERAL_NOTICE_TOPIC
+        if per_notice_ratio or unasked_history or (general and commute_only):
             excluded.add(s.id)
-        elif s.kind == "notice" and cap_notices and s.topic == GENERAL_NOTICE_TOPIC:
+        elif general and cap_notices:
             general_kept += 1
             if general_kept > competition_notice_limit:
                 excluded.add(s.id)
+    hidden_hints = frozenset({REGION_HINT, SUPPLY_TYPE_HINT}) if commute_only else frozenset()
     if not any(s.kind != "data" and s.id not in excluded for s in answer_input.sources):
-        return answer_input
+        # 근거는 빼지 않는다(통근 후보 없음 + 일반 공고 근거뿐). 공고 좁히기 요청만 뺀다.
+        return replace(answer_input, prompt_hidden_to_confirm=hidden_hints)
     kept_marks = any(marks_correction(s) for s in answer_input.sources if s.id not in excluded)
     if answer_input.has_correction and not kept_marks:
         hidden = [s for s in answer_input.sources if s.id in excluded and marks_correction(s)]
         keep = next((s for s in hidden if s.kind == "notice"), hidden[0] if hidden else None)
         if keep is not None:
             excluded.discard(keep.id)
-    return replace(answer_input, prompt_excluded=frozenset(excluded))
+    return replace(
+        answer_input,
+        prompt_excluded=frozenset(excluded),
+        prompt_hidden_to_confirm=hidden_hints,
+    )
 
 
 # trim_prompt_sources가 정정 이력을 뺐을 때 LLM 입력(prompt_payload의 note)에 싣는 안내.
@@ -1304,8 +1668,8 @@ ANSWER_INSTRUCTIONS = (  # 고정 지시문: 요청마다 같아야 프롬프트
     "- sources: 번호(id)를 붙인 근거 목록. kind는 n"
     "otice(공고 원문 인용), correction(정정 이력), "
     "competition(경쟁률 수치), competition_not"
-    "e(경쟁률 참고·제외), commute(통근 후보), data(데"
-    "이터 기준일).\n"
+    "e(경쟁률 참고·제외), commute(통근 후보·통근 후보 요약), data(데"
+    "이터 기준일·조회 결과).\n"
     "- cards: 카드별 상태(status: ok, empty, n"
     "eeds_info, temporary_failure)와 안내 문구"
     "(message), 추가 확인 항목(to_confirm).\n"
@@ -1318,9 +1682,12 @@ ANSWER_INSTRUCTIONS = (  # 고정 지시문: 요청마다 같아야 프롬프트
     "notice source는 그 공고 원문에서 찾은 것), 물은 주제 이름(topics)·주택형(housing_types)·"
     "공급 유형(supply_types)·질문 꼴(form: value=값을 물음, yes_no=그런지 아닌지를 물음, "
     "eligibility=사용자 본인이 신청·당첨될 수 있는지를 물음, null=모름), uncovered_topics(물었지만 "
-    "sources 원문에 없는 주제), notice_competition(found=질문한 공고의 공고별 경쟁률 source가 "
+    "sources 원문에 없는 주제), out_of_scope_topics(청약 공고가 다루지 않아 이 서비스가 제공하지 "
+    "않는 주제: 관리비 금액·시세·전월세 시세·집값 전망·학군 등), "
+    "notice_competition(found=질문한 공고의 공고별 경쟁률 source가 "
     "있음, "
-    "missing=없음).\n"
+    "missing=없음), commute(found=통근 후보가 있음, empty=후보를 찾지 못함, failed=조회 실패), "
+    "commute_first(true면 통근이 질문의 요지).\n"
     "질문 원문은 주어지지 않는다. 이 자료만으로 한국어 답변을 JSO"
     "N 스키마에 맞춰 쓴다.\n"
     "\n"
@@ -1395,10 +1762,22 @@ ANSWER_INSTRUCTIONS = (  # 고정 지시문: 요청마다 같아야 프롬프트
     "인용한다. 이어서 요약에 적힌 대로 어느 지역이 높은지(같으면 같다고, 표본 단서 포함) 쓴다. "
     "비교 가능한 공고가 없는 지역은 그렇다고 밝히고 그 지역과의 높낮이는 쓰지 않는다. 한 지역의 "
     "값을 다른 지역 이름으로 쓰지 않고, 지역 값을 더하거나 평균하지 않는다.\n"
+    "8-2. 통근. asked.commute_first가 true면 사용자는 통근 후보를 물었다. 답변 첫 문장(section "
+    "'요약')은 '통근 후보 요약' source처럼 통근지까지 갈아타지 않고 가는 버스가 있는 후보 단지를 "
+    "단지 이름·노선 번호와 함께 말하고, 그 요약 source와 후보 commute source를 함께 인용한다. "
+    "asked.commute가 empty면 첫 문장에서 '<통근지>까지 갈아타지 않고 가는 버스가 있는 후보 단지를 "
+    "찾지 못했습니다'처럼 찾지 못했다고 밝히고, '통근 후보 조회 결과' data source에 적힌 확인한 "
+    "단지 범위도 함께 쓴다(그 source 인용). failed면 첫 문장에서 통근 경로를 조회하지 못했다고 "
+    "밝힌다. 공고 확인 항목은 그 뒤 1~2문장이다. asked.commute_first가 false인데 asked.commute가 "
+    "있으면 다른 첫 문장 규칙(13, 12, 11, 8, 10)의 문장 바로 다음 문장에서 통근 결과를 같은 "
+    "방식으로 말한다. commute source를 옮길 때는 단지 이름·노선 번호·정류장 이름을 쓰고 영문+숫자 "
+    "ID(예: SJB293000188)는 쓰지 않는다(source에 이름 없이 ID만 있을 때만 그 ID를 쓴다).\n"
     "9. 짧게, 물은 것만. 카드 자료를 모두 옮기지 않는다. 카드 종류가 질문 의도다: 경쟁률 비교 "
     "요약 source가 있으면 경쟁률을, commute source가 있으면 통근 후보를, 소득·증빙 공고 근거가 "
-    "있으면 소득·증빙을 물은 것이므로 그 내용을 각각 한 문장 이상 반드시 쓰고 요약에서 먼저 "
-    "말한다. 그 밖의 확인 항목은 가장 관련 있는 공고 항목 1~2문장, 정정은 정정 표시가 필요한 "
+    "있으면 소득·증빙을 물은 것이므로 그 내용을 각각 한 문장 이상 반드시 쓰고 요약에 넣는다. "
+    "어느 것을 첫 문장에 쓸지는 규칙 13 > 12 > 11 > 8 > 10 > 8-2 순서로 정하고, 해당 규칙이 "
+    "없을 때만 소득·증빙을 먼저 말한다. 그 밖의 확인 항목은 가장 관련 있는 공고 항목 1~2문장, "
+    "정정은 정정 표시가 필요한 "
     "경우 한 문장으로 줄인다. 같은 수치·같은 내용을 두 번 쓰지 않는다(요약에서 말한 경쟁률을 "
     "경쟁률 section에서 되풀이하지 않는다). 공고별 경쟁률을 하나씩 나열하지 않는다. "
     "missing_info는 빠진 정보가 있을 때만 한두 줄로 쓴다.\n"
@@ -1440,6 +1819,14 @@ ANSWER_INSTRUCTIONS = (  # 고정 지시문: 요청마다 같아야 프롬프트
     "찾지 못했다고 밝히고, 지역 집계 경쟁률은 그 공고만의 값이 아니라고 밝혀 쓴다. found면 첫 "
     "문장에서 질문한 공고의 공고별 competition source 값(공급 세대·접수 건수·경쟁률)을 그대로 "
     "옮긴다(규칙 9의 공고별 나열 금지의 예외).\n"
+    "12-1. 서비스 범위 밖. asked.out_of_scope_topics가 있으면 그 주제는 청약 공고가 다루지 않는 "
+    "정보다. 그 주제를 '<주제>은(는) 청약 공고가 다루지 않는 정보라 이 서비스에서는 제공하지 "
+    "않습니다'처럼 한 문장으로 밝히고 title이 '서비스 범위'인 data source를 인용한다. 이 문장은 "
+    "다른 첫 문장 규칙(13, 12, 11, 8, 10)의 문장 바로 다음, 요약 둘째 문장에 쓴다(규칙 8-2의 "
+    "통근 결과 문장이 있으면 그다음). asked.out_of_scope_first가 참이면 이 문장이 첫 문장이고, "
+    "질문의 나머지 부분에 sources가 답하면 그 내용을 이어 쓴다(sources에 없는 내용은 쓰지 "
+    "않는다). 추정치·"
+    "일반 상식·외부 출처로 그 주제를 채우지 않는다.\n"
     "13. 자격·당첨 여부 질문. asked.form이 eligibility면 사용자는 본인이 그 공급 유형"
     "(asked.supply_types)에 신청·당첨될 수 있는지 물었다. 결론(된다·안 된다·가능성)은 쓰지 않는다"
     "(규칙 1). 첫 문장(section '요약')은 '<공급 유형>은 공고 기준 A, B, C를 확인해야 합니다'처럼 "
@@ -1465,8 +1852,11 @@ ANSWER_INSTRUCTIONS = (  # 고정 지시문: 요청마다 같아야 프롬프트
     "- 요약은 1~3문장이다. asked.form이 eligibility면 확인 항목으로(규칙 13), "
     "asked.uncovered_topics가 있으면 찾지 못했다는 말로(규칙 12), 변경전 문구 source가 있으면 바뀐 "
     "내용으로(규칙 11) 시작한다. 그 밖에 경쟁률 비교 요약 source가 있으면 경쟁률을 직접 말하고"
-    "(규칙 8), asked.notice가 true면 질문한 공고 원문의 값으로 직접 답하고(규칙 10), 둘 다 없으면 "
-    "어떤 공고의 어떤 항목을 확인하면 되는지 말한다. 요약 문장도 근거 번호를 단다.\n"
+    "(규칙 8), asked.notice가 true면 질문한 공고 원문의 값으로 직접 답하고(규칙 10), "
+    "asked.commute_first가 true면 통근 후보(또는 찾지 못했다는 말)로 시작하고(규칙 8-2), 모두 "
+    "없으면 어떤 공고의 어떤 항목을 확인하면 되는지 말한다. asked.out_of_scope_topics가 있으면 "
+    "그 첫 문장 바로 다음에 제공하지 않는다는 문장을 둔다(규칙 12-1). 요약 문장도 근거 번호를 "
+    "단다.\n"
     "- 문장은 존댓말 평서문이고 한 문장에 한 가지 사실만 담는다. "
     "전체 3~7문장.\n"
     "- 공고 문구는 짧게 요약하고 공고번호와 쪽, 항목을 함께 쓴다."
@@ -1873,6 +2263,8 @@ def validate_draft(
                     period_needed.add(i)
         if is_judgment(bare, addressed_default=addressed_default):
             add("eligibility_judgment")
+        if _leaked_ids(bare, answer_input):
+            add("commute_id_leak")
         # 변경전(정정 전) 값이 든 근거를 인용한 문장은 그 값이 변경전임을 밝힌다. 변경전에만 있는
         # 값(주택형 짝)은 값마다 바로 앞(또는 바로 뒤 괄호)에 변경전 표시가 있어야 한다.
         if any(is_before_source(by_id[i]) for i in known) and not has_before_mark(bare):
@@ -1895,6 +2287,8 @@ def validate_draft(
     for item in draft.missing_info:
         if is_judgment(item, addressed_default=addressed_default):
             add("eligibility_judgment")
+        if _leaked_ids(item, answer_input):
+            add("commute_id_leak")
         if not all(is_grounded(t, every_number) for t in _numbers(item)):
             add("ungrounded_number")
         if before_table is not None:
@@ -1936,7 +2330,153 @@ def validate_draft(
         and not any(by_id[i].kind == "notice" for i in set(first.citations) & by_id.keys())
     ):
         add("missing_checklist_lead")
+    if commute_lead_missing(draft, answer_input):
+        add("missing_commute_lead")
+    if scope_lead_missing(draft, answer_input):
+        add("missing_scope_lead")
     return problems
+
+
+def _leaked_ids(text: str, answer_input: AnswerInput) -> bool:
+    """TAGO 노선·정류장 ID 꼴이 글에 있고, 그 ID가 근거 글에 없는가 (commute_id_leak).
+
+    통근 근거 글은 단지 이름·노선 번호·정류장 이름으로 쓰고 ID는 이름이 없을 때만 싣는다. 그러니
+    근거에 없는 ID는 답변이 이름 대신 ID를 지어 쓴 것이다.
+    """
+    found = TAGO_ID.findall(text)
+    if not found:
+        return False
+    return any(not any(t in s.text for s in answer_input.sources) for t in found)
+
+
+def commute_window(answer_input: AnswerInput) -> int:
+    """섞인 질문에서 통근 문장이 와야 하는 첫 문장 수: 다른 첫머리가 차지하는 문장 수 + 1.
+
+    경쟁률 비교 요약이 있으면 그 문장 수, 그 밖의 첫 문장 규칙(자격·근거에 없는 주제·정정 전후·
+    공고 지정)은 한 문장으로 본다. 둘 다 걸리면(예: 근거에 없는 주제 + 경쟁률) 그 첫 문장이 경쟁률
+    요약보다 먼저 온다(규칙 13 > 12 > 11 > 8 > 10, 대체 답변의 _fallback_front 줄도 같다).
+    """
+    lead_ids = answer_input.source_ids
+    if answer_input.competition_lead is not None and answer_input.competition_lead in lead_ids:
+        other = 1 if _other_lead_asked(answer_input) else 0
+        return other + max(len(answer_input.competition_lead_lines), 1) + 1
+    return 2
+
+
+def _other_lead_asked(answer_input: AnswerInput) -> bool:
+    """경쟁률 말고 다른 첫 문장 규칙(자격 13·근거에 없는 주제 12·정정 전후 11·공고 지정 10)이
+    걸리는가 (commute_window)."""
+    return (
+        bool(answer_input.asked_uncovered)
+        or answer_input.asked_notice_competition == "missing"
+        or answer_input.asked_form == ELIGIBILITY_FORM
+        or answer_input.asked_notice
+        or any(is_before_source(s) for s in answer_input.sources)
+    )
+
+
+def _commute_ids(answer_input: AnswerInput) -> frozenset[int]:
+    """통근 첫머리로 치는 근거: 통근 후보 근거(kind=commute)와 통근 후보 조회 결과 근거."""
+    return frozenset(
+        s.id
+        for s in answer_input.sources
+        if s.kind == "commute" or s.id == answer_input.commute_lead
+    )
+
+
+def _states_commute(sentence: DraftSentence, ids: frozenset[int], state: str | None) -> bool:
+    """이 문장이 통근 결과를 말하는가: 통근 근거를 인용하고, 결과 없음이면 '찾지 못했다'를
+    밝힌다."""
+    if not set(sentence.citations) & ids:
+        return False
+    return state != "empty" or GAP_LEAD.search(_MARKER.sub("", sentence.text)) is not None
+
+
+def commute_lead_missing(draft: AnswerDraft, answer_input: AnswerInput) -> bool:
+    """통근을 물은 답변이 첫머리에서 통근 결과를 말하지 않았는가 (missing_commute_lead).
+
+    - commute_first(통근이 요지): 첫 문장이 통근 근거를 인용한다. 결과 없음이면 첫 문장이
+      '찾지 못했다'를 밝힌다(GAP_LEAD).
+    - 섞인 질문(경쟁률·자격 등이 먼저): 첫 commute_window 문장 안에 그런 문장이 있다.
+    질문 초점을 모르거나(commute_asked 거짓) 통근 첫머리 근거가 없으면(되묻기) 걸지 않는다.
+    """
+    if not answer_input.commute_asked or not draft.sentences:
+        return False
+    if answer_input.commute_lead not in answer_input.source_ids:
+        return False
+    ids = _commute_ids(answer_input)
+    state = answer_input.commute_state
+    window = 1 if answer_input.commute_first else commute_window(answer_input)
+    return not any(_states_commute(s, ids, state) for s in draft.sentences[:window])
+
+
+def scope_window(answer_input: AnswerInput) -> int:
+    """범위 밖 문장이 와야 하는 첫 문장 수. 범위 밖만 물었으면 1(첫 문장), 섞인 질문이면 다른
+    첫머리(commute_window와 같은 셈) 바로 다음, 통근 결과 문장이 그 자리에 오면 그 뒤."""
+    if answer_input.scope_only:
+        return 1
+    window = commute_window(answer_input)
+    if answer_input.commute_asked and answer_input.commute_lead in answer_input.source_ids:
+        window += max(len(answer_input.commute_lead_lines), 1)
+    return window
+
+
+def _states_scope(sentence: DraftSentence, sid: int, topics: Sequence[str]) -> bool:
+    """이 문장이 범위 밖 주제를 밝히는가: '서비스 범위' 근거를 인용하고, '다루지 않·제공하지
+    않'과 그 주제 낱말이 있다."""
+    if sid not in sentence.citations:
+        return False
+    bare = _MARKER.sub("", sentence.text)
+    if SCOPE_LEAD.search(bare) is None:
+        return False
+    return any(w.search(bare) for t in topics if (w := OUT_OF_SCOPE_WORDS.get(t)) is not None)
+
+
+def scope_lead_missing(draft: AnswerDraft, answer_input: AnswerInput) -> bool:
+    """범위 밖 주제를 물은 답변이 첫머리에서 그것을 밝히지 않았는가 (missing_scope_lead).
+
+    범위 밖만 물었으면(scope_only) 첫 문장, 섞인 질문이면 첫 scope_window 문장 안에 '서비스 범위'
+    근거를 인용해 '<주제>은 청약 공고가 다루지 않는 정보라 제공하지 않습니다'를 밝힌 문장이 있다.
+    """
+    if not answer_input.asked_out_of_scope or not draft.sentences:
+        return False
+    sid = scope_check_id(answer_input)
+    if sid is None:
+        return False
+    topics = answer_input.asked_out_of_scope
+    window = scope_window(answer_input)
+    return not any(_states_scope(s, sid, topics) for s in draft.sentences[:window])
+
+
+def repair_scope_lead(draft: AnswerDraft, answer_input: AnswerInput) -> AnswerDraft:
+    """범위 밖 문장을 제자리(scope_window의 끝)로 옮기거나, 없으면 결정적 문장을 넣는다.
+
+    결과는 다시 validate_draft와 판정 검사를 받는다.
+    """
+    if not scope_lead_missing(draft, answer_input):
+        return draft
+    sid = scope_check_id(answer_input)
+    assert sid is not None  # scope_lead_missing이 확인했다
+    topics = answer_input.asked_out_of_scope
+    sentences = list(draft.sentences)
+    if answer_input.scope_only:
+        at = 0
+    else:
+        summary_end = next(
+            (n for n, x in enumerate(sentences) if x.section != "요약"), len(sentences)
+        )
+        at = max(1, min(scope_window(answer_input) - 1, summary_end))
+    moved = next(
+        (n for n, x in enumerate(sentences) if n >= at and _states_scope(x, sid, topics)), None
+    )
+    if moved is not None:
+        line = sentences.pop(moved).model_copy(update={"section": "요약"})
+    else:
+        line = DraftSentence(section="요약", text=scope_lead_sentence(topics), citations=[sid])
+    at = min(at, len(sentences))
+    return AnswerDraft(
+        sentences=[*sentences[:at], line, *sentences[at:]], missing_info=list(draft.missing_info)
+    )
 
 
 # 변경전 값임을 밝히는 표시 (eval.answer_checks.BEFORE_MARK와 같은 낱말에서 '최초·잘못'처럼 다른
@@ -2194,8 +2734,62 @@ GAP_LEAD = re.compile(
 )
 
 
-# 대체 답변 대신 고칠 수 있는 문제: 정정 표시만 빠진 초안 (repair_correction_labels)
-REPAIRABLE = frozenset({"missing_correction_label", "missing_change_label"})
+# 대체 답변 대신 고칠 수 있는 문제: 정정 표시만 빠진 초안 (repair_correction_labels),
+# 통근 결과가 첫머리에 없는 초안 (repair_commute_lead), 범위 밖 문장이 제자리에 없는 초안
+# (repair_scope_lead)
+REPAIRABLE = frozenset(
+    {
+        "missing_correction_label",
+        "missing_change_label",
+        "missing_commute_lead",
+        "missing_scope_lead",
+    }
+)
+
+
+def repair_commute_lead(draft: AnswerDraft, answer_input: AnswerInput) -> AnswerDraft:
+    """통근 결과 문장을 첫머리 자리로 옮긴다 (결정적, missing_commute_lead).
+
+    자리: commute_first면 맨 앞, 섞인 질문이면 다른 첫머리 문장들 바로 뒤(commute_window 안).
+    - 통근 결과를 말한 문장(_states_commute)이 뒤에 있으면 그 문장을 옮기고 section을 '요약'으로.
+    - 없으면 통근 첫머리 근거 글의 문장(commute_lead_lines)을 그대로 넣는다. 근거 글을 옮기므로
+      숫자·번호 검증을 통과한다.
+    결과는 다시 validate_draft와 판정 검사를 받는다.
+    """
+    if not commute_lead_missing(draft, answer_input):
+        return draft
+    ids = _commute_ids(answer_input)
+    state = answer_input.commute_state
+    sentences = list(draft.sentences)
+    if answer_input.commute_first:
+        at = 0
+    else:
+        # 다른 첫머리 문장들 바로 뒤. 요약이 그보다 일찍 끝나면 요약 끝(화면에서 요약이 한 번만
+        # 나오게).
+        window = commute_window(answer_input)
+        summary_end = next(
+            (n for n, x in enumerate(sentences) if x.section != "요약"), len(sentences)
+        )
+        at = max(1, min(window - 1, summary_end))
+    moved = next(
+        (n for n, x in enumerate(sentences) if n >= at and _states_commute(x, ids, state)), None
+    )
+    if moved is not None:
+        lines = [sentences.pop(moved).model_copy(update={"section": "요약"})]
+    else:
+        cites = answer_input.commute_lead_citations
+        lines = [
+            DraftSentence(
+                section="요약",
+                text=line,
+                citations=list(cites[i]) if i < len(cites) else [answer_input.commute_lead or 0],
+            )
+            for i, line in enumerate(answer_input.commute_lead_lines)
+        ]
+    at = min(at, len(sentences))
+    return AnswerDraft(
+        sentences=[*sentences[:at], *lines, *sentences[at:]], missing_info=list(draft.missing_info)
+    )
 
 
 def repair_correction_labels(draft: AnswerDraft, answer_input: AnswerInput) -> AnswerDraft:
@@ -2568,7 +3162,21 @@ def fallback_answer(
     3. 자격·당첨 여부 질문(asked_form 'eligibility'): 판정 대신 아래 공고 항목에서 기준을 확인하라는
        줄 (신청 자격 근거 인용). 대체 사유 안내는 추가 정보로 옮긴다.
     4. 그 밖: 경쟁률 비교 요약(경쟁률을 물음) → 대체 사유 안내.
+    통근 첫머리(통근 후보 요약·조회 결과 문장): commute_first면 맨 앞(위 1~4보다 먼저), 통근을
+    함께 물었으면 위 첫 줄들과 경쟁률 비교 요약 바로 뒤, 질문 초점을 모르면 통근 section 첫 줄.
+    범위 밖 주제(asked_out_of_scope): 그것만 물었고 답할 근거가 없으면 '제공하지 않습니다' 줄이
+    첫 줄이고 공고 목록 대조(질문한 공고가 데이터에 없음) 줄이 둘째 줄이다(_scope_only_answer).
+    그것만 물었는데 근거가 있으면 그 줄을 맨 앞에 두고 근거 줄을 그대로 싣는다. 섞인 질문이면
+    위 첫 줄들(통근 첫머리 포함) 바로 뒤에 둔다.
     """
+    if (
+        answer_input.scope_only
+        and not answer_input.has_evidence
+        and scope_check_id(answer_input) is not None
+    ):
+        # 범위 밖만 물었고 답할 근거도 없다: 범위 밖 안내 한 줄(+공고 목록 대조). 근거가 있으면
+        # (LLM 실패·한도·과부하) 아래 일반 대체 답변이 근거 줄을 싣고 범위 밖 줄을 맨 앞에 둔다.
+        return _scope_only_answer(answer_input, reason, problems)
     family = reason.split(":", 1)[0]
     intro = FALLBACK_MESSAGES.get(family, DEFAULT_FALLBACK_MESSAGE)
     sentences: list[dict[str, Any]] = []
@@ -2598,11 +3206,15 @@ def fallback_answer(
             sentences.append({"section": "정정", "text": s.text, "citations": [s.id]})
         elif s.kind in ("competition", "competition_note"):
             sentences.append({"section": "경쟁률", "text": s.text, "citations": [s.id]})
+        elif s.id == answer_input.commute_lead:
+            continue  # 통근 첫머리 근거는 아래에서 문장(commute_lead_lines)으로 싣는다
         elif s.kind == "commute":
             sentences.append({"section": "통근", "text": s.text, "citations": [s.id]})
         elif s.kind == "data" and s.title == CATALOG_CHECK_TITLE:
             # 질문한 단지 공고가 데이터에 없다는 대조 결과가 이 답의 요지다 → 요약 첫 줄로.
             sentences.append({"section": "요약", "text": s.text, "citations": [s.id]})
+        elif s.kind == "data" and s.title == SCOPE_CHECK_TITLE:
+            continue  # 범위 밖 근거는 아래에서 '제공하지 않습니다' 문장으로 싣는다
         elif s.kind == "data":
             sentences.append({"section": "기타", "text": s.text, "citations": [s.id]})
     order = list(SECTION_ORDER)
@@ -2630,7 +3242,44 @@ def fallback_answer(
         ]
         sentences = lead_lines + sentences
     front = _fallback_front(answer_input, first_notice)
-    sentences = front + sentences
+    cites = answer_input.commute_lead_citations
+    commute = [
+        {
+            "section": "요약",
+            "text": line,
+            "citations": list(cites[i]) if i < len(cites) else [answer_input.commute_lead],
+        }
+        for i, line in enumerate(answer_input.commute_lead_lines)
+        if answer_input.commute_lead is not None
+    ]
+    # 첫 줄이 인용한 '물은 내용 대조' 근거는 '기타'에 원문 그대로 한 번 더 싣지 않는다.
+    gap_id = gap_check_id(answer_input)
+    if gap_id is not None and any(gap_id in d["citations"] for d in front):
+        sentences = [d for d in sentences if d["citations"] != [gap_id]]
+    lead_count = len(answer_input.competition_lead_lines) if lead is not None else 0
+    if answer_input.commute_first:
+        sentences = commute + front + sentences
+        head = len(commute) + len(front)
+    elif answer_input.commute_asked:
+        sentences = front + sentences[:lead_count] + commute + sentences[lead_count:]
+        head = len(front) + lead_count + len(commute)
+    else:
+        at = next((n for n, d in enumerate(sentences) if d["section"] == "통근"), None)
+        if at is None:
+            at = next(
+                (n for n, d in enumerate(sentences) if d["section"] == "기타"), len(sentences)
+            )
+        for d in commute:
+            d["section"] = "통근"
+        sentences = front + sentences[:at] + commute + sentences[at:]
+        head = len(front) + lead_count
+    scope_id = scope_check_id(answer_input)
+    if scope_id is not None and answer_input.asked_out_of_scope:
+        # 범위 밖만 물었으면(scope_only, 근거는 있음) 맨 앞. 섞인 질문이면 범위 안 답(첫 줄들)
+        # 바로 뒤에 '제공하지 않습니다' 줄, 첫 줄이 없으면 둘째 줄.
+        at = 0 if answer_input.scope_only else min(max(head, 1), len(sentences))
+        line = scope_lead_sentence(answer_input.asked_out_of_scope)
+        sentences.insert(at, {"section": "요약", "text": line, "citations": [scope_id]})
     missing: list[str] = []
     not_indexed = False
     for c in answer_input.cards:
@@ -2646,6 +3295,43 @@ def fallback_answer(
     elif first_notice is None or eligibility:
         missing.insert(0, intro)
     draft = {"sentences": sentences, "missing_info": list(dict.fromkeys(missing))}
+    return ComposedAnswer(
+        source="fallback",
+        reason=reason,
+        problems=list(problems),
+        text=render_draft(draft),
+        sentences=[AnswerSentence(**s) for s in sentences],
+        missing_info=draft["missing_info"],
+        citations=list(answer_input.sources),
+        data_as_of=answer_input.data_as_of,
+    )
+
+
+def _scope_only_answer(
+    answer_input: AnswerInput, reason: str, problems: Sequence[str]
+) -> ComposedAnswer:
+    """범위 밖 주제만 물은 질문의 결정적 답 (LLM 없음).
+
+    첫 줄: '<주제>은 청약 공고가 다루지 않는 정보라 이 서비스에서는 제공하지 않습니다.'('서비스
+    범위' 근거 인용). 질문한 공고가 데이터에 없으면(공고 목록 대조) 그 사실 문장이 둘째 줄이다.
+    공고 항목 안내·대체 사유·공고 좁히기 요청은 싣지 않는다(물은 것과 상관없다). 추가 정보는 다음
+    할 일(SCOPE_NEXT_STEP) 한 줄. 외부 출처는 안내하지 않는다.
+    """
+    scope_id = scope_check_id(answer_input)
+    assert scope_id is not None  # fallback_answer가 확인했다
+    sentences: list[dict[str, Any]] = [
+        {
+            "section": "요약",
+            "text": scope_lead_sentence(answer_input.asked_out_of_scope),
+            "citations": [scope_id],
+        }
+    ]
+    sentences.extend(
+        {"section": "요약", "text": s.text, "citations": [s.id]}
+        for s in answer_input.sources
+        if s.kind == "data" and s.title == CATALOG_CHECK_TITLE
+    )
+    draft = {"sentences": sentences, "missing_info": [SCOPE_NEXT_STEP]}
     return ComposedAnswer(
         source="fallback",
         reason=reason,
@@ -2771,6 +3457,9 @@ async def compose_answer(
     대체 답변과 최종 답변의 인용 목록(citations)은 전체 근거를 쓴다.
     """
     if not answer_input.has_evidence:
+        if answer_input.scope_only:
+            # 범위 밖 주제만 물었고 답할 근거가 없다: 답은 '제공하지 않는다'로 정해져 있다.
+            return fallback_answer(answer_input, SCOPE_ONLY_REASON)
         return fallback_answer(answer_input, "no_sources")
     if guard is not None and guard.blocks_answers:
         return fallback_answer(answer_input, "guard_unavailable", [GUARD_UNAVAILABLE_PROBLEM])
@@ -2806,8 +3495,11 @@ async def compose_answer(
     addressed_default = guard.regex_addressed_default if guard is not None else True
     problems = validate_draft(draft, prompt_input, addressed_default=addressed_default)
     if problems and set(problems) <= REPAIRABLE:
-        # 정정 표시만 빠졌으면 근거 머리글의 표기를 옮긴 문장을 덧붙이고 다시 검증한다.
-        repaired = repair_correction_labels(draft, prompt_input)
+        # 통근 결과가 첫머리에 없으면 그 문장을 앞으로 옮기고(없으면 근거 글을 넣고), 정정 표시만
+        # 빠졌으면 근거 머리글의 표기를 옮긴 문장을 덧붙인 뒤 다시 검증한다.
+        repaired = repair_commute_lead(draft, prompt_input)
+        repaired = repair_scope_lead(repaired, prompt_input)
+        repaired = repair_correction_labels(repaired, prompt_input)
         again = validate_draft(repaired, prompt_input, addressed_default=addressed_default)
         if not again:
             draft, problems = repaired, again

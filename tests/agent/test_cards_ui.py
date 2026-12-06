@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -247,6 +248,20 @@ async def test_page_shows_route_number_and_stop_names_not_tago_ids(tmp_path: Pat
     text = "\n".join(lines)
     assert "661번(전구간) 한솔동 승차 → 정부세종청사남측 하차, 6정류장" in text
     assert "SJB" not in text
+
+
+async def test_page_shows_complex_name_instead_of_id(tmp_path: Path) -> None:
+    named = replace(NAMED, complex_name="한솔마을 1단지")
+    cards = await _cards(_service(), FakeCommuteTool(CommuteResult("정부세종청사", (named,))))
+    lines = _render(tmp_path, cards)["commute"]
+    text = "\n".join(lines)
+    assert "한솔마을 1단지" in text and "공고 C-101" in text
+    assert "단지 C-101" not in text
+    # 이름이 없으면 ID로 대신한다
+    plain = _render(
+        tmp_path, await _cards(_service(), FakeCommuteTool(CommuteResult("정부세종청사", (NAMED,))))
+    )["commute"]
+    assert "단지 C-101" in "\n".join(plain)
 
 
 async def test_page_falls_back_to_ids_for_candidates_without_summary(tmp_path: Path) -> None:

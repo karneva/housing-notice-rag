@@ -119,6 +119,96 @@ def test_repository_maps_records_and_sets_transaction_timeout():
     assert len(tx.calls) == 1  # 결과가 있으면 순서 데이터 확인 쿼리는 필요 없다
 
 
+def test_repository_reads_complex_name_but_compares_without_it():
+    named = {**RECORD, "complex_name": "가락마을6단지 중흥S-클래스 프라디움", "route_no": 52}
+    tx = FakeTx({DIRECT_ROUTE_QUERY: [named]})
+    repo = Neo4jCommuteRepository(FakeDriver(FakeSession(tx=tx)), timeout_s=1)
+    (opt,) = repo.find_direct_options("정부세종청사")
+    assert opt.complex_name == "가락마을6단지 중흥S-클래스 프라디움"
+    assert opt.route_no == "52"
+    # 이름은 경로의 정체성이 아니다: 이름 없는 기준 구현 결과와 같은 후보로 본다
+    assert opt == CommuteOption("C1", "R1", "상행", "S2", "S4", 2, 4, "route")
+    # 이름이 없거나 빈 값이면 None
+    (bare,) = Neo4jCommuteRepository(
+        FakeDriver(FakeSession(tx=FakeTx({DIRECT_ROUTE_QUERY: [{**RECORD, "complex_name": " "}]}))),
+        timeout_s=1,
+    ).find_direct_options("정부세종청사")
+    assert bare.complex_name is None
+
+
+def test_route_queries_return_complex_name():
+    from housing_rag.analytics.commute_cypher import DIRECT_ROUTE_OPTIONS_QUERY
+
+    for query in (DIRECT_ROUTE_QUERY, DIRECT_ROUTE_OPTIONS_QUERY):
+        assert "c.name AS complex_name" in query
+
+
+def test_count_complexes_reads_region_scope_and_swallows_errors():
+    from housing_rag.analytics.commute_cypher import COMPLEX_COUNT_QUERY
+
+    tx = FakeTx({COMPLEX_COUNT_QUERY: [{"complexes": 5}]})
+    repo = Neo4jCommuteRepository(FakeDriver(FakeSession(tx=tx)), timeout_s=1)
+    assert repo.count_complexes(region="세종") == 5
+    assert tx.calls[0] == (COMPLEX_COUNT_QUERY, {"region": "세종", "complex_ids": None})
+    err = FakeNeo4jError("Neo.ClientError.Statement.SyntaxError")
+    failing = Neo4jCommuteRepository(FakeDriver(FakeSession(tx=FakeTx(error=err))), timeout_s=1)
+    assert failing.count_complexes(region="세종") is None
+
+
+def test_count_query_counts_only_complexes_with_nearby_stops():
+    from housing_rag.analytics.commute_cypher import COMPLEX_COUNT_QUERY
+
+    q = " ".join(COMPLEX_COUNT_QUERY.split())
+    # 안내 문구가 '통근 노선 자료가 있는 단지 N곳'이라 정류장(NEAR)이 없는 단지는 세지 않는다
+    assert "MATCH (c:Complex)-[:NEAR]->(:Stop)" in q
+    assert "count(DISTINCT c)" in q
+    assert set(re.findall(r"\$(\w+)", q)) == {"region", "complex_ids"}
+
+
+def test_counted_lookup_counts_in_the_same_transaction_only_when_empty():
+    from housing_rag.analytics.commute_cypher import COMPLEX_COUNT_QUERY
+
+    tx = FakeTx(
+        {
+            STOP_ORDER_AVAILABLE_QUERY: [{"available": 1}],
+            COMPLEX_COUNT_QUERY: [{"complexes": 5}],
+        }
+    )
+    session = FakeSession(tx=tx)
+    repo = Neo4jCommuteRepository(FakeDriver(session), timeout_s=1)
+    assert repo.find_direct_options_counted("정부세종청사", region="세종") == ([], 5)
+    # 직행·순서 확인·단지 수가 한 트랜잭션(같은 서버 제한 시간) 안에서 돈다
+    assert [c[0] for c in tx.calls] == [
+        DIRECT_ROUTE_QUERY,
+        STOP_ORDER_AVAILABLE_QUERY,
+        COMPLEX_COUNT_QUERY,
+    ]
+    assert tx.calls[2][1] == {"region": "세종", "complex_ids": None}
+    # 후보가 있으면 세지 않는다
+    found = FakeTx({DIRECT_ROUTE_QUERY: [RECORD]})
+    repo = Neo4jCommuteRepository(FakeDriver(FakeSession(tx=found)), timeout_s=1)
+    options, checked = repo.find_direct_options_counted("정부세종청사")
+    assert len(options) == 1 and checked is None and len(found.calls) == 1
+
+
+def test_counted_lookup_keeps_the_empty_result_when_only_counting_fails():
+    from housing_rag.analytics.commute_cypher import COMPLEX_COUNT_QUERY
+
+    class CountFails(FakeTx):
+        def run(self, query, params):
+            if query == COMPLEX_COUNT_QUERY:
+                raise FakeNeo4jError(
+                    "Neo.ClientError.Transaction.TransactionTimedOutClientConfiguration"
+                )
+            return super().run(query, params)
+
+    tx = CountFails({STOP_ORDER_AVAILABLE_QUERY: [{"available": 1}]})
+    repo = Neo4jCommuteRepository(FakeDriver(FakeSession(tx=tx)), timeout_s=1)
+    # 단지 수 세기는 안내용 보조 조회: 시간 초과여도 '결과 없음'은 일시 실패로 바뀌지 않는다
+    assert repo.find_direct_options_counted("정부세종청사", region="세종") == ([], None)
+    assert repo.find_direct_options("정부세종청사", region="세종") == []
+
+
 def test_server_transaction_timeout_becomes_commute_timeout():
     err = FakeNeo4jError("Neo.ClientError.Transaction.TransactionTimedOutClientConfiguration")
     repo = Neo4jCommuteRepository(FakeDriver(FakeSession(tx=FakeTx(error=err))), timeout_s=0.5)

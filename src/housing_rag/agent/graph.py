@@ -47,6 +47,8 @@ from housing_rag.agent.answer import (
     DEFAULT_COMPETITION_NOTICE_LIMIT,
     ELIGIBILITY_FORM,
     NOTICE_NOT_INDEXED,
+    REGION_HINT,
+    SUPPLY_TYPE_HINT,
     AnswerBulkhead,
     AnswerComposer,
     AnswerFocus,
@@ -82,6 +84,7 @@ from housing_rag.agent.cards import (
     without_group_lines,
 )
 from housing_rag.agent.conditions import (
+    OUT_OF_SCOPE_TOPICS,
     ConditionExtractor,
     RuleBasedExtractor,
     apply_overrides,
@@ -90,6 +93,8 @@ from housing_rag.agent.conditions import (
     asked_housing_types,
     asked_topics,
     asks_eligibility,
+    asks_for_notices,
+    in_scope_topics,
     is_income_situation,
     qualification_query_terms,
     situation_topic,
@@ -542,17 +547,44 @@ def answer_focus(question: str, conditions: QueryConditions) -> AnswerFocus:
         form: str | None = ELIGIBILITY_FORM
     else:
         form = asked_form(question) if scoped and not household else None
+    wants_correction = wants_correction_text(question)
+    gap_topics = asked_gap_topics(question, notice_scoped=scoped)
+    # 통근이 첫 문장: 다른 첫 문장 규칙(자격 13 > 근거에 없는 주제 12 > 정정 전후 11 > 경쟁률 8 >
+    # 공고 지정 10)이 걸리는 질문이 아닐 때만. 섞인 질문은 그 규칙이 먼저고 통근은 바로 뒤다.
+    commute_first = conditions.wants_commute and not (
+        conditions.wants_competition or eligibility or scoped or gap_topics or wants_correction
+    )
+    # 청약 공고가 다루지 않는 주제(관리비 금액·시세 …)만 물었으면 첫 문장이 '제공하지 않는다'다
+    # (답할 근거가 없으면 LLM 없이 결정적 답, 있으면 LLM이 그 뒤에 근거로 답한다). 공고 사실
+    # 주제·공고 찾기 요청·다른 근거에 없는 주제·경쟁률·통근·자격·정정·공급 유형·공고 지정을 함께
+    # 말했으면 섞인 질문이다(범위 안 답이 먼저, 범위 밖 문장은 그 뒤).
+    out_of_scope = [t for t in gap_topics if t in OUT_OF_SCOPE_TOPICS]
+    scope_only = bool(out_of_scope) and not (
+        len(out_of_scope) < len(gap_topics)
+        or in_scope_topics(question)
+        or asks_for_notices(question)
+        or conditions.wants_competition
+        or conditions.wants_commute
+        or conditions.supply_types
+        or scoped
+        or eligibility
+        or wants_correction
+    )
     return AnswerFocus(
         wants_competition=conditions.wants_competition,
-        wants_correction=wants_correction_text(question),
+        wants_correction=wants_correction,
         has_household=household,
         notice_scoped=scoped,
         asked_topics=asked_topics(question) if scoped else (),
         asked_housing_types=asked_housing_types(question) if scoped else (),
         asked_form=form,
         asked_supply_types=tuple(conditions.supply_types) if scoped or eligibility else (),
-        asked_gap_topics=asked_gap_topics(question, notice_scoped=scoped),
+        asked_gap_topics=gap_topics,
         notice_ids=tuple(conditions.notice_ids),
+        wants_commute=conditions.wants_commute,
+        commute_first=commute_first,
+        has_supply_types=bool(conditions.supply_types),
+        scope_only=scope_only,
     )
 
 
@@ -1010,9 +1042,11 @@ class AskGraph:
         answer_ms: float | None = None
         skip = llm_skip_reason()
         if self.composer is not None and skip is not None:
-            # 하루 비용 상한 등: LLM 답변·판정 검사 없이 카드만으로 정리한다.
+            # 하루 비용 상한 등: LLM 답변·판정 검사 없이 카드만으로 정리한다. 물은 것(근거에 없는
+            # 주제·범위 밖 주제·자격 질문·통근)의 첫 줄은 LLM 경로와 같게 with_asked로 싣는다.
             answer_started = time.perf_counter()
-            answer = fallback_answer(build_answer_input(cards, data_as_of), skip)
+            focus = answer_focus(question, state["conditions"])
+            answer = fallback_answer(with_asked(build_answer_input(cards, data_as_of), focus), skip)
             answer_ms = round((time.perf_counter() - answer_started) * 1000, 1)
             tools_called.append(_record(TOOL_ANSWER, answer_started, ok=False, error_type=skip))
             emit(AnswerFinalEvent(answer))
@@ -1116,6 +1150,8 @@ class AskGraph:
             )
         started = time.perf_counter()
         if not answer_input.has_evidence:
+            # LLM을 부르지 않는 결정적 답(근거 없음, 범위 밖 주제만 물었으면 서비스 범위 안내):
+            # 격벽·기록 없이.
             answer = await compose_answer(
                 composer, answer_input, timeout_s=self._settings.answer_timeout_s
             )
@@ -1242,16 +1278,42 @@ class AskGraph:
         remaining = deadline - time.monotonic() - self._settings.budget_margin_s
         return max(base, min(self._settings.evidence_cold_timeout_s, remaining))
 
+    async def _indexed_window(self) -> tuple[date, date] | None:
+        """게시 공고의 공고일 범위 (이름 해석기의 선택 메서드 indexed_window(), prewarm처럼).
+
+        domain.NoticeResolver 계약은 바꾸지 않는다: 메서드가 없거나, 실패·시간 초과이거나, 날짜 두
+        개(앞 ≤ 뒤)가 아니면 None이고 안내는 기간 없이 쓴다. 해석기 목록 캐시를 읽으므로 보통 바로
+        돌아온다(캐시가 만료됐으면 게시 여부를 다시 읽는다).
+        """
+        get = getattr(self._resolver, "indexed_window", None)
+        if not callable(get):
+            return None
+        try:
+            window = await asyncio.wait_for(
+                asyncio.to_thread(get), timeout=self._settings.tool_timeout_s
+            )
+        except Exception:  # noqa: BLE001 - 기간을 모르면 기간 없이 안내한다
+            return None
+        if (
+            isinstance(window, tuple)
+            and len(window) == 2
+            and all(isinstance(d, date) for d in window)
+            and window[0] <= window[1]
+        ):
+            return window[0], window[1]
+        return None
+
     async def _evidence_branch(self, state: AskState) -> dict[str, Any]:
         conditions = state["conditions"]
         ref = state.get("notice_ref")
         if ref is not None and ref.status is NoticeReferenceStatus.NOT_INDEXED:
             # 질문한 단지 공고가 서비스 데이터에 없다 → 다른 공고 문구로 대신 답하지 않는다.
+            # 게시 공고의 공고일 범위를 알면 왜 없는지(수집 기간 밖·미게시)를 함께 밝힌다.
             outcome = BranchOutcome(
                 CardStatus.EMPTY,
                 {"general": [], "income_proof": []},
                 error_type=NOTICE_NOT_INDEXED,
-                message=not_indexed_message(ref.candidates),
+                message=not_indexed_message(ref.candidates, await self._indexed_window()),
             )
             return {"branches": {EVIDENCE: outcome}}
         if ref is not None and ref.status is NoticeReferenceStatus.AMBIGUOUS:
@@ -1618,9 +1680,16 @@ def scoped_message(candidates: Sequence[NoticeCandidate]) -> str:
     return f"{SCOPED_MESSAGE_PREFIX} {_labels(candidates)}."
 
 
-def not_indexed_message(candidates: Sequence[NoticeCandidate]) -> str:
-    """질문한 단지 공고가 게시본에 없을 때. 다른 공고 문구로 대신 답하지 않는다고 밝힌다."""
-    return answer_not_indexed_message(_labels(candidates))
+def not_indexed_message(
+    candidates: Sequence[NoticeCandidate], window: tuple[date, date] | None = None
+) -> str:
+    """질문한 단지 공고가 게시본에 없을 때. 다른 공고 문구로 대신 답하지 않는다고 밝힌다.
+
+    window: 게시 공고의 공고일 범위(이름 해석기의 indexed_window). 있으면 후보 공고일과 견주어
+    왜 없는지(기간 앞·기간 안 미게시·기간 뒤)를 밝힌다(answer.not_indexed_fact).
+    """
+    dates = [c.notice_date for c in candidates]
+    return answer_not_indexed_message(_labels(candidates), window, dates)
 
 
 def ambiguous_message(candidates: Sequence[NoticeCandidate]) -> str:
@@ -1726,7 +1795,7 @@ def _validate_commute(outcome: BranchOutcome) -> BranchOutcome:
     valid = tuple(o for o in result.options if is_valid_commute_option(o))
     rejected = [o for o in result.options if not is_valid_commute_option(o)]
     dropped = len(rejected)
-    cleaned = CommuteResult(result.destination, valid, result.childcare_facilities)
+    cleaned = replace(result, options=valid)  # 찾아본 단지 수(complexes_checked)도 그대로 둔다
     if not valid:
         return BranchOutcome(
             CardStatus.EMPTY, cleaned, message=commute_empty_message(rejected), dropped=dropped
@@ -1953,11 +2022,9 @@ def checklist_to_confirm(
                 "확인하세요."
             )
     if not conditions.region and not named_notice:
-        items.append("관심 지역을 알려 주시면 해당 지역 공고 근거로 좁혀 드립니다.")
+        items.append(REGION_HINT)
     if not conditions.supply_types and not named_notice:
-        items.append(
-            "관심 공급 유형(예: 신혼부부 특별공급)을 알려 주시면 해당 조항을 찾아 드립니다."
-        )
+        items.append(SUPPLY_TYPE_HINT)
     if any(c.notice_version > 1 for c in citations):
         items.append("정정공고가 반영된 공고입니다. 표시된 공고 버전의 문구인지 확인하세요.")
     if any(is_reissue_citation(c) for c in citations):
@@ -2144,6 +2211,7 @@ def commute_candidate(option: CommuteOption) -> CommuteCandidate:
     if option.distance_kind == STRAIGHT_LINE:
         return CommuteCandidate(
             complex_id=option.complex_id,
+            complex_name=option.complex_name,
             distance_kind=STRAIGHT_LINE,
             distance_label=DISTANCE_LABELS[STRAIGHT_LINE],
             distance_m=option.distance_m,
@@ -2152,6 +2220,7 @@ def commute_candidate(option: CommuteOption) -> CommuteCandidate:
     stop_count = option.alight_seq - option.board_seq
     return CommuteCandidate(
         complex_id=option.complex_id,
+        complex_name=option.complex_name,
         distance_kind=ROUTE,
         distance_label=DISTANCE_LABELS[ROUTE],
         route_id=option.route_id,
@@ -2200,4 +2269,5 @@ def build_commute_card(outcome: BranchOutcome, conditions: QueryConditions) -> C
         candidates=candidates,
         dropped_invalid=outcome.dropped,
         childcare_facilities=childcare,
+        complexes_checked=result.complexes_checked,
     )

@@ -48,6 +48,7 @@
     guard_unavailable: "판정 검사 설정 오류",
     daily_budget: "오늘 사용량 한도 도달",
     budget_unavailable: "사용량 확인 실패",
+    out_of_scope: "청약 공고가 다루지 않는 주제",
   };
   const DOC_KIND = { original: "원공고", correction: "정정공고" };
 
@@ -264,7 +265,11 @@
     if (card.candidates.length) {
       parts.push(el("ul", {}, card.candidates.map((c) => {
         const care = card.childcare_facilities && card.childcare_facilities[c.complex_id];
-        return el("li", {}, el("strong", {}, "단지 " + c.complex_id), " · " + commuteText(c),
+        // 단지 이름(공고의 주택명)을 보이고 공고번호는 덧붙인다. 이름이 없을 때(이전 응답·데모 그래프)만 ID로.
+        const name = c.complex_name
+          ? [el("strong", {}, c.complex_name), el("span", { class: "meta" }, " (공고 " + c.complex_id + ")")]
+          : [el("strong", {}, "단지 " + c.complex_id)];
+        return el("li", {}, ...name, " · " + commuteText(c),
           care && care.length ? el("div", { class: "meta" }, "돌봄 시설: " + care.join(", ")) : null);
       })));
     }

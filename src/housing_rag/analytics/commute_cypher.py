@@ -75,6 +75,7 @@ WITH c, collect({
     alight_stop_name: alight.name
 })[0] AS best
 RETURN c.complex_id AS complex_id,
+       c.name AS complex_name,
        best.route_id AS route_id,
        best.direction AS direction,
        best.board_stop_id AS board_stop_id,
@@ -95,6 +96,16 @@ WHERE ($region IS NULL OR c.region = $region)
   AND ($complex_ids IS NULL OR c.complex_id IN $complex_ids)
 RETURN 1 AS available
 LIMIT 1
+"""
+
+# 직행 후보를 찾아본 단지 수 (범위 안에서 근처 정류장(NEAR)이 있는 Complex). 후보가 없을 때
+# "통근 노선 자료가 있는 단지 몇 곳 중에서" 찾지 못했는지 밝히는 데 쓴다
+# (CommuteResult.complexes_checked). 정류장이 없는 단지는 직행 쿼리가 볼 수 없어 세지 않는다.
+COMPLEX_COUNT_QUERY = """
+MATCH (c:Complex)-[:NEAR]->(:Stop)
+WHERE ($region IS NULL OR c.region = $region)
+  AND ($complex_ids IS NULL OR c.complex_id IN $complex_ids)
+RETURN count(DISTINCT c) AS complexes
 """
 
 SCHEMA_QUERIES: tuple[str, ...] = (
@@ -148,6 +159,7 @@ WHERE b.seq < a.seq
 WITH c, rd, board, b.seq AS board_seq, min(a.seq) AS alight_seq
 MATCH (rd)-[:STOPS_AT {seq: alight_seq}]->(alight:Stop)
 RETURN c.complex_id AS complex_id,
+       c.name AS complex_name,
        rd.route_id AS route_id,
        rd.direction AS direction,
        board.stop_id AS board_stop_id,
@@ -354,8 +366,8 @@ def _label(record: Mapping[str, Any], key: str) -> str | None:
 
 
 def _record_to_option(record: Mapping[str, Any]) -> CommuteOption:
-    """쿼리 한 줄 → CommuteOption. 이름(route_no·정류장 이름)은 같은 쿼리에서 함께 읽는다
-    (데모 그래프처럼 이름 속성이 없는 노드면 None)."""
+    """쿼리 한 줄 → CommuteOption. 이름(route_no·정류장 이름·단지 이름)은 같은 쿼리에서 함께
+    읽는다 (데모 그래프처럼 이름 속성이 없는 노드면 None)."""
     return CommuteOption(
         complex_id=record["complex_id"],
         route_id=record["route_id"],
@@ -368,6 +380,7 @@ def _record_to_option(record: Mapping[str, Any]) -> CommuteOption:
         route_no=_label(record, "route_no"),
         board_stop_name=_label(record, "board_stop_name"),
         alight_stop_name=_label(record, "alight_stop_name"),
+        complex_name=_label(record, "complex_name"),
     )
 
 
@@ -396,11 +409,34 @@ class Neo4jCommuteRepository:
         complex_ids: Sequence[str] | None = None,
     ) -> list[CommuteOption]:
         """직행 후보. 범위 안에 정류장 순서 데이터가 아예 없으면 StopOrderUnavailable."""
+        options, _ = self.find_direct_options_counted(
+            destination, region=region, complex_ids=complex_ids
+        )
+        return options
+
+    def find_direct_options_counted(
+        self,
+        destination: str,
+        *,
+        region: str | None = None,
+        complex_ids: Sequence[str] | None = None,
+    ) -> tuple[list[CommuteOption], int | None]:
+        """직행 후보와, 후보가 없을 때 찾아본 단지 수 (CommuteService가 getattr로 고르는 선택
+        메서드).
+
+        단지 수는 같은 트랜잭션(같은 서버 제한 시간)에서 센다: 따로 왕복하면 통근 도구의 시간
+        예산을 넘겨 '결과 없음' 카드가 일시 실패 카드로 바뀔 수 있다. 세는 쿼리만 실패하면 단지
+        수 없이(None) 후보 없음을 돌려준다. 후보가 있으면 단지 수는 None.
+        """
         params = {
             "destination": destination,
             "region": region,
             "complex_ids": list(complex_ids) if complex_ids is not None else None,
         }
+        checked: int | None = None
+        # 후보·순서 데이터 확인까지 끝났는가: 그 뒤(단지 수 세기, 커밋)에서 난 오류는 안내용 보조
+        # 조회의 실패라 후보 없음 결과를 그대로 돌려준다(단지 수만 None).
+        resolved = False
         try:
             with (
                 self._driver.session(
@@ -412,19 +448,50 @@ class Neo4jCommuteRepository:
                 has_order = bool(options) or any(
                     True for _ in tx.run(STOP_ORDER_AVAILABLE_QUERY, params)
                 )
+                resolved = True
+                if not options and has_order:
+                    checked = _count_in(tx, params)
         except (ServiceUnavailable, SessionExpired) as exc:
-            raise CommuteUnavailable(
-                f"Neo4j에 {self._timeout_s}초 안에 연결하지 못함 ({type(exc).__name__})"
-            ) from exc
-        except Exception as exc:
-            if _is_timeout(exc):
-                raise CommuteTimeout(
-                    f"Neo4j 직행 경로 조회가 {self._timeout_s}초 안에 끝나지 않음"
+            if not resolved:
+                raise CommuteUnavailable(
+                    f"Neo4j에 {self._timeout_s}초 안에 연결하지 못함 ({type(exc).__name__})"
                 ) from exc
-            raise
+            checked = None
+        except Exception as exc:
+            if not resolved:
+                if _is_timeout(exc):
+                    raise CommuteTimeout(
+                        f"Neo4j 직행 경로 조회가 {self._timeout_s}초 안에 끝나지 않음"
+                    ) from exc
+                raise
+            checked = None
         if not has_order:
             raise StopOrderUnavailable("범위 안 단지 정류장에 노선 순서(STOPS_AT) 데이터 없음")
-        return options
+        return options, checked
+
+    def count_complexes(self, *, region: str | None = None) -> int | None:
+        """범위(지역) 안 정류장이 있는 단지 수 (따로 한 번 왕복한다). 실패하면 None (안내 문구에서
+        단지 수를 빼면 그만이라 오류를 올리지 않는다). 통근 서비스는 같은 트랜잭션에서 세는
+        find_direct_options_counted를 먼저 쓴다."""
+        try:
+            with (
+                self._driver.session(
+                    database=self._database, default_access_mode=READ_ACCESS
+                ) as session,
+                session.begin_transaction(timeout=self._timeout_s) as tx,
+            ):
+                return _count_in(tx, {"region": region, "complex_ids": None})
+        except Exception:  # 안내용 보조 조회: 실패해도 통근 카드는 그대로
+            return None
+
+
+def _count_in(tx: Any, params: Mapping[str, Any]) -> int | None:
+    """열린 트랜잭션에서 범위 안 단지 수 (COMPLEX_COUNT_QUERY). 오류는 부른 쪽이 처리한다."""
+    query_params = {"region": params.get("region"), "complex_ids": params.get("complex_ids")}
+    record = next(iter(tx.run(COMPLEX_COUNT_QUERY, query_params)), None)
+    if record is None or record["complexes"] is None:
+        return None
+    return int(record["complexes"])
 
 
 def load_commute_graph(

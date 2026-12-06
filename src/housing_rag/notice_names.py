@@ -53,6 +53,7 @@ import unicodedata
 from collections import defaultdict
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
+from datetime import date
 
 from housing_rag.domain import (
     MATCHED_BY_BLOCK,
@@ -260,6 +261,14 @@ class NoticeCatalog:
         self._by_id: dict[str, int] = {}
         self._indexed_names: tuple[str, ...] = tuple(
             normalize(c.name) for c in unique.values() if c.indexed
+        )
+        # 게시 공고(indexed)의 모집공고일 범위. '이 서비스는 최근 N개월(…) 공고 원문만 담고 있다'
+        # 안내에 쓴다. 공고일을 아는 게시 공고가 없으면 None.
+        indexed_dates = [
+            c.notice_date for c in unique.values() if c.indexed and c.notice_date is not None
+        ]
+        self.indexed_window: tuple[date, date] | None = (
+            (min(indexed_dates), max(indexed_dates)) if indexed_dates else None
         )
         for nid, c in unique.items():
             p = parsed[nid]

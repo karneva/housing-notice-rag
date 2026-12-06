@@ -1191,3 +1191,51 @@ def test_assert_today_pinned_fails_loudly() -> None:
         answer_eval.assert_today_pinned(outer, [], inner, ["RuleBasedExtractor"])
     with pytest.raises(RuntimeError, match="_fallback_extractor"):
         answer_eval.assert_today_pinned(outer, ["SimpleNamespace"], None, [])
+
+
+def test_commute_check_passes_on_name_based_answers() -> None:
+    """답변이 TAGO ID 대신 단지 이름·노선 번호로 말해도 통근 체크(금본 노선 번호)가 통과한다."""
+    from housing_rag.agent.answer import (
+        TAGO_ID,
+        AnswerFocus,
+        build_answer_input,
+        fallback_answer,
+        with_asked,
+    )
+    from housing_rag.agent.graph import BranchOutcome, build_commute_card
+    from housing_rag.domain import CommuteOption, CommuteResult
+    from housing_rag.eval.answer_checks import check_commute
+
+    item = next(i for i in load_answer_dataset(DEFAULT_DATASET) if i.id == "n015")
+    assert item.commute is not None and item.commute["route_nos"] == ["52", "801"]
+
+    llm_like = SimpleNamespace(
+        text="정부세종청사까지 갈아타지 않고 가는 버스가 있는 후보 단지는 가락마을6·7단지 "
+        "중흥S-클래스 프라디움(52번), 세종 번암리 리치빌 1·2·3차(801번)입니다. [6]"
+    )
+    result = check_commute(item, llm_like)
+    assert result.passed is True and "52" in result.detail["mentioned"]
+    assert not TAGO_ID.search(llm_like.text)
+
+    option = CommuteOption(
+        "2022000120",
+        "SJB293000188",
+        "순환",
+        "SJB293064030",
+        "SJB293900110",
+        3,
+        6,
+        "route",
+        route_no="52",
+        board_stop_name="종촌초등학교(가재마을1,2단지)",
+        alight_stop_name="어진동행정복지센터",
+        complex_name="가락마을6단지 중흥S-클래스 프라디움",
+    )
+    card = build_commute_card(
+        BranchOutcome(CardStatus.OK, CommuteResult("정부세종청사", (option,))),
+        QueryConditions(commute_destination="정부세종청사"),
+    )
+    focus = AnswerFocus(wants_commute=True, commute_first=True)
+    fallback = fallback_answer(with_asked(build_answer_input([card], None), focus), "timeout")
+    assert "SJB" not in fallback.text
+    assert check_commute(item, fallback).passed is True

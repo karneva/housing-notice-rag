@@ -748,8 +748,32 @@ def qualification_query_terms(supply_types: tuple[str, ...], situations: tuple[s
 # ---------------------------------------------------------------------------
 
 FUTURE_SUPPLY_TOPIC = "향후 분양 계획"
+OUT_OF_SCOPE_MAINTENANCE = "관리비 금액"
+OUT_OF_SCOPE_PRICE = "시세·실거래가"
+OUT_OF_SCOPE_RENT = "전월세 시세"
+OUT_OF_SCOPE_OUTLOOK = "집값 전망·투자 가치"
+OUT_OF_SCOPE_SCHOOL = "학군"
 # '예정' 뒤에 오면 공고 안의 값(예정 세대수·가격·일정)을 묻는 말
 _PLANNED_VALUE = r"세대|가구|물량|호수|가격|금액|분양가|공급가|주택형|타입|면적|일정|대상"
+# '전세가·월세가·매매가'의 '가'가 값(價)일 때만: 뒤에 '율·격'·조사가 붙거나 '얼마·시세·수준·알려
+# 줘·궁금'처럼 값을 묻는 말이 오거나 질문이 끝난다. '전세가 만료되는데', '월세가 부담돼서', '매매가
+# 있으면'처럼 '가'가 주격 조사로 쓰여 뒤에 동사가 오는 말(가구 사정)은 걸리지 않는다.
+_PRICE_GA = (
+    r"가(?=(?:율|격|은|는|도|를|을|랑|와|과|가)"
+    r"|\s*(?:얼마|시세|수준|정보|조회|비교|추이|동향|대비|기준|알려|궁금|확인(?!\s*되)|어떻|어때|몇)"
+    r"|\s*[?？.]|\s*$)"
+)
+# 집값 전망: 앞으로 오를지·떨어질지를 묻는 꼴만. '집값이 올라서 걱정인데'처럼 사정을 말한
+# 과거·현재형(올라서·올랐·오르고·떨어져서)은 걸리지 않는다. '오를까 봐'(걱정)도 뺀다.
+# '떨어지겠지만·오르겠는데'처럼 양보·연결 어미가 붙은 '-겠'은 사정을 말한 것이라 뺀다.
+_NOT_CONCESSIVE = r"(?!\s*(?:지만|는데|으나|고\s))"
+_OUTLOOK_ASK = (
+    rf"오를(?:까(?!\s*봐)|지|\s*(?:것|거|전망|가능))|오르(?:나|냐|겠{_NOT_CONCESSIVE})"
+    r"|올라갈(?:까|지)"
+    r"|떨어질(?:까(?!\s*봐)|지|\s*(?:것|거|가능))"
+    rf"|떨어지(?:나|냐|겠{_NOT_CONCESSIVE})|내려갈(?:까|지)"
+    r"|내릴(?:까(?!\s*봐)|지|\s*(?:것|거))|전망"
+)
 
 # (주제 이름, 질문 패턴, 근거에 있으면 다룬 것으로 보는 낱말 패턴 또는 None = 공고가 다루지 않음)
 GAP_TOPIC_PATTERNS: tuple[tuple[str, re.Pattern[str], re.Pattern[str] | None], ...] = tuple(
@@ -772,25 +796,128 @@ GAP_TOPIC_PATTERNS: tuple[tuple[str, re.Pattern[str], re.Pattern[str] | None], .
         ),
         # 관리비 예치금은 공고가 적는다(입주 시 납부 안내). 월 관리비 금액만 공고 밖 주제다.
         (
-            "관리비 금액",
+            OUT_OF_SCOPE_MAINTENANCE,
             r"관리비(?!\s*예치)",
             r"관리비\s*[:：]?\s*(?:약\s*)?[\d,]+\s*원|월\s*관리비",
         ),
+        # 아래는 청약 공고가 아예 다루지 않는 주제(서비스 범위 밖, OUT_OF_SCOPE_TOPICS).
+        # '분양가'·'분양 가격'은 공고 사실이라 넣지 않는다.
+        (
+            OUT_OF_SCOPE_PRICE,
+            # '급매'는 값을 묻는 꼴만('급매 말고 …'처럼 지나가는 말은 아니다)
+            # '전세 시세·월세 시세'는 전월세 시세 주제. '시세보다·시세 대비·시세에 비해 싼'은
+            # 비교로 든 말, '시세 차익'은 전망 주제, '실거래 신고'는 제도 질문이라 값을 묻는 말이
+            # 아니다.
+            r"(?<!전세)(?<!월세)(?<!전세\s)(?<!월세\s)시세(?!\s*(?:보다|대비|에\s*비해|차익))"
+            r"|실거래(?!\s*(?:신고|가\s*신고))"
+            rf"|매매\s*(?:{_PRICE_GA}|가격|값)"
+            rf"|급매\s*(?:{_PRICE_GA}|가격|시세|값|얼마|물건|매물)",
+            None,
+        ),
+        # '전세 살고 있는데'(가구 사정)·'전세금도 자산에'(자산 기준)·'전세 가구'·'전세가 만료'·
+        # '전월세 살면'은 걸리지 않게.
+        (
+            OUT_OF_SCOPE_RENT,
+            rf"전세\s*(?:{_PRICE_GA}|가격|시세|값)|월세\s*(?:{_PRICE_GA}|가격|시세|얼마)"
+            rf"|전월세\s*(?:{_PRICE_GA}|가격|시세|값|얼마|정보|동향|추이|수준)",
+            None,
+        ),
+        # '집값이 높아서 고민인데 … 경쟁률'·'집값이 올라서 걱정인데'처럼 사정을 말한 것은 아니고,
+        # 앞으로 오를지·투자 가치를 묻는 말.
+        (
+            OUT_OF_SCOPE_OUTLOOK,
+            rf"(?:집값|가격|시세|값)\s*(?:이|은|는|가|도)?\s*(?:{_OUTLOOK_ASK})"
+            r"|투자\s*(?:가치|해도|할\s*만|목적)|웃돈|시세\s*차익"
+            r"|프리미엄\s*(?:이|은|는|가)?\s*(?:얼마|붙|높|낮|기대)",
+            None,
+        ),
+        # '초등학교 배정'·'학교 부지'는 공고 유의사항에 나오기도 해서 넣지 않는다.
+        (OUT_OF_SCOPE_SCHOOL, r"학군|학원가", None),
     )
 )
+# 청약 공고가 다루지 않아 이 서비스가 제공하지 않는 주제 (GAP_TOPIC_PATTERNS의 일부). 근거에 그
+# 낱말이 없으면 '찾지 못했다'가 아니라 '공고가 다루지 않는 정보라 제공하지 않는다'로 먼저 답한다
+# (answer.with_asked의 '서비스 범위' 근거). 정책 대출·대출 금리·향후 분양 계획은 공고가 일부
+# 다루거나 다른 공고에 나올 수 있어 여기 넣지 않는다(찾지 못했다로 답한다).
+OUT_OF_SCOPE_TOPICS: frozenset[str] = frozenset(
+    {
+        OUT_OF_SCOPE_MAINTENANCE,
+        OUT_OF_SCOPE_PRICE,
+        OUT_OF_SCOPE_RENT,
+        OUT_OF_SCOPE_OUTLOOK,
+        OUT_OF_SCOPE_SCHOOL,
+    }
+)
+# 범위 밖 주제마다 답 문장이 그 주제를 말했다고 볼 낱말 (answer.validate_draft의 missing_scope_lead)
+OUT_OF_SCOPE_WORDS: Mapping[str, re.Pattern[str]] = MappingProxyType(
+    {
+        OUT_OF_SCOPE_MAINTENANCE: re.compile(r"관리비"),
+        OUT_OF_SCOPE_PRICE: re.compile(r"시세|실거래|매매"),
+        OUT_OF_SCOPE_RENT: re.compile(r"전세|월세|전월세"),
+        OUT_OF_SCOPE_OUTLOOK: re.compile(r"집값|가격|전망|투자|프리미엄|웃돈|시세"),
+        OUT_OF_SCOPE_SCHOOL: re.compile(r"학군|학원"),
+    }
+)
+
+
+# 주제 낱말 바로 뒤(몇 낱말 안)에 오는 부정·배제: '투자 목적 아니고', '급매 말고', '전세가는
+# 상관없고', '시세 차익 노리는 거 아니고'. 이렇게 말한 주제는 묻지 않은 것으로 본다.
+# 주제 낱말과 부정어 사이에는 조사 하나나 '노리는 거' 같은 꼴만 온다: 다른 명사에 붙은 부정
+# ('관리비 얼마? 예치금 말고요', '시세 알려줘 분양가 말고')이나 문장 경계를 넘은 부정은 아니다.
+_DISMISSED_AFTER = re.compile(
+    r"\s*(?:은|는|이|가|도|을|를)?\s*(?:[가-힣]*는\s*거\s*)?"
+    r"(?:아니(?:고|라(?!면)|구요)|아닌데|말고|상관\s*없|빼고|제외하고|관심\s*없)"
+)
+
+
+def _asks(pattern: re.Pattern[str], text: str) -> bool:
+    """패턴이 부정·배제되지 않은 꼴로 한 번이라도 나오는가."""
+    return any(_DISMISSED_AFTER.match(text, m.end()) is None for m in pattern.finditer(text))
 
 
 def asked_gap_topics(text: str, *, notice_scoped: bool = False) -> tuple[str, ...]:
     """질문이 묻는, 공고가 흔히 다루지 않는 주제 (GAP_TOPIC_PATTERNS 순서).
 
     notice_scoped: 질문이 공고를 정했는가. 정한 공고의 '예정' 값(공급 예정 세대수·일정)은 그
-    공고가 적으므로 '향후 분양 계획'으로 보지 않는다.
+    공고가 적으므로 '향후 분양 계획'으로 보지 않는다. 바로 뒤에서 부정·배제한 주제('투자 목적
+    아니고', '급매 말고')는 묻지 않은 것으로 본다.
     """
     return tuple(
         name
         for name, asked, _ in GAP_TOPIC_PATTERNS
-        if asked.search(text) and not (notice_scoped and name == FUTURE_SUPPLY_TOPIC)
+        if _asks(asked, text) and not (notice_scoped and name == FUTURE_SUPPLY_TOPIC)
     )
+
+
+def asked_out_of_scope(text: str) -> tuple[str, ...]:
+    """질문이 묻는, 청약 공고가 다루지 않는 주제 (OUT_OF_SCOPE_TOPICS, GAP_TOPIC_PATTERNS 순서).
+
+    정해 둔 주제 이름만 돌려준다(질문 원문은 내보내지 않는다).
+    """
+    return tuple(t for t in asked_gap_topics(text) if t in OUT_OF_SCOPE_TOPICS)
+
+
+# 질문 주제(ASKED_TOPIC_PATTERNS) 중 범위 밖 주제와 겹치는 이름: '관리비'는 범위 밖 '관리비 금액'과
+# 같은 말이고, '대출'은 정책 대출·금리(근거에 없는 주제)와 같은 말이라 공고 사실 주제로 치지 않는다.
+_NOT_IN_SCOPE_ASKED = frozenset({"관리비", "대출"})
+
+
+# 공고 자체를 찾는 요청('세종 공고 있나요', '분양 일정 알려줘', '모집 단지'): 범위 안 요청이다.
+_NOTICE_REQUEST = re.compile(r"공고|(?:분양|청약|접수)\s*일정|모집|분양\s*(?:단지|아파트)")
+
+
+def asks_for_notices(text: str) -> bool:
+    """질문이 공고 자체(공고 유무·일정·모집 단지)를 찾는가. 범위 밖 주제만 물었는지(scope_only)
+    가릴 때 범위 안 요청 신호로 쓴다."""
+    return _asks(_NOTICE_REQUEST, text)
+
+
+def in_scope_topics(text: str) -> tuple[str, ...]:
+    """질문이 묻는 공고 사실 주제 중 범위 밖·근거에 없는 주제와 겹치지 않는 것 (asked_topics 순서).
+
+    범위 밖 주제만 물었는지(answer.AnswerFocus.scope_only) 가리는 데 쓴다.
+    """
+    return tuple(t for t in asked_topics(text) if t not in _NOT_IN_SCOPE_ASKED)
 
 
 def uncovered_topics(topics: tuple[str, ...], texts: list[str]) -> tuple[str, ...]:

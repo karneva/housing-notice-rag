@@ -236,6 +236,11 @@ def test_tago_network_load_is_idempotent_reconciles_and_answers(driver, tmp_path
         best = result.options[0]  # DIRECT_ROUTE_QUERY 경로 (CommuteService.recommend)
         assert best.route_no is not None and best.board_stop_name is not None
         assert best.alight_stop_name is not None
+        # 단지 이름도 두 경로 쿼리가 함께 돌려준다(답변 근거 글이 ID 대신 이름을 쓴다)
+        assert {o.complex_name for o in [*result.options, *listed]} == {"집앞 단지"}
+        # 후보가 없을 때 밝히는 '찾아본 단지 수' (이 지역 단지는 하나)
+        assert repo.count_complexes(region=f"{p}세종") == 1
+        assert repo.count_complexes(region=f"{p}없는지역") == 0
 
         with pytest.raises(UnknownDestinationError):
             svc.recommend(QueryConditions(region=f"{p}세종", commute_destination="판교"))

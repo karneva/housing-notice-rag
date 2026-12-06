@@ -443,6 +443,17 @@ class InMemoryCommuteGraph:
         }
         return find_direct_options(scope, dest_stops, self._route_stops)
 
+    def count_complexes(self, *, region: str | None = None) -> int:
+        """범위(지역) 안 정류장이 있는 단지 수 (CommuteResult.complexes_checked).
+
+        정류장이 없는 단지는 직행 후보를 찾을 수 없어 세지 않는다(Neo4j COMPLEX_COUNT_QUERY와 같다).
+        """
+        return sum(
+            1
+            for cid, stops in self._complex_stops.items()
+            if stops and (region is None or self._regions.get(cid) == region)
+        )
+
 
 class CommuteService:
     """domain.CommuteTool 구현.
@@ -489,8 +500,9 @@ class CommuteService:
                 )
             destination = resolved
 
+        checked: int | None = None
         try:
-            options = self._graph.find_direct_options(destination, region=conditions.region)
+            options, checked = self._find_direct(destination, conditions.region)
         except StopOrderUnavailable:
             if self._coords is None:
                 raise
@@ -506,8 +518,39 @@ class CommuteService:
             else {}
         )
         return CommuteResult(
-            destination=destination, options=tuple(options), childcare_facilities=childcare
+            destination=destination,
+            options=tuple(options),
+            childcare_facilities=childcare,
+            complexes_checked=checked,
         )
+
+    def _find_direct(
+        self, destination: str, region: str | None
+    ) -> tuple[list[CommuteOption], int | None]:
+        """직행 후보와, 후보가 없을 때 찾아본 단지 수.
+
+        그래프가 같은 트랜잭션에서 함께 세는 선택 메서드(find_direct_options_counted)를 가지면
+        그것을 쓴다: 따로 한 번 더 왕복하면 통근 도구의 시간 예산을 넘길 수 있다. 없으면 후보가
+        없을 때만 count_complexes로 센다.
+        """
+        counted = getattr(self._graph, "find_direct_options_counted", None)
+        if counted is not None:
+            options, checked = counted(destination, region=region)
+            options = list(options)
+            return options, (checked if not options and isinstance(checked, int) else None)
+        options = list(self._graph.find_direct_options(destination, region=region))
+        return options, (None if options else self._count_complexes(region))
+
+    def _count_complexes(self, region: str | None) -> int | None:
+        """직행 후보가 없을 때 찾아본 단지 수. 그래프가 세는 기능이 없거나 실패하면 None."""
+        counter = getattr(self._graph, "count_complexes", None)
+        if counter is None:
+            return None
+        try:
+            count = counter(region=region)
+        except Exception:  # 안내용 보조 조회: 실패해도 '후보 없음' 결과는 그대로
+            return None
+        return count if isinstance(count, int) else None
 
     def _straight_line(self, destination: str, region: str | None) -> list[CommuteOption]:
         assert self._coords is not None

@@ -13,6 +13,7 @@ from housing_rag.analytics.tools import (
     StopOrderUnavailable,
 )
 from housing_rag.domain import (
+    CommuteOption,
     CommuteTool,
     CompetitionRecord,
     CompetitionTool,
@@ -157,6 +158,73 @@ def test_commute_service_route_options_scoped_by_region():
     ]
     assert r.destination == "청사"
     assert r.childcare_facilities == {}
+
+
+def test_empty_result_says_how_many_complexes_were_checked():
+    # 청사로 가는 노선을 거꾸로만 지나는 그래프 → 직행 후보 없음
+    backwards = [RouteStop("R1", "상행", s, i) for i, s in enumerate(["S3", "S2", "S1"], 1)]
+    r = CommuteService(graph(backwards)).recommend(
+        QueryConditions(region="세종", commute_destination="청사")
+    )
+    assert r.options == () and r.complexes_checked == 2  # 세종 단지 C1·C2
+    everywhere = CommuteService(graph(backwards)).recommend(
+        QueryConditions(commute_destination="청사")
+    )
+    assert everywhere.complexes_checked == 3
+    # 후보가 있으면 세지 않는다
+    found = CommuteService(graph()).recommend(
+        QueryConditions(region="세종", commute_destination="청사")
+    )
+    assert found.complexes_checked is None
+
+
+def test_complex_count_is_optional_and_never_fails_the_result():
+    class NoCount:
+        def find_direct_options(self, destination, *, region=None, complex_ids=None):
+            return []
+
+    class Broken(NoCount):
+        def count_complexes(self, *, region=None):
+            raise RuntimeError("down")
+
+    q = QueryConditions(region="세종", commute_destination="청사")
+    assert CommuteService(NoCount()).recommend(q).complexes_checked is None
+    assert CommuteService(Broken()).recommend(q).complexes_checked is None
+
+
+def test_counted_lookup_is_preferred_over_a_second_round_trip():
+    class Counted:
+        def __init__(self, options):
+            self.options = options
+            self.count_calls = 0
+
+        def find_direct_options(self, destination, *, region=None, complex_ids=None):
+            raise AssertionError("함께 세는 메서드가 있으면 쓰지 않는다")
+
+        def find_direct_options_counted(self, destination, *, region=None, complex_ids=None):
+            return list(self.options), 4
+
+        def count_complexes(self, *, region=None):
+            self.count_calls += 1
+            return 99
+
+    q = QueryConditions(region="세종", commute_destination="청사")
+    empty = Counted([])
+    assert CommuteService(empty).recommend(q).complexes_checked == 4
+    assert empty.count_calls == 0  # 따로 한 번 더 왕복하지 않는다
+    option = CommuteOption("C1", "R1", "상행", "S1", "S3", 1, 3, "route")
+    # 후보가 있으면 단지 수는 싣지 않는다
+    assert CommuteService(Counted([option])).recommend(q).complexes_checked is None
+
+
+def test_in_memory_count_skips_complexes_without_stops():
+    g = InMemoryCommuteGraph(
+        complex_stops={"C1": ["S1"], "C2": []},
+        destination_stops={"청사": ["S3"]},
+        route_stops=[RouteStop("R1", "상행", "S3", 1), RouteStop("R1", "상행", "S1", 2)],
+        complex_regions={"C1": "세종", "C2": "세종"},
+    )
+    assert g.count_complexes(region="세종") == 1
 
 
 def test_childcare_only_when_requested():

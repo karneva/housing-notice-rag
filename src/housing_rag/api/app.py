@@ -682,6 +682,7 @@ _COMMUTE_OK_EXAMPLE = {
     "candidates": [
         {
             "complex_id": "C-101",
+            "complex_name": "예시마을 1단지",
             "distance_kind": "route",
             "distance_label": "노선 경로",
             "route_id": "B1",
@@ -700,6 +701,7 @@ _COMMUTE_OK_EXAMPLE = {
         },
         {
             "complex_id": "C-205",
+            "complex_name": None,
             "distance_kind": "straight_line",
             "distance_label": "직선거리",
             "route_id": None,
@@ -719,6 +721,7 @@ _COMMUTE_OK_EXAMPLE = {
     ],
     "dropped_invalid": 0,
     "childcare_facilities": None,
+    "complexes_checked": None,
 }
 
 _COMMUTE_TIMEOUT_EXAMPLE = {
@@ -731,6 +734,7 @@ _COMMUTE_TIMEOUT_EXAMPLE = {
     "candidates": [],
     "dropped_invalid": 0,
     "childcare_facilities": None,
+    "complexes_checked": None,
 }
 
 _TOOLS_OK = [
@@ -775,9 +779,9 @@ _ANSWER_SENTENCES = [
 ]
 _COMMUTE_SENTENCE = {
     "section": "통근",
-    "text": "단지 C-101은 노선 B1 상행 S-12(순서 3)에서 타서 S-20(순서 9)에서 내리는 "
-    "직행 후보입니다.",
-    "citations": ["commute|단지 C-101"],
+    "text": "예시마을 1단지는 B1번 버스를 한솔동에서 타서 정부세종청사남측에서 내리면 "
+    "갈아타지 않고 갈 수 있는 후보입니다.",
+    "citations": ["commute|예시마을 1단지"],
 }
 
 

@@ -280,6 +280,7 @@ class CommuteCandidate(BaseModel):
     complex_id: str
     distance_kind: str  # "route" | "straight_line"
     distance_label: DistanceLabel  # 화면 표시용
+    complex_name: str | None = None  # 단지 이름 (공고의 주택명). 모르면 None → 화면은 ID로 대신
     route_id: str | None = None
     direction: str | None = None
     board_stop_id: str | None = None
@@ -341,6 +342,9 @@ class CommuteCard(CardBase):
     destination: str | None = None
     candidates: list[CommuteCandidate] = Field(default_factory=list)
     dropped_invalid: int = 0  # 검증에서 뺀 후보 수 (승차 순서 ≥ 하차 순서 등)
+    # 직행 후보를 찾아본 단지 수 (CommuteResult.complexes_checked). 후보가 없을 때 답변이 "몇 곳
+    # 중에서 찾지 못했는지"를 밝힌다. 모르면 None
+    complexes_checked: int | None = None
     childcare_facilities: dict[str, list[str]] | None = None  # 요청한 경우에만
 
 

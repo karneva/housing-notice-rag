@@ -246,6 +246,13 @@ class PostgresNoticeResolver:
     def resolve(self, question: str) -> NoticeReference:
         return self.catalog().resolve(question)
 
+    def indexed_window(self) -> tuple[date, date] | None:
+        """게시 공고의 모집공고일 범위 (선택 메서드: 에이전트가 getattr로 부른다, prewarm처럼).
+
+        NoticeResolver 계약 밖이다. 목록을 읽지 못하면 예외를 올린다(에이전트는 기간 없이 안내).
+        """
+        return self.catalog().indexed_window
+
     def prewarm(self) -> None:
         """게시 여부를 미리 읽는다 (실패는 다음 resolve가 다시 시도)."""
         try:

@@ -19,6 +19,9 @@ import pytest
 from housing_rag.agent.answer import (
     ANSWER_INSTRUCTIONS,
     DEFAULT_ANSWER_MAX_OUTPUT_TOKENS,
+    GENERAL_NOTICE_TOPIC,
+    REGION_HINT,
+    SUPPLY_TYPE_HINT,
     AnswerDraft,
     AnswerFocus,
     AnswerInput,
@@ -29,8 +32,11 @@ from housing_rag.agent.answer import (
     compose_answer,
     trim_prompt_sources,
     validate_draft,
+    with_asked,
 )
 from housing_rag.agent.cards import (
+    CommuteCandidate,
+    CommuteCard,
     ComparedNotice,
     CompetitionCard,
     CorrectionHistoryItem,
@@ -201,6 +207,81 @@ def test_trim_keeps_everything_when_nothing_would_remain() -> None:
         [NoticeChecklistCard(status=CardStatus.OK, correction_history=[HISTORY])], AS_OF
     )
     assert trim_prompt_sources(only_history, AnswerFocus()) == only_history
+
+
+COMMUTE_CARD = CommuteCard(
+    status=CardStatus.OK,
+    destination="정부세종청사",
+    candidates=[
+        CommuteCandidate(
+            complex_id="2022000120",
+            complex_name="가락마을6단지 중흥S-클래스 프라디움",
+            distance_kind="route",
+            distance_label="노선 경로",
+            route_id="SJB293000188",
+            direction="순환",
+            board_stop_id="SJB293064030",
+            alight_stop_id="SJB293900110",
+            board_seq=3,
+            alight_seq=6,
+            route_no="52",
+            board_stop_name="종촌초등학교(가재마을1,2단지)",
+            alight_stop_name="어진동행정복지센터",
+            stop_count=3,
+            summary=(
+                "52번(순환) 종촌초등학교(가재마을1,2단지) 승차 → 어진동행정복지센터 하차, 3정류장"
+            ),
+        )
+    ],
+)
+COMMUTE_FIRST = AnswerFocus(wants_commute=True, commute_first=True)
+
+
+def commute_input(checklist: NoticeChecklistCard = CHECKLIST) -> AnswerInput:
+    return with_asked(build_answer_input([checklist, COMMUTE_CARD], AS_OF), COMMUTE_FIRST)
+
+
+def test_commute_only_question_drops_general_notice_evidence_from_prompt() -> None:
+    hinted = CHECKLIST.model_copy(update={"to_confirm": [REGION_HINT, SUPPLY_TYPE_HINT, "기타"]})
+    full = commute_input(hinted)
+    general = ids_of(full, lambda s: s.kind == "notice" and s.topic == GENERAL_NOTICE_TOPIC)
+    assert len(general) == 4
+
+    trimmed = trim_prompt_sources(full, COMMUTE_FIRST)
+    view = trimmed.for_prompt()
+    kept_general = general - trimmed.prompt_excluded
+    # 정정 표시 근거 하나(정정공고 문구)만 되살아나고 나머지 일반 공고 근거는 빠진다
+    assert len(kept_general) == 1
+    (kept,) = kept_general
+    assert next(s for s in full.sources if s.id == kept).notice_version == 2
+    assert view.has_correction
+    # 통근 근거·요약과 소득·증빙 근거는 그대로
+    commute = ids_of(full, lambda s: s.kind == "commute")
+    assert commute and commute.isdisjoint(trimmed.prompt_excluded)
+    assert ids_of(full, lambda s: s.topic == "소득·증빙").isdisjoint(trimmed.prompt_excluded)
+    # 공고 좁히기 요청은 LLM 입력에서만 빠진다(화면 카드는 그대로)
+    payload = json.loads(trimmed.prompt_payload())
+    checklist_note = next(c for c in payload["cards"] if c["kind"] == "notice_checklist")
+    assert checklist_note["to_confirm"] == ["기타"]
+    assert next(c for c in view.cards if c.kind == "notice_checklist").to_confirm == ("기타",)
+    assert REGION_HINT in next(c for c in trimmed.cards if c.kind == "notice_checklist").to_confirm
+    assert trimmed.sources == full.sources
+
+
+@pytest.mark.parametrize(
+    "focus",
+    [
+        AnswerFocus(wants_commute=True, commute_first=True, has_supply_types=True),
+        AnswerFocus(wants_commute=True, commute_first=True, has_household=True),
+        AnswerFocus(wants_commute=True, commute_first=False),  # 섞인 질문
+    ],
+)
+def test_commute_trim_needs_a_plain_commute_question(focus: AnswerFocus) -> None:
+    full = with_asked(build_answer_input([CHECKLIST, COMMUTE_CARD], AS_OF), focus)
+    trimmed = trim_prompt_sources(full, focus)
+    general = ids_of(full, lambda s: s.kind == "notice" and s.topic == GENERAL_NOTICE_TOPIC)
+    assert general.isdisjoint(trimmed.prompt_excluded)
+    assert not trimmed.prompt_hidden_to_confirm
 
 
 def test_negative_limit_is_rejected() -> None:
@@ -444,3 +525,20 @@ def test_payload_notes_hidden_history_without_numbers() -> None:
 )
 def test_wants_correction_text_more_forms(question: str) -> None:
     assert wants_correction_text(question)
+
+
+def test_empty_commute_keeps_notice_evidence_but_drops_narrowing_hints() -> None:
+    """통근 후보가 없고 공고 근거뿐이면 근거는 그대로 두고(답할 근거가 남아야 한다) 공고 좁히기
+    요청만 LLM 입력에서 뺀다."""
+    hinted = NoticeChecklistCard(
+        status=CardStatus.OK,
+        evidence=[evidence("2024000456", "Ⅱ-1"), evidence("2024000456", "Ⅱ-3")],
+        to_confirm=[SUPPLY_TYPE_HINT],
+    )
+    empty = CommuteCard(status=CardStatus.EMPTY, destination="대전역", message="후보 없음")
+    full = with_asked(build_answer_input([hinted, empty], AS_OF), COMMUTE_FIRST)
+    assert full.commute_state == "empty"
+    trimmed = trim_prompt_sources(full, COMMUTE_FIRST)
+    assert not trimmed.prompt_excluded
+    assert trimmed.prompt_hidden_to_confirm == {REGION_HINT, SUPPLY_TYPE_HINT}
+    assert SUPPLY_TYPE_HINT not in trimmed.prompt_payload()
