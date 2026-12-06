@@ -293,6 +293,54 @@ ORDER BY ranked.notice_id, ranked.page, ranked.id"""
     return sql, params
 
 
+# 가구원수별 소득 금액표 청크 (EvidenceQuery.income_table). 순위 검색이 아니라 조건으로 읽는다:
+# 숫자뿐인 표 청크는 낱말 많은 비고 글('※ 9인 이상 가구 소득기준')에 순위가 밀린다. 조건은 로컬
+# 말뭉치 328개 공고 중 288개 공고의 금액표를 잡는 탐지식이다(표 청크, 제목의 '소득' 또는 본문의
+# '월평균', 'N인' 열, 'N,NNN,NNN' 금액 3개 이상). 본문에 '도시근로자'가 없는 표도 있어 그 낱말은
+# 조건에 넣지 않는다.
+INCOME_TABLE_AMOUNT = r"[0-9]{1,2},[0-9]{3},[0-9]{3}"
+INCOME_TABLE_HOUSEHOLD = r"[1-8]\s*인"
+INCOME_TABLE_MIN_AMOUNTS = 3
+
+
+def build_income_table_query(
+    notice_ids: Sequence[str], k: int, *, current_only: bool
+) -> tuple[str, dict[str, Any]]:
+    """공고들의 가구원수별 소득 금액표 청크 (게시 범위 안, 공고·쪽·id 순, 공고마다 k개까지).
+
+    정정 안내 박스의 변경전·섞인 내용 청크는 뺀다(SECTION_FILTER_SQL, 평소 검색과 같은 조건).
+    """
+    if k < 1:
+        raise ValueError("k는 1 이상")
+    current = "AND c.valid_to_version IS NULL" if current_only else ""
+    sql = f"""
+SELECT ranked.*
+FROM (
+    SELECT {_RESULT_COLUMNS},
+        row_number() OVER (PARTITION BY c.notice_id ORDER BY c.page, c.id) AS table_rank
+    FROM chunks c
+    {_SCOPE_JOINS}
+    WHERE b.publish_seq <= sp.publish_seq
+      AND c.notice_id = ANY(%(notice_ids)s::text[])
+      AND {SECTION_FILTER_SQL}
+      AND c.kind = 'table'
+      AND (c.heading ~ '소득' OR c.text ~ '월평균')
+      AND c.text ~ %(household)s
+      AND (SELECT count(*) FROM regexp_matches(c.text, %(amount)s, 'g')) >= %(min_amounts)s
+      {current}
+) ranked
+WHERE ranked.table_rank <= %(limit)s
+ORDER BY ranked.notice_id, ranked.page, ranked.id"""
+    params = {
+        "notice_ids": list(dict.fromkeys(notice_ids)),
+        "household": INCOME_TABLE_HOUSEHOLD,
+        "amount": INCOME_TABLE_AMOUNT,
+        "min_amounts": INCOME_TABLE_MIN_AMOUNTS,
+        "limit": k,
+    }
+    return sql, params
+
+
 def _filter_clauses(
     filters: MetadataFilters,
     *,
@@ -1176,6 +1224,11 @@ class HybridNoticeSearch:
         query = EvidenceQuery("", QueryConditions(notice_ids=tuple(notice_ids)), k)
         return self.search_batch([replace(query, correction_box=True)])[0]
 
+    def income_table(self, notice_ids: Sequence[str], k: int = 40) -> list[Citation]:
+        """공고들의 가구원수별 소득 금액표 청크 (EvidenceQuery.income_table 한 건과 같다)."""
+        query = EvidenceQuery("", QueryConditions(notice_ids=tuple(notice_ids)), k)
+        return self.search_batch([replace(query, income_table=True)])[0]
+
     def search_scored(
         self, query: str, conditions: QueryConditions, k: int = 5
     ) -> list[ScoredChunk]:
@@ -1224,9 +1277,14 @@ class HybridNoticeSearch:
         results: list[list[tuple[dict[str, Any], float]]] = [[] for _ in queries]
 
         todo = []
-        boxes = [i for i, q in enumerate(queries) if q.correction_box and q.conditions.notice_ids]
+        # 순위 검색이 아닌 읽기 (아래 트랜잭션에서 정정 박스·소득 금액표 청크를 읽는다)
+        reads = [
+            i
+            for i, q in enumerate(queries)
+            if (q.correction_box or q.income_table) and q.conditions.notice_ids
+        ]
         for i, q in enumerate(queries):
-            if q.correction_box:  # 순위 검색이 아니다 (아래 트랜잭션에서 박스 청크를 읽는다)
+            if q.correction_box or q.income_table:
                 continue
             if not use_vector and not query_tokens(q.query):  # 키워드만인데 토큰이 없다
                 self.report_keyword(
@@ -1234,7 +1292,7 @@ class HybridNoticeSearch:
                 )
             else:
                 todo.append(i)
-        if not todo and not boxes:
+        if not todo and not reads:
             return results
         vectors: dict[str, list[float]] = {}
         if use_vector and todo:
@@ -1246,13 +1304,10 @@ class HybridNoticeSearch:
             conn.transaction(),
             conn.cursor(row_factory=dict_row) as cur,
         ):
-            for i in boxes:
+            for i in reads:
                 q = queries[i]
-                cur.execute(
-                    *build_correction_box_query(
-                        q.conditions.notice_ids, q.k, current_only=self.current_only
-                    )
-                )
+                build = build_correction_box_query if q.correction_box else build_income_table_query
+                cur.execute(*build(q.conditions.notice_ids, q.k, current_only=self.current_only))
                 results[i] = [(row, 0.0) for row in cur.fetchall()]
             storage = self._resolve_storage(cur) if use_vector and todo else None
             plans: list[KeywordPlan | None] = [None] * len(queries)

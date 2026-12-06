@@ -18,7 +18,15 @@ from typing import Any
 
 import pytest
 
-from housing_rag.agent.answer import AnswerFocus, AnswerInput, DraftDelta, DraftDone
+from housing_rag.agent.answer import (
+    AnswerDraft,
+    AnswerFocus,
+    AnswerInput,
+    DraftDelta,
+    DraftDone,
+    period_check_id,
+    validate_draft,
+)
 from housing_rag.agent.conditions import RuleBasedExtractor
 from housing_rag.agent.fakes import (
     FakeCommuteTool,
@@ -368,7 +376,13 @@ def test_answer_focus_reads_conditions_and_correction_words() -> None:
     assert answer_focus("세종 경쟁률", plain) == AnswerFocus(wants_competition=True)
     household = QueryConditions(household_situations=("맞벌이",))
     focus = answer_focus("정정공고로 바뀐 소득 기준 있어?", household)
-    assert focus == AnswerFocus(wants_correction=True, has_household=True)
+    # 공고를 정하지 않은 소득 질문: 소득 금액표 조각은 LLM 입력에서 뺀다
+    assert focus == AnswerFocus(
+        wants_correction=True,
+        has_household=True,
+        income_table_withheld=True,
+        asks_notice_content=True,  # '공고'·'소득' 낱말
+    )
 
 
 def test_answer_focus_puts_commute_first_only_for_commute_questions() -> None:
@@ -405,10 +419,125 @@ async def test_commute_only_question_reaches_llm_with_commute_first_and_no_gener
     (seen,) = composer.inputs
     payload = json.loads(seen.prompt_payload())
     assert payload["asked"]["commute"] == "found" and payload["asked"]["commute_first"] is True
-    # 일반 공고 근거는 빠지고, 정정공고 문구 근거(정정 표시용) 하나만 남는다
-    general = [s for s in seen.sources if s.kind == "notice" and s.topic == "공고 근거"]
-    assert len(general) <= 1 and all(s.notice_version == 2 for s in general)
+    # n015: 공고 근거는 정정공고 문구 근거까지 모두 빠진다(묻지 않은 공고 안내가 끼어들지 않게)
+    assert not any(s["kind"] in {"notice", "correction"} for s in payload["sources"])
+    assert not any(s.kind == "notice" for s in seen.sources)
     assert any(s.kind == "commute" for s in seen.sources)
+    # 카드에 정정이 있어도 통근 후보만 인용한 답은 '정정' 표시 없이 통과한다
+    assert seen.has_correction and seen.correction_label_if_cited
+    assert (
+        validate_draft(lead_lines_draft(seen.commute_lead_lines, seen.commute_lead_citations), seen)
+        == []
+    )
+
+
+def lead_lines_draft(lines: tuple[str, ...], cites: tuple[tuple[int, ...], ...]) -> AnswerDraft:
+    return AnswerDraft.model_validate(
+        {
+            "sentences": [
+                {"section": "요약", "text": line, "citations": list(cites[n])}
+                for n, line in enumerate(lines)
+            ],
+            "missing_info": [],
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["2021년 세종 신혼부부 특별공급 경쟁률 알려줘", "2027년 세종 생애최초 특별공급 경쟁률은?"],
+)
+async def test_competition_only_question_reaches_llm_without_notice_sources(question: str) -> None:
+    """n012·n013: 경쟁률만 물은 질문은 공고 근거(정정 반영본 포함)를 LLM에 보내지 않는다.
+    화면 인용 칩에는 그대로 있다."""
+    composer = FakeComposer()
+    result = await graph(composer).run(question)
+    (seen,) = composer.inputs
+    payload = json.loads(seen.prompt_payload())
+    assert not any(s["kind"] in {"notice", "correction"} for s in payload["sources"])
+    assert seen.competition_lead is not None and seen.competition_lead in seen.source_ids
+    assert result.answer is not None
+    assert any(c.kind == "notice" for c in result.answer.citations)  # 화면 인용 칩은 그대로
+    assert seen.has_correction and seen.correction_label_if_cited
+    assert "note" not in payload  # 정정 이력 안내도 싣지 않는다
+    lines = seen.competition_lead_lines
+    cites = seen.competition_lead_citations
+    period = period_check_id(seen)
+    if period is not None:  # n013: 데이터 기간 밖 → 기간 안내가 첫 문장
+        lines, cites = (seen.period_line, *lines), ((period,), *cites)
+    # 경쟁률(과 기간 안내) 근거만으로 쓴 답은 정정 표시 없이 모든 검사를 통과한다
+    assert validate_draft(lead_lines_draft(lines, cites), seen) == []
+
+
+async def test_competition_with_notice_request_keeps_notice_sources() -> None:
+    """경쟁률 + 공고 찾기 요청은 섞인 질문: 공고 근거(정정 반영본)를 LLM에 그대로 보낸다."""
+    composer = FakeComposer()
+    await graph(composer).run("세종 신혼부부 공고랑 경쟁률 알려줘")
+    (seen,) = composer.inputs
+    assert any(s.kind == "notice" for s in seen.sources)
+    assert not seen.correction_label_if_cited
+
+
+# 경쟁률·통근에 공고 조항(자격·요건·서류·신청 방법·당첨자 선정·예비입주자)을 섞은 질문. 공고를
+# 정하지 않은 질문의 공고 근거 검색어가 '… 신청 자격 확인 사항'이라 그 근거가 질문 뒷부분의 답이다.
+NOTICE_DETAIL_QUESTIONS = (
+    "세종 생애최초 경쟁률이랑 자격 조건",
+    "세종 신혼부부 경쟁률이랑 신청 자격",
+    "세종 신혼부부 특공 경쟁률하고 필요 서류",
+    "세종 경쟁률 알려주고 신청 방법도",
+    "세종 경쟁률하고 예비입주자 비율",
+    "세종 신혼부부 경쟁률 높아? 신청하려면 서류 뭐 필요해?",
+    "세종 다자녀 경쟁률과 신청 요건 알려줘",
+    "세종 신혼부부 경쟁률이랑 당첨자 선정 방법",
+    "세종 생애최초 경쟁률이랑 추첨 방식",
+)
+
+
+@pytest.mark.parametrize("question", NOTICE_DETAIL_QUESTIONS)
+def test_answer_focus_marks_notice_detail_questions(question: str) -> None:
+    from housing_rag.agent.graph import answer_focus
+
+    conditions = RuleBasedExtractor().extract(question)
+    focus = answer_focus(question, conditions)
+    assert focus.wants_competition and focus.asks_notice_content
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "2021년 세종 신혼부부 특별공급 경쟁률 알려줘",  # n012
+        "2027년 세종 생애최초 특별공급 경쟁률은?",  # n013
+        "세종 신혼부부 특공 경쟁률 어때?",  # n004
+        "세종이랑 대전 신혼부부 특별공급 경쟁률 비교해줘",  # n010
+        "정부세종청사로 출퇴근하기 좋은 세종 단지 알려줘",  # n015
+        "대전역으로 통근하기 편한 세종 단지 있어?",  # n017
+    ],
+)
+def test_answer_focus_plain_competition_and_commute_questions_ask_no_notice_content(
+    question: str,
+) -> None:
+    from housing_rag.agent.graph import answer_focus
+
+    conditions = RuleBasedExtractor().extract(question)
+    assert not answer_focus(question, conditions).asks_notice_content
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "세종 생애최초 경쟁률이랑 자격 조건",
+        "세종 신혼부부 특공 경쟁률하고 필요 서류",
+        "세종 경쟁률 알려주고 신청 방법도",
+        "정부세종청사로 출퇴근하기 좋은 세종 단지랑 제출 서류도 알려줘",
+    ],
+)
+async def test_notice_detail_questions_keep_notice_sources_for_llm(question: str) -> None:
+    """경쟁률·통근 + 공고 조항은 섞인 질문: 공고 근거를 LLM에 보내고 정정 표시는 전체 기준이다."""
+    composer = FakeComposer()
+    await graph(composer).run(question)
+    (seen,) = composer.inputs
+    assert any(s.kind == "notice" for s in seen.sources)
+    assert not seen.correction_label_if_cited
 
 
 def test_agent_settings_answer_defaults_fit_function_limit() -> None:

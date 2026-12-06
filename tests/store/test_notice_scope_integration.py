@@ -374,3 +374,61 @@ def test_correction_box_skips_unpublished_batches(loaded):
     )
     search = HybridNoticeSearch(lambda: nullcontext(loaded), EMBEDDER)
     assert search.correction_box(["N5"]) == []
+
+
+# --- 가구원수별 소득 금액표 (EvidenceQuery.income_table) -------------------------------
+
+INCOME_ROWS = (
+    "■ 소득기준\n열: 소득구분 | 비율 | 소득금액 3인 이하 | 소득금액 4인 | 소득금액 5인\n"
+    "소득구분: 부부 모두 소득이 있는 경우 | 비율: 120% 이하 | 소득금액 3인 이하: ~9,040,516원 | "
+    "소득금액 4인: ~10,562,642원 | 소득금액 5인: ~11,192,382원"
+)
+
+
+def _table(
+    notice_id: str, item_no: str, text: str, page: int, kind: BlockKind = BlockKind.TABLE, **kw
+) -> ChunkVersion:
+    version = _version(notice_id, item_no, text, **kw)
+    chunk = replace(version.chunk, kind=kind, page=page, heading="4 특별공급 > ■ 소득기준")
+    return replace(version, chunk=chunk)
+
+
+def test_income_table_reads_amount_tables_in_page_order_without_embedding(loaded):
+    repo.upsert_documents(loaded, [_doc("N8"), _doc("N9")])
+    _load(
+        loaded,
+        "b5",
+        [
+            _table("N8", "t2", INCOME_ROWS.replace("120%", "160%"), 19),
+            _table("N8", "t1", INCOME_ROWS, 15),
+            # 같은 금액이지만 표가 아닌 글, 'N인' 열이 없는 표, 금액이 둘뿐인 표는 아니다
+            _table("N8", "x1", INCOME_ROWS, 15, BlockKind.TEXT),
+            _table(
+                "N8",
+                "x2",
+                "■ 소득기준\n열: 구분 | 금액\n가: 9,040,516 | 나: 10,562,642 | 다: 1,000,000",
+                15,
+            ),
+            _table("N8", "x3", "■ 소득기준\n열: 3인 | 4인\n3인: 9,040,516 | 4인: 10,562,642", 15),
+            # 정정 안내 박스의 변경전 표, 정정으로 닫힌 옛 버전은 읽지 않는다
+            _table("N8", "x4", INCOME_ROWS, 16, **{META_SECTION: "correction_before"}),
+            _table("N8", "x5", INCOME_ROWS, 17, valid_to=2),
+            _table("N9", "u1", INCOME_ROWS, 11),
+        ],
+        publish=True,
+    )
+    _load(loaded, "b6", [_table("N9", "u2", INCOME_ROWS, 12)], publish=False)  # 게시 전
+
+    conns, embedder = _CountingConn(loaded), _CountingEmbedder()
+    search = HybridNoticeSearch(conns, embedder)
+    conditions = QueryConditions(notice_ids=("N8", "N9"))
+    [tables] = search.search_batch([EvidenceQuery("", conditions, 40, income_table=True)])
+    assert embedder.calls == 0 and conns.opened == 1
+    assert [(c.notice_id, c.page, c.item_no) for c in tables] == [
+        ("N8", 15, "t1"),
+        ("N8", 19, "t2"),
+        ("N9", 11, "u1"),
+    ]
+    assert tables[0].quote == INCOME_ROWS  # 청크 전체 (공고 안 인용 길이)
+    assert [c.item_no for c in search.income_table(["N8", "N9"], k=1)] == ["t1", "u1"]
+    assert search.income_table(["N1"]) == []  # 금액표가 없는 공고

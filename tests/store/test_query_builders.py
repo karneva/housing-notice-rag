@@ -7,6 +7,7 @@ from housing_rag.store import schema
 from housing_rag.store.retrieval import (
     SECTION_FILTER_SQL,
     MetadataFilters,
+    build_income_table_query,
     build_keyword_query,
     build_vector_query,
     ef_search_statement,
@@ -390,3 +391,18 @@ def test_keyword_tsvector_sql_rejects_bad_alias():
     assert schema.keyword_tsvector_sql(None) == "chunk_search_tokens_v1(heading, text)"
     with pytest.raises(ValueError):
         schema.keyword_tsvector_sql("c; DROP TABLE chunks")
+
+
+def test_income_table_query_reads_table_chunks_per_notice_without_ranking():
+    sql, params = build_income_table_query(["N1", "N2", "N1"], 40, current_only=True)
+    assert params["notice_ids"] == ["N1", "N2"] and params["limit"] == 40
+    assert params["min_amounts"] == 3
+    assert re.search(params["amount"], "소득금액 3인 이하: ~9,040,516원")
+    assert re.search(params["household"], "3인 이하")
+    assert "c.kind = 'table'" in sql and "PARTITION BY c.notice_id" in sql
+    assert "c.valid_to_version IS NULL" in sql and SECTION_FILTER_SQL in sql
+    assert "embedding" not in sql  # 임베딩 없는 조건 읽기
+    sql_all, _ = build_income_table_query(["N1"], 1, current_only=False)
+    assert "valid_to_version IS NULL" not in sql_all
+    with pytest.raises(ValueError):
+        build_income_table_query(["N1"], 0, current_only=True)

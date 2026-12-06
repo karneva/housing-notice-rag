@@ -23,7 +23,7 @@ import re
 import threading
 import time
 from collections import Counter
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
 from dataclasses import dataclass, replace
@@ -503,6 +503,8 @@ def wants_correction_text(text: str) -> bool:
     return bool(_CORRECTION_WORDS.search(text))
 
 
+ECO_HOUSING_TOPIC = "친환경주택 성능 수준(설비별 적용여부)"
+
 # 공고 사실 질문이 무엇을 물었는가 (정해 둔 주제 이름만). 답변 LLM은 질문 원문을 받지 않으므로
 # 질문한 공고의 근거 중 무엇으로 첫 문장을 답할지 이 이름으로 알려 준다(answer.AnswerInput.asked).
 # 가구 상황·금액·나이 같은 질문 속 값은 싣지 않는다.
@@ -540,7 +542,9 @@ ASKED_TOPIC_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
         ("관리비", r"관리비"),
         ("거주의무기간", r"거주\s*의무"),
         ("납부 계좌", r"계좌|은행"),
-        ("친환경·절수 설비", r"절수|수도\s*꼭지|수전|친환경|에너지\s*절약|고효율|보일러"),
+        # 이름에 설비 하나('절수')를 넣지 않는다: 답변 LLM이 주제 이름에 끌려 보일러를 물은
+        # 질문에 절수 행으로 답했다(q052). 어느 행을 물었는지는 ASKED_TERM_PATTERNS가 넘긴다.
+        (ECO_HOUSING_TOPIC, r"절수|수도\s*꼭지|수전|친환경|에너지\s*절약|고효율|보일러"),
     )
 )
 # 주택형 표기 (예: '84A', '84DT2', '59C'). 질문 원문의 일부지만 공고 표의 열 이름이다.
@@ -582,7 +586,8 @@ TOPIC_SEARCH_TERMS: Mapping[str, str] = MappingProxyType(
         "관리비": "관리비 관리주체",
         "거주의무기간": "거주의무기간",
         "납부 계좌": "분양대금 납부계좌 은행",
-        "친환경·절수 설비": "친환경주택 성능 수준 절수형설비 수전류 적용여부",
+        # 설비 낱말은 넣지 않는다: 물은 행의 이름은 asked_term_search_terms가 더한다.
+        ECO_HOUSING_TOPIC: "친환경주택 성능 수준 적용여부",
         # 가구 사정이 가리키는 항목 (SITUATION_TOPICS). 질문 주제 패턴은 두지 않는다.
         "1인 가구·혼인 여부": "1인 가구 단독세대 혼인 미혼 신청 불가",
     }
@@ -592,6 +597,41 @@ TOPIC_SEARCH_TERMS: Mapping[str, str] = MappingProxyType(
 def asked_topics(text: str) -> tuple[str, ...]:
     """질문이 묻는 공고 사실 주제 (ASKED_TOPIC_PATTERNS 순서)."""
     return tuple(name for name, pattern in ASKED_TOPIC_PATTERNS if pattern.search(text))
+
+
+# 질문이 물은 공고 표의 행(항목) 이름. 닫힌 목록이다: (라벨 = 공고 행 이름, 질문 정규식, 원문
+# 정규식). 공고를 정한 예/아니요·값 질문(answer.AnswerInput.asked_terms)에서 첫 문장이 그 행으로
+# 답했는지 본다(answer.validate_draft의 missing_answer_lead). 그 검사는 근거에 그 행이 '적용여부' 표
+# 행(행 이름 칸 + 적용·미적용·해당없음 값)으로 있을 때만 건다: '분양권'·'발코니 확장'·'취득세'처럼
+# 제목·주석·줄글에 흔한 낱말은 라벨로 넘겨 검색·지시문에 쓰지만, 그런 줄을 첫 문장으로 끌어오지
+# 않는다. 질문 원문은 넘기지 않고 라벨만 넘긴다.
+# 원문 정규식은 답변 문장에도 쓴다: 그 행을 말한 문장인지 보는 낱말이므로 표 행 이름 말고도 같은
+# 뜻으로 흔히 쓰는 말('확장')을 넣어 바꿔 말한 문장을 놓치지 않게 한다(놓치면 문장 순서를 바꾸거나
+# 근거 행을 덧붙일 뿐 답을 버리지 않는다). 라벨은 그 원문 정규식에 걸려야 한다(테스트가 본다).
+ASKED_TERM_PATTERNS: tuple[tuple[str, re.Pattern[str], re.Pattern[str]], ...] = tuple(
+    (label, re.compile(question), re.compile(source))
+    for label, question, source in (
+        ("고효율 가정용보일러", r"보일러", r"보일러"),
+        ("절수형 설비", r"절수|수전|수도\s*꼭지", r"절수|수전"),
+        ("고효율 펌프", r"펌프", r"펌프"),
+        ("고효율 전동기", r"전동기|모터", r"전동기"),
+        ("실별 온도조절장치", r"온도\s*조절", r"온도\s*조절"),
+        ("대기전력자동차단장치", r"대기\s*전력", r"대기\s*전력"),
+        ("단열", r"단열", r"단열"),
+        ("발코니 확장", r"발코니", r"발코니|확장"),
+        ("취득세", r"취득세", r"취득세"),
+        ("분양권", r"분양권", r"분양권"),
+        ("감리비", r"감리", r"감리"),
+    )
+)
+ASKED_TERM_SOURCE: Mapping[str, re.Pattern[str]] = MappingProxyType(
+    {label: source for label, _, source in ASKED_TERM_PATTERNS}
+)
+
+
+def asked_terms(text: str) -> tuple[str, ...]:
+    """질문이 물은 공고 표 행의 라벨 (ASKED_TERM_PATTERNS 순서). 질문 글은 돌려주지 않는다."""
+    return tuple(label for label, question, _ in ASKED_TERM_PATTERNS if question.search(text))
 
 
 # 질문 꼴: 값을 묻는 의문사가 있으면 'value', 없이 묻기만 하면 'yes_no' (예: '포함돼요?',
@@ -645,6 +685,11 @@ def topic_search_terms(topics: tuple[str, ...] | list[str]) -> str:
         for word in TOPIC_SEARCH_TERMS.get(topic, "").split():
             words.setdefault(word)
     return " ".join(words)
+
+
+def asked_term_search_terms(text: str) -> str:
+    """질문이 물은 표 행의 라벨 낱말(asked_terms)을 이은 글. 질문한 공고 안 검색어에 더한다."""
+    return " ".join(asked_terms(text))
 
 
 # ---------------------------------------------------------------------------
@@ -725,6 +770,78 @@ def situation_topic(situation: str) -> str | None:
     if is_income_situation(situation):
         return None
     return next((topic for pattern, topic in SITUATION_TOPICS if pattern.search(situation)), None)
+
+
+# 가구 사정의 화면·LLM 입력용 범주 라벨 (situation_label). 숫자와 질문 원문은 싣지 않는다:
+# 사용자 금액('월 600만원')이 카드·LLM 입력에 남으면 표 금액과 견주는 판정 재료가 된다.
+INCOME_AMOUNT_LABEL = "소득 금액"
+HOUSEHOLD_SIZE_LABEL = "가구원수"
+AGE_LABEL = "나이"
+GENERIC_SITUATION_LABEL = "가구 사정"
+_TOPIC_LABELS: Mapping[str, str] = MappingProxyType(
+    {
+        "재당첨 제한·부적격": "당첨 이력",
+        "부양 요건": "부양 가족",
+        "청약통장 요건": "청약통장",
+        "거주 요건·우선공급": "거주 기간·지역",
+        "무주택·주택 소유 기준": "주택 소유",
+        "1인 가구·혼인 여부": "단독 세대·혼인 여부",
+        "혼인 기간": "혼인 기간",
+        "자녀 요건": "자녀",
+        "자산 기준": "자산",
+    }
+)
+_INCOME_AMOUNT = re.compile(r"소득|연봉|월급|급여|수입|만\s*원|월\s*\d|근로|벌[어이고는]|번다")
+_HOUSEHOLD_SIZE = re.compile(r"\d\s*인\s*(?:가구|가족|세대)|가구원|식구|\d\s*명")
+_AGE = re.compile(r"\d+\s*(?:세|살)|나이|연령")
+
+
+def situation_label(situation: str) -> str:
+    """가구 사정 → 정해 둔 범주 라벨. 숫자와 원문은 버린다 (화면 카드·LLM 입력용).
+
+    순서: 규칙 기반 가구 상황 이름(HOUSEHOLD_PATTERNS: '맞벌이', '배우자 육아휴직' …) → 소득
+    금액·소득 언급 → 사정이 가리키는 공고 항목(SITUATION_TOPICS)의 라벨 → 가구원수 → 나이 →
+    '가구 사정'. 예: '맞벌이 월 600만원' → '맞벌이', '합산 월소득 900만원' → '소득 금액',
+    '거주 2년' → '거주 기간·지역'. 라벨에는 숫자가 없고, 라벨의 소득 사정 여부(is_income_situation)
+    와 확인 항목(situation_topic)은 원래 사정과 같다.
+    """
+    for pattern, label in HOUSEHOLD_PATTERNS:
+        if re.search(pattern, situation):
+            return label
+    if _INCOME_AMOUNT.search(situation) or is_income_situation(situation):
+        return INCOME_AMOUNT_LABEL
+    topic = situation_topic(situation)
+    if topic is not None:
+        return _TOPIC_LABELS.get(topic, GENERIC_SITUATION_LABEL)
+    if _HOUSEHOLD_SIZE.search(situation):
+        return HOUSEHOLD_SIZE_LABEL
+    if _AGE.search(situation):
+        return AGE_LABEL
+    return GENERIC_SITUATION_LABEL
+
+
+# situation_label이 낼 수 있는 라벨 전부 (answer.validate_draft가 카드의 사정 줄을 알아본다).
+SITUATION_LABELS: frozenset[str] = frozenset(
+    {
+        *(label for _, label in HOUSEHOLD_PATTERNS),
+        INCOME_AMOUNT_LABEL,
+        *_TOPIC_LABELS.values(),
+        HOUSEHOLD_SIZE_LABEL,
+        AGE_LABEL,
+        GENERIC_SITUATION_LABEL,
+    }
+)
+
+
+def is_situation_line(line: str) -> bool:
+    """카드 to_confirm의 가구 사정 줄('<라벨>: …', agent.graph.checklist_to_confirm)인가."""
+    head, sep, _ = line.partition(":")
+    return bool(sep) and head.strip() in SITUATION_LABELS
+
+
+def situation_labels(situations: Sequence[str]) -> tuple[str, ...]:
+    """사정들의 라벨 (중복 제거, 처음 나온 순서)."""
+    return tuple(dict.fromkeys(situation_label(s) for s in situations))
 
 
 def qualification_query_terms(supply_types: tuple[str, ...], situations: tuple[str, ...]) -> str:
@@ -910,6 +1027,19 @@ def asks_for_notices(text: str) -> bool:
     """질문이 공고 자체(공고 유무·일정·모집 단지)를 찾는가. 범위 밖 주제만 물었는지(scope_only)
     가릴 때 범위 안 요청 신호로 쓴다."""
     return _asks(_NOTICE_REQUEST, text)
+
+
+# 공고 조항(신청 자격·요건·서류·신청 방법·당첨자 선정)을 묻는 낱말. 공고 사실 주제
+# (ASKED_TOPIC_PATTERNS)에 넣지 않는다: 그 목록은 공고를 정한 질문의 첫 문장 규칙도 정한다.
+# '경쟁률이랑 자격 조건'처럼 경쟁률과 함께 물으면 경쟁률만 물은 질문이 아니다(answer_focus).
+_NOTICE_DETAIL_REQUEST = re.compile(
+    r"자격|요건|조건|서류|구비|제출|(?:신청|접수)\s*(?:방법|절차)|절차|선정|추첨|예비\s*입주"
+)
+
+
+def asks_notice_details(text: str) -> bool:
+    """질문이 공고 조항(신청 자격·요건·서류·신청 방법·당첨자 선정·예비입주자)을 묻는가."""
+    return _asks(_NOTICE_DETAIL_REQUEST, text)
 
 
 def in_scope_topics(text: str) -> tuple[str, ...]:
@@ -1144,6 +1274,84 @@ def find_period(text: str, today: date) -> tuple[date | None, date | None]:
         year, month = int(m.group(1)), _month(m.group(2))
         return _month_start(year, month), _month_end(year, month)
     return None, None
+
+
+# 연도 가까이 붙어 그 연도가 조회 기간이 아니라 다른 일(입주·전매·가구 사정)의 날짜임을 보이는 말.
+# 앞: '입주가 2029년인 공고', '전매제한 2030년'. 뒤: '2019년에 집을 팔았는데', '2020년 통장 가입'.
+# find_period의 _SINGLE_YEAR도 바로 뒤에 붙은 말('2025년에 결혼')을 거르지만 낱말 몇 개 건너는
+# 꼴과 앞에 붙은 말은 보지 않는다.
+_QUERY_YEAR = re.compile(r"(?:19|20)\d{2}\s*년")
+_EVENT_WORDS = (
+    r"입주|준공|완공|전매|거주|의무|잔금|중도금|계약|만기|결혼|혼인|출산|이사|전입|입사|졸업|태어|"
+    r"출생|가입|소유|매도|매수|구입|구매|해지|당첨|팔았|팔고|팔아|샀|살았|넣었|청약했|신청했"
+)
+_EVENT_BEFORE_YEAR = re.compile(rf"(?:{_EVENT_WORDS})\S{{0,4}}\s*(?:예정\s*)?(?:일\s*|시기\s*)?$")
+_EVENT_AFTER_YEAR = re.compile(
+    rf"^\s*(?:\d{{1,2}}\s*월\s*)?(?:에는|에|도|쯤|초|말|부터)?\s*(?:\S+\s+){{0,2}}?\S*(?:{_EVENT_WORDS})"
+)
+# 연도가 조회 기간이 아니라 공고 안의 기준 연도(소득표 '2024년 기준 도시근로자 월평균소득')나
+# 제도·법령이 바뀐 해('2024년 개정된 특별공급'), 물건의 연식('2019년식')임을 보이는 말. 그 연도로
+# '데이터 기간 밖' 첫 문장을 세우면 범위 안 질문에 틀린 첫 문장이 붙는다(놓침이 낫다).
+_BASIS_WORDS = (
+    r"기준|개정|시행|도입|변경|바뀐|바뀌|신설|폐지|완화|강화|제도|법령|법률|규정|규칙|"
+    r"도시근로자|월평균|소득|자산|공시|가액|물가|최저\s*임금|연식"
+)
+_BASIS_AFTER_YEAR = re.compile(
+    rf"^(?:식|형|산|도\s*기준)"  # '2019년식', '2024년형', '2023년산', '2024년도 기준'
+    rf"|^\s*(?:\d{{1,2}}\s*월\s*)?(?:에는|에|의|도|부터)?\s*(?:\S+\s+){{0,2}}?\S*(?:{_BASIS_WORDS})"
+)
+_BASIS_BEFORE_YEAR = re.compile(rf"(?:{_BASIS_WORDS})\s*(?:연도|년도)?\s*:?\s*$")
+# 연도가 조회 기간이라는 양성 신호: 같은 절 안에 공고·경쟁률 같은 공고 맥락의 말이 있어야 한다.
+# 제외어 목록만으로는 이혼·상속·사망·처분처럼 끝없이 나오는 생활 사건 연도를 다 막을 수 없다
+# ('2019년에 이혼했는데 신혼부부 특공 돼요?').
+# 절은 쉼표·물음표와 '는데·지만' 같은 연결 어미로 나눈다.
+_PERIOD_CONTEXT = re.compile(r"공고|모집|경쟁률|(?:청약|분양|접수)\s*일정|분양\s*(?:단지|아파트)")
+_CLAUSE_BREAK = re.compile(r"[,.?!\n]|[는은]데|지만|으니|니까|어서|아서|해서")
+_EVENT_BEFORE_SPAN = 8  # 연도 앞에서 볼 글자 수
+_EVENT_AFTER_SPAN = 16  # 연도 뒤에서 볼 글자 수
+
+
+def _has_period_context(text: str) -> bool:
+    """공고 맥락의 말이 연도와 같은 절에 있다(연도가 없으면 질문 어디든 있다)."""
+    clauses = _CLAUSE_BREAK.split(text)
+    if not _QUERY_YEAR.search(text):
+        return any(_PERIOD_CONTEXT.search(c) for c in clauses)
+    return any(_QUERY_YEAR.search(c) and _PERIOD_CONTEXT.search(c) for c in clauses)
+
+
+def asked_query_period(
+    text: str, period_from: date | None, period_to: date | None, today: date
+) -> tuple[date | None, date | None] | None:
+    """질문이 조회 기간으로 연도·기간을 말했으면 그 기간, 확신이 없으면 None.
+
+    답변 첫 문장에 '데이터 기간 밖'을 밝힐지(answer.period_gap) 정하는 입력이라 놓침을 허용하고
+    오탐을 피한다. 다음을 모두 만족할 때만 기간을 돌려준다.
+    - 조건 추출 결과(LLM 또는 규칙)의 기간이 있고, 질문 글을 규칙(find_period, today 기준)으로
+      다시 읽은 기간과 같다: 상대 표현('작년')을 두 추출기가 다르게 읽거나 조건을 덮어썼으면 걸지
+      않는다.
+    - '전체 기간'이 아니다.
+    - 질문의 'YYYY년' 가까이(앞 8자·뒤 16자) 입주·전매·거주·결혼·가입·매도 같은 다른 일의 말이
+      없다.
+    - 연도와 같은 절에 공고·경쟁률 같은 공고 맥락의 말이 있다(양성 조건: 생활 사건 연도를 막는다).
+    - 그 연도가 기준 연도·제도 연도·연식이 아니다: 가까이 '기준·개정·시행·도시근로자·소득' 같은 말이
+      없고 '년식·년형'이 아니다('2024년 기준 도시근로자 월평균소득', '2024년 개정된 특별공급').
+    """
+    if period_from is None and period_to is None:
+        return None
+    if period_from == WHOLE_HISTORY:
+        return None
+    if find_period(text, today) != (period_from, period_to):
+        return None
+    if not _has_period_context(text):
+        return None
+    for m in _QUERY_YEAR.finditer(text):
+        before = text[max(0, m.start() - _EVENT_BEFORE_SPAN) : m.start()]
+        after = text[m.end() : m.end() + _EVENT_AFTER_SPAN]
+        if _EVENT_BEFORE_YEAR.search(before) or _EVENT_AFTER_YEAR.search(after):
+            return None
+        if _BASIS_BEFORE_YEAR.search(before) or _BASIS_AFTER_YEAR.search(after):
+            return None
+    return period_from, period_to
 
 
 # ---------------------------------------------------------------------------

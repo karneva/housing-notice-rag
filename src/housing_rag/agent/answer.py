@@ -9,9 +9,10 @@
 원칙
 - LLM 입력은 검증을 통과한 카드뿐이다. 질문 원문은 보내지 않는다(카드에 이미 조건이 반영됨).
 - LLM 입력 근거는 질문의 초점(AnswerFocus)에 맞춰 줄인다(trim_prompt_sources): 공고별 경쟁률 줄,
-  정정을 묻지 않은 질문의 정정 이력, 경쟁률만 물은 질문의 일반 공고 근거 일부. 근거 번호와 화면
-  인용 칩·대체 답변은 그대로다. 답변 길이가 지연의 거의 전부라(출력 토큰 비례) 지시문은 물은
-  것만 3~7문장으로 쓰게 한다.
+  정정을 묻지 않은 질문의 정정 이력, 경쟁률을 물은 질문의 일반 공고 근거 일부, 공고 내용을 묻지
+  않은 질문(통근만·경쟁률만 물음)의 공고 근거 전부. 근거 번호와 화면 인용 칩·대체 답변은
+  그대로다. 답변 길이가 지연의 거의 전부라(출력 토큰 비례) 지시문은 물은 것만 3~7문장으로 쓰게
+  한다.
 - 출력은 JSON 스키마(AnswerDraft)로 받는다: 문장마다 section·text·citations(근거 번호).
   화면용 글은 render_draft가 만든다: "■ 섹션" 줄 + "문장 [1][2]" 줄 + "■ 추가로 필요한 정보".
   스트리밍 중에도 같은 함수로 부분 JSON을 그려서 앞부분이 바뀌지 않는다(덧붙이기만 한다).
@@ -39,7 +40,8 @@
       judgment_guard_unavailable(closed, 기본) 또는 통과(open)
     · 정정 근거가 있으면 '정정' 표시가 있고, 정정공고 문구·정정 이력을 인용한 근거마다 그
       근거를 인용한 문장 하나는 '정정'을 밝힌다(missing_correction_label). 정정이 없다고 쓰지
-      않는다(correction_denied)
+      않는다(correction_denied). 공고 근거를 뺀 질문(통근만·경쟁률만)은 인용한 근거에 정정이
+      있을 때만 '정정' 표시를 요구한다
     · 빠진 정보(needs_info·일시 실패·결과 없음 카드)가 있으면 missing_info가 비어 있지 않다
 - 프롬프트 캐시: 고정 지시문을 developer 메시지 맨 앞에 두고 그 끝에 명시적 캐시 지점을 둔다
   (gpt-5.6 이후 모델). GPT-6.2부터 top-level instructions는 input 뒤에 붙고 캐시되지 않는다
@@ -62,7 +64,7 @@ from collections import Counter
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Mapping, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
@@ -78,9 +80,11 @@ from housing_rag.agent.cards import (
     direction_label,
 )
 from housing_rag.agent.conditions import (
+    ASKED_TERM_SOURCE,
     OUT_OF_SCOPE_TOPICS,
     OUT_OF_SCOPE_WORDS,
     SUPPLY_TYPE_KEYWORDS,
+    is_situation_line,
     uncovered_topics,
 )
 from housing_rag.agent.judgment import is_judgment
@@ -146,6 +150,14 @@ NOTICE_NOT_INDEXED = "notice_not_indexed"
 # (kind=data)로 실려 답 문장이 인용한다: 이름 해석기가 청약홈 공고 목록과 게시본을 대조한 결과다.
 NOT_INDEXED_POLICY = "그래서 원문 근거를 드릴 수 없고, 다른 공고의 문구로 대신 답하지 않습니다."
 CATALOG_CHECK_TITLE = "공고 목록 대조"
+# 공고를 정한 소득 질문에서 읽은 가구원수별 소득 금액표 근거의 주제 (agent.graph가 싣는다).
+# 이 근거를 인용한 문장은 사용자 소득과 표 금액을 견주지 않는다(validate_draft의 income_compares).
+INCOME_TABLE_TOPIC = "소득 기준표"
+# 공고를 정하지 않은 자격·소득 질문의 다음 할 일 (카드 to_confirm). 예시 공고의 금액표는 싣지
+# 않는다: 공고마다 비율·금액·기준 연도가 달라 '내 공고 기준'으로 오해하기 쉽다.
+INCOME_TABLE_NEXT_STEP = (
+    "공고(단지)를 알려 주시면 그 공고의 가구원수별 소득 금액표를 원문대로 안내합니다."
+)
 # 공고 근거 카드가 결과 없음·되묻기일 때 그 안내를 옮긴 근거 (build_answer_input)
 EVIDENCE_RESULT_TITLE = "공고 근거 검색 결과"
 NOT_INDEXED_NEXT_STEP = (
@@ -218,6 +230,128 @@ def not_indexed_message(
 ) -> str:
     """공고 근거 카드의 안내 (사실 문장 + 대신 답하지 않는다는 문장)."""
     return f"{not_indexed_fact(labels, window, notice_dates)} {NOT_INDEXED_POLICY}"
+
+
+# 질문이 조회 기간으로 말한 연도·기간이 데이터 기간 밖일 때의 결정적 근거·첫 문장 (period_gap)
+PERIOD_CHECK_TITLE = "데이터 기간 안내"
+# 게시 공고의 공고일 범위(이름 해석기의 indexed_window)를 모를 때 쓰는 데이터 기간: 데이터
+# 기준일부터 거슬러 이 개월 수 (deploy.retention.DEFAULT_WINDOW_MONTHS와 같은 값. agent가
+# deploy를 들이지 않게 따로 둔다).
+FALLBACK_DATA_WINDOW_MONTHS = 12
+# 기간 밖 첫 문장으로 치는 말 ('데이터 기간 … 밖', '아직 데이터에 없습니다', '기록은 없습니다')
+PERIOD_LEAD = re.compile(
+    r"데이터\s*기간|데이터에\s*(?:는\s*)?(?:아직\s*)?없|아직\s*없|기록(?:은|이)?\s*(?:아직\s*)?없"
+    r"|기간\s*밖|범위\s*밖"
+)
+
+
+@dataclass(frozen=True)
+class PeriodGap:
+    """질문이 물은 기간이 데이터 기간 밖이다. kind: 'future'(데이터 끝 뒤) | 'past'(데이터 시작 앞).
+
+    line은 그 사실을 밝히는 결정적 문장이고, '데이터 기간 안내' 근거 글에 그대로 실린다(숫자 검증을
+    통과한다)."""
+
+    kind: Literal["future", "past"]
+    line: str
+
+
+def _months_before(day: date, months: int) -> date:
+    index = day.year * 12 + day.month - 1 - months
+    year, month = divmod(index, 12)
+    month += 1
+    last = (date(year + (month == 12), month % 12 + 1, 1) - timedelta(days=1)).day
+    return date(year, month, min(day.day, last))
+
+
+def fallback_data_window(as_of: date | None) -> tuple[date, date] | None:
+    """데이터 기준일 기준 최근 FALLBACK_DATA_WINDOW_MONTHS개월 (기준일 포함).
+
+    기준일을 모르면 None."""
+    if as_of is None:
+        return None
+    return _months_before(as_of, FALLBACK_DATA_WINDOW_MONTHS) + timedelta(days=1), as_of
+
+
+def period_label(start: date | None, end: date | None) -> str:
+    """질문 기간 → 글에 쓰는 이름. 한 해 '2019년', 한 달 '2024년 3월', 여러 해 '2019~2020년',
+    한쪽만 '2027.01.01 이후'·'2024.12.31 이전', 그 밖 '2024.03.01 ~ 2024.05.31'."""
+    if start is not None and end is not None:
+        whole_years = (start.month, start.day) == (1, 1) and (end.month, end.day) == (12, 31)
+        if whole_years:
+            if start.year == end.year:
+                return f"{start.year}년"
+            return f"{start.year}~{end.year}년"
+        month_end = _months_before(date(end.year, end.month, 1), -1) - timedelta(days=1)
+        one_month = (start.year, start.month) == (end.year, end.month)
+        if one_month and start.day == 1 and end == month_end:
+            return f"{start.year}년 {start.month}월"
+        return f"{start:%Y.%m.%d} ~ {end:%Y.%m.%d}"
+    if start is not None:
+        return f"{start:%Y.%m.%d} 이후"
+    if end is not None:
+        return f"{end:%Y.%m.%d} 이전"
+    return "질문하신 기간"
+
+
+def period_gap(
+    asked: tuple[date | None, date | None] | None,
+    window: tuple[date, date] | None,
+    as_of: date | None,
+    *,
+    competition: bool,
+) -> PeriodGap | None:
+    """질문이 조회 기간으로 말한 기간(conditions.asked_query_period)이 데이터 기간과 겹치지 않는가.
+
+    - 경쟁률을 물었으면(competition): 기간이 데이터 기준일(없으면 공고 데이터 끝) 뒤일 때만.
+      '2027년 경쟁률 기록은 아직 데이터에 없습니다(데이터는 2026.12.04까지).' 경쟁률 기록은 공고
+      원문보다 오래전부터 있어(조회 기간이 따로 있다) 지난 기간은 경쟁률 카드의 '조회 기간 … 0건'
+      사실에 맡기고 걸지 않는다.
+    - 그 밖(공고를 물음): 데이터 기간은 게시 공고의 공고일 범위(window, 이름 해석기의
+      indexed_window), 모르면 데이터 기준일 기준 최근 FALLBACK_DATA_WINDOW_MONTHS개월. 기간이
+      그 뒤면 '아직 데이터에 없습니다', 그 앞이면 '데이터 기간 밖이라 원문 근거로 답할 수
+      없습니다'.
+    기간이 한쪽만 열려 있으면 닫힌 쪽으로만 본다. 데이터 기간을 모르거나 겹치면 None. 문장은 질문
+    기간과 데이터 기간이 겹치지 않는다는 사실만 말하므로, 걸리지 말아야 할 질문에 걸려도 사실과
+    어긋나지 않는다(맞지 않는 첫 문장이 하나 붙을 뿐 답은 버리지 않는다).
+    """
+    if asked is None:
+        return None
+    start_q, end_q = asked
+    if start_q is None and end_q is None:
+        return None
+    label = period_label(start_q, end_q)
+    if competition:
+        end = as_of or (window[1] if window is not None else None)
+        if end is None or start_q is None or start_q <= end:
+            return None
+        return PeriodGap(
+            "future", f"{label} 경쟁률 기록은 아직 데이터에 없습니다(데이터는 {end:%Y.%m.%d}까지)."
+        )
+    bounds = window or fallback_data_window(as_of)
+    if bounds is None:
+        return None
+    start, end = bounds
+    span = window_span(start, end)
+    if start_q is not None and start_q > end:
+        return PeriodGap(
+            "future",
+            f"{label} 공고는 이 서비스의 데이터 기간인 {span} 뒤라 아직 데이터에 없습니다.",
+        )
+    if end_q is not None and end_q < start:
+        return PeriodGap(
+            "past",
+            f"{label} 공고는 이 서비스의 데이터 기간인 {span} 밖이라 데이터에 없고, 원문 근거로 "
+            "답할 수 없습니다.",
+        )
+    return None
+
+
+def period_check_source(sid: int, gap: PeriodGap) -> AnswerCitation:
+    """기간 밖 질문의 '데이터 기간 안내' 근거 (결정적, kind=data). 기간 밖 첫 문장이 인용한다."""
+    return AnswerCitation(
+        id=sid, kind="data", title=PERIOD_CHECK_TITLE, text=f"{PERIOD_CHECK_TITLE} | {gap.line}"
+    )
 
 
 # 청약 공고가 다루지 않는 주제(conditions.OUT_OF_SCOPE_TOPICS)를 물었을 때의 결정적 근거·문장
@@ -348,6 +482,11 @@ class AnswerInput:
     # 전체 기준으로 남아, 정정 부정(correction_denied)·정정 표시(missing_correction_label) 검사가
     # 꺼지지 않게 한다.
     correction_on_cards: bool = False
+    # 공고 내용을 묻지 않은 질문(통근만·경쟁률만 물음)이라 trim_prompt_sources가 공고 근거를 LLM
+    # 입력에서 모두 뺐다. 그때 답변 어딘가의 '정정' 표시(missing_correction_label)는 답변이 인용한
+    # 근거에 정정 표시 근거가 있을 때만 요구한다(correction_label_required). 정정 부정
+    # (correction_denied)은 그대로 전체 기준(has_correction)이다.
+    correction_label_if_cited: bool = False
     # for_prompt 사본에서 뺀 정정 이력 수 → prompt_payload에 '카드에 표시됨' 안내 한 줄을 싣는다.
     hidden_correction_history: int = 0
     # 질문이 특정 공고(단지)를 가리켰고 그 공고 안에서 근거를 찾았다(with_asked). 그때 질문이 묻는
@@ -355,6 +494,14 @@ class AnswerInput:
     asked_notice: bool = False
     asked_topics: tuple[str, ...] = ()
     asked_housing_types: tuple[str, ...] = ()
+    # 질문이 물은 공고 표 행의 라벨 (conditions.ASKED_TERM_PATTERNS, 닫힌 목록). 공고를 정한
+    # 예/아니요·값 질문일 때만 싣는다. 있으면 첫 문장이 그 행의 값으로 답한다(missing_answer_lead).
+    asked_terms: tuple[str, ...] = ()
+    # 질문이 조회 기간으로 말한 기간이 데이터 기간 밖이다 ('future' | 'past', period_gap). 있으면
+    # '데이터 기간 안내' 근거(PERIOD_CHECK_TITLE)가 실리고 첫 문장이 그것을 밝힌다
+    # (missing_period_lead). 다른 첫 문장 규칙은 한 문장씩 뒤로 밀린다(lead_offset).
+    period_gap: str | None = None
+    period_line: str = ""
     # 질문 꼴('value' | 'yes_no' | 'eligibility' | None, conditions.asked_form·asks_eligibility)과
     # 추출한 공급 유형 표준명. 'eligibility'(자격·당첨 여부를 물음)는 공고를 정하지 않은
     # 질문도 싣는다.
@@ -434,6 +581,7 @@ class AnswerInput:
             or bool(self.asked_out_of_scope)
             or self.asked_notice_competition is not None
             or (self.commute_asked and self.commute_state is not None)
+            or self.period_gap is not None
         )
 
     @property
@@ -448,6 +596,15 @@ class AnswerInput:
         for_prompt 사본은 뺀 근거까지 친 전체 기준이다(correction_on_cards).
         """
         return self.correction_on_cards or any(marks_correction(s) for s in self.sources)
+
+    def correction_label_required(self, cited: Iterable[int]) -> bool:
+        """답변 어딘가에 '정정'을 밝혀야 하는가. 보통은 전체 근거 기준(has_correction)이고,
+        공고 근거를 뺀 질문(correction_label_if_cited)이면 인용한 근거에 정정 표시 근거가 있을
+        때만이다."""
+        if not self.correction_label_if_cited:
+            return self.has_correction
+        ids = set(cited)
+        return any(marks_correction(s) for s in self.sources if s.id in ids)
 
     @property
     def missing(self) -> tuple[CardStatusNote, ...]:
@@ -476,8 +633,10 @@ class AnswerInput:
                 for c in self.cards
             ],
         }
-        if self._excluded_history():
+        if self._excluded_history() and not self.correction_label_if_cited:
             # 숫자를 싣지 않는다: missing_info의 숫자는 근거·카드 글에 있어야 통과한다.
+            # 공고 내용을 묻지 않은 질문(correction_label_if_cited)에는 싣지 않는다: 정정 이력
+            # 안내 자체가 묻지 않은 정정 안내를 missing_info로 끌어낸다(n012·n013).
             payload["note"] = HIDDEN_HISTORY_NOTE
         if self.has_asked:
             asked: dict[str, Any] = {
@@ -487,6 +646,10 @@ class AnswerInput:
                 "supply_types": list(self.asked_supply_types),
                 "form": self.asked_form,
             }
+            if self.asked_terms:
+                asked["terms"] = list(self.asked_terms)
+            if self.period_gap is not None:
+                asked["out_of_period"] = self.period_gap
             if self.asked_uncovered:
                 asked["uncovered_topics"] = list(self.asked_uncovered)
             if self.asked_out_of_scope:
@@ -1451,9 +1614,26 @@ class AnswerFocus:
     # 공고 사실 주제·다른 근거에 없는 주제·경쟁률·통근·자격·정정·공급 유형·공고 지정을 함께 말하지
     # 않았다.
     scope_only: bool = False
+    # 공고를 정하지 않은 자격·소득 질문: 소득 금액표는 공고를 정한 뒤에만 싣는다. LLM 입력에서
+    # 검색에 걸린 금액표 조각(다른 공고의 '2인 열' 등)을 뺀다(trim_prompt_sources).
+    income_table_withheld: bool = False
+    # conditions.asked_terms: 질문이 물은 공고 표 행의 라벨 (공고를 정한 질문일 때만)
+    asked_terms: tuple[str, ...] = ()
+    # 질문이 조회 기간으로 말한 기간 (conditions.asked_query_period, 확신이 없으면 None)과 게시
+    # 공고의 공고일 범위(이름 해석기의 indexed_window, 모르면 None). with_asked가 데이터 기간과
+    # 겹치는지 본다(period_gap).
+    asked_period: tuple[date | None, date | None] | None = None
+    data_window: tuple[date, date] | None = None
+    # 질문이 공고 자체(공고 유무·일정·모집 단지, conditions.asks_for_notices), 공고 사실 주제
+    # (conditions.asked_topics, 공고를 정하지 않아도)나 공고 조항(신청 자격·서류·신청 방법·당첨자
+    # 선정, conditions.asks_notice_details)을 물었다. 경쟁률만·통근만 물은 질문을 가린다
+    # (trim_prompt_sources의 공고 내용을 묻지 않은 질문).
+    asks_notice_content: bool = False
 
 
 ELIGIBILITY_FORM = "eligibility"
+# 첫 문장이 물은 행의 값으로 답해야 하는 질문 꼴 (missing_answer_lead)
+ANSWER_LEAD_FORMS = frozenset({"value", "yes_no"})
 
 
 def with_asked(answer_input: AnswerInput, focus: AnswerFocus) -> AnswerInput:
@@ -1473,13 +1653,27 @@ def with_asked(answer_input: AnswerInput, focus: AnswerFocus) -> AnswerInput:
     '서비스 범위' data 근거(SCOPE_CHECK_TITLE)로 덧붙인다: '공고가 다루지 않는 정보라 제공하지
     않습니다' 문장이 인용한다.
     """
+    gap = _period_gap_for(answer_input, focus)
     if focus.wants_commute:
-        answer_input = replace(answer_input, commute_asked=True, commute_first=focus.commute_first)
+        answer_input = replace(
+            answer_input,
+            commute_asked=True,
+            # 기간 밖 문장이 첫 문장이다: 통근은 그 뒤(섞인 질문과 같은 자리)
+            commute_first=focus.commute_first and gap is None,
+        )
     notices = [s for s in answer_input.sources if s.kind == "notice"]
     missing_topics = uncovered_topics(focus.asked_gap_topics, [s.text for s in notices])
     out_of_scope = tuple(t for t in missing_topics if t in OUT_OF_SCOPE_TOPICS)
     uncovered = tuple(t for t in missing_topics if t not in OUT_OF_SCOPE_TOPICS)
     eligibility = focus.asked_form == ELIGIBILITY_FORM
+    if gap is not None:
+        next_id = max((s.id for s in answer_input.sources), default=0) + 1
+        answer_input = replace(
+            answer_input,
+            sources=(*answer_input.sources, period_check_source(next_id, gap)),
+            period_gap=gap.kind,
+            period_line=gap.line,
+        )
     if not (focus.notice_scoped or eligibility or uncovered or out_of_scope):
         return answer_input
     asked_notices = set(focus.notice_ids) if focus.notice_scoped else set()
@@ -1510,6 +1704,11 @@ def with_asked(answer_input: AnswerInput, focus: AnswerFocus) -> AnswerInput:
         asked_notice=focus.notice_scoped,
         asked_topics=focus.asked_topics if focus.notice_scoped else (),
         asked_housing_types=focus.asked_housing_types if focus.notice_scoped else (),
+        asked_terms=(
+            focus.asked_terms
+            if focus.notice_scoped and focus.asked_form in ANSWER_LEAD_FORMS
+            else ()
+        ),
         asked_form=focus.asked_form,
         asked_supply_types=focus.asked_supply_types,
         asked_uncovered=uncovered,
@@ -1521,6 +1720,37 @@ def with_asked(answer_input: AnswerInput, focus: AnswerFocus) -> AnswerInput:
         and set(out_of_scope) == set(focus.asked_gap_topics),
         asked_notice_competition=notice_competition,
     )
+
+
+def _period_gap_for(answer_input: AnswerInput, focus: AnswerFocus) -> PeriodGap | None:
+    """질문 기간이 데이터 기간 밖인가 (period_gap). 공고를 정한 질문(그 공고가 데이터에 있다)과
+    질문한 공고가 데이터에 없는 질문(공고 목록 대조가 이미 기간을 밝힌다)에는 걸지 않는다."""
+    if focus.asked_period is None or focus.notice_scoped:
+        return None
+    if any(s.kind == "data" and s.title == CATALOG_CHECK_TITLE for s in answer_input.sources):
+        return None
+    return period_gap(
+        focus.asked_period,
+        focus.data_window,
+        answer_input.data_as_of,
+        competition=focus.wants_competition,
+    )
+
+
+def period_check_id(answer_input: AnswerInput) -> int | None:
+    return next(
+        (s.id for s in answer_input.sources if s.kind == "data" and s.title == PERIOD_CHECK_TITLE),
+        None,
+    )
+
+
+def lead_offset(answer_input: AnswerInput) -> int:
+    """다른 첫 문장 규칙이 뒤로 밀리는 문장 수.
+
+    기간 밖 문장(missing_period_lead)이 첫 문장이면 1, 아니면 0."""
+    if answer_input.period_gap is None or period_check_id(answer_input) is None:
+        return 0
+    return 1
 
 
 GAP_CHECK_TITLE = "물은 내용 대조"
@@ -1582,28 +1812,68 @@ def trim_prompt_sources(
        공고 근거는 남으므로 그 문장의 '정정' 표시 의무(missing_correction_label)는 그대로다.
     3. 경쟁률을 물었고 가구 조건이 없으면 일반 공고 근거(주제 '공고 근거')는 앞에서
        competition_notice_limit개만 남긴다 (0이면 제한 없음). 소득·증빙, 자격 질문의 신청 자격
-       조항, 정정 전후 대조 근거는 줄이지 않는다.
-    4. 통근만 물었고(focus.commute_first) 공급 유형·가구 조건이 없으면 일반 공고 근거(주제
-       '공고 근거')를 모두 뺀다: 통근 후보와 상관없는 공고 문구가 LLM 입력 앞자리를 차지해 첫
-       문장을 공고 안내로 끌고 가지 않게. 공고 카드의 공고 좁히기 요청(REGION_HINT,
+       조항, 정정 전후 대조 근거는 줄이지 않는다. 경쟁률만 물은 질문은 4가 먼저라, 이 상한은
+       공고 내용도 함께 물은 경쟁률 질문과 4의 안전장치로 돌아온 경우에 걸린다.
+    4. 공고 내용을 묻지 않은 질문(asks_no_notice_content: 통근만 물음, 경쟁률만 물음)이면 공고
+       근거(kind=notice)를 주제와 상관없이 모두 뺀다: 묻지 않은 공고 문구(서류 제출 안내 등)가
+       LLM 입력에 있으면 답에 끼어든다. 공고 카드의 공고 좁히기 요청(REGION_HINT,
        SUPPLY_TYPE_HINT)도 LLM 입력의 to_confirm에서 뺀다. 화면 카드와 인용 칩은 그대로다.
+       그렇게 빼고 나서 답할 근거가 없으면(경쟁률·통근 조회 실패·결과 없음) 4를 빼고 1~3·5와
+       정정 되살리기를 다시 적용한다: 공고 근거 상한과 묻지 않은 정정 이력 제외는 유지한다.
+    5. 공고를 정하지 않은 자격·소득 질문(focus.income_table_withheld)이면 가구원수별 소득 금액표
+       조각(is_income_amount_text)인 공고 근거를 뺀다: 검색에 걸린 다른 공고들의 표 조각을
+       '내 공고 기준' 금액처럼 옮기지 않게. 비율·산정 기간·서류 문구는 남는다.
     빼고 나서 답할 근거(데이터 기준일 말고)가 없으면 아무것도 빼지 않는다.
 
     정정: 검증은 전체 근거의 정정 여부로 '정정' 표시를 요구하므로(AnswerInput.correction_on_cards),
     전체 근거에 정정이 있는데 남긴 근거에 정정 표시 근거가 하나도 없으면 뺀 것 중 하나를 되살린다
     (정정공고 문구 공고 근거 먼저, 없으면 정정 이력). LLM이 보지 못한 정정을 밝히라고 요구하거나,
-    화면에 있는 정정을 없다고 쓰는 답변이 통과하는 일을 막는다.
+    화면에 있는 정정을 없다고 쓰는 답변이 통과하는 일을 막는다. 공고 내용을 묻지 않은 질문은
+    되살리지 않고, '정정' 표시를 인용한 근거 기준으로만 요구한다(correction_label_if_cited).
+    정정 부정 문장은 그때도 전체 기준으로 막는다.
     """
     if competition_notice_limit < 0:
         raise ValueError("competition_notice_limit는 0 이상")
+    notice_free = asks_no_notice_content(answer_input, focus)
+    hidden_hints = frozenset({REGION_HINT, SUPPLY_TYPE_HINT}) if notice_free else frozenset()
+    excluded = _prompt_exclusions(
+        answer_input, focus, competition_notice_limit, notice_free=notice_free
+    )
+    if notice_free and not _answerable(answer_input, excluded):
+        # 경쟁률·통근 조회가 실패했거나 결과가 없어 공고 근거를 다 빼면 답할 근거가 없다: 공고
+        # 근거 전부 빼기만 거두고 나머지 규칙(공고 근거 상한, 묻지 않은 정정 이력 제외, 정정
+        # 되살리기)은 그대로 적용한다. 공고 좁히기 요청은 계속 뺀다.
+        notice_free = False
+        excluded = _prompt_exclusions(answer_input, focus, competition_notice_limit)
+    if not _answerable(answer_input, excluded):
+        # 근거는 빼지 않는다(통근 후보 없음 + 일반 공고 근거뿐). 공고 좁히기 요청만 뺀다.
+        return replace(answer_input, prompt_hidden_to_confirm=hidden_hints)
+    kept_marks = any(marks_correction(s) for s in answer_input.sources if s.id not in excluded)
+    # 공고 내용을 묻지 않은 질문은 정정 근거를 되살리지 않는다: 되살린 정정 반영본 문구를 쓰라는
+    # 압력에 묻지 않은 공고 안내가 답에 끼어든다. 대신 정정 표시는 인용한 근거 기준으로만 요구한다.
+    if answer_input.has_correction and not kept_marks and not notice_free:
+        hidden = [s for s in answer_input.sources if s.id in excluded and marks_correction(s)]
+        keep = next((s for s in hidden if s.kind == "notice"), hidden[0] if hidden else None)
+        if keep is not None:
+            excluded.discard(keep.id)
+    return replace(
+        answer_input,
+        prompt_excluded=frozenset(excluded),
+        prompt_hidden_to_confirm=hidden_hints,
+        correction_label_if_cited=notice_free,
+    )
+
+
+def _prompt_exclusions(
+    answer_input: AnswerInput,
+    focus: AnswerFocus,
+    competition_notice_limit: int,
+    *,
+    notice_free: bool = False,
+) -> set[int]:
+    """trim_prompt_sources의 1~5 규칙으로 LLM 입력에서 뺄 근거 번호 (정정 되살리기 전)."""
     cap_notices = (
         focus.wants_competition and not focus.has_household and competition_notice_limit > 0
-    )
-    commute_only = (
-        focus.commute_first
-        and answer_input.commute_state is not None
-        and not focus.has_supply_types
-        and not focus.has_household
     )
     excluded: set[int] = set()
     general_kept = 0
@@ -1614,26 +1884,74 @@ def trim_prompt_sources(
         )
         unasked_history = s.kind == "correction" and not focus.wants_correction
         general = s.kind == "notice" and s.topic == GENERAL_NOTICE_TOPIC
-        if per_notice_ratio or unasked_history or (general and commute_only):
+        withheld_table = (
+            focus.income_table_withheld
+            and s.kind == "notice"
+            and is_income_amount_text(s.quote or "")
+        )
+        unasked_notice = notice_free and s.kind == "notice"
+        if per_notice_ratio or unasked_history or unasked_notice or withheld_table:
             excluded.add(s.id)
         elif general and cap_notices:
             general_kept += 1
             if general_kept > competition_notice_limit:
                 excluded.add(s.id)
-    hidden_hints = frozenset({REGION_HINT, SUPPLY_TYPE_HINT}) if commute_only else frozenset()
-    if not any(s.kind != "data" and s.id not in excluded for s in answer_input.sources):
-        # 근거는 빼지 않는다(통근 후보 없음 + 일반 공고 근거뿐). 공고 좁히기 요청만 뺀다.
-        return replace(answer_input, prompt_hidden_to_confirm=hidden_hints)
-    kept_marks = any(marks_correction(s) for s in answer_input.sources if s.id not in excluded)
-    if answer_input.has_correction and not kept_marks:
-        hidden = [s for s in answer_input.sources if s.id in excluded and marks_correction(s)]
-        keep = next((s for s in hidden if s.kind == "notice"), hidden[0] if hidden else None)
-        if keep is not None:
-            excluded.discard(keep.id)
-    return replace(
-        answer_input,
-        prompt_excluded=frozenset(excluded),
-        prompt_hidden_to_confirm=hidden_hints,
+    return excluded
+
+
+def _answerable(answer_input: AnswerInput, excluded: set[int]) -> bool:
+    """빼고 남은 근거에 답할 근거(데이터 기준일 말고)가 있는가."""
+    return any(s.kind != "data" and s.id not in excluded for s in answer_input.sources)
+
+
+def asks_no_notice_content(answer_input: AnswerInput, focus: AnswerFocus) -> bool:
+    """공고 내용을 묻지 않은 질문인가: 통근만 물음 또는 경쟁률만 물음 (trim_prompt_sources).
+
+    통근만: 통근이 첫 문장(focus.commute_first)이고 통근 카드가 있으며 공급 유형·가구 조건·공고
+    내용(공고 찾기 요청·공고 사실 주제·공고 조항, focus.asks_notice_content)을 말하지 않았다.
+    공급 유형은 통근 후보를 거르지 않으므로 공고 쪽 관심으로 본다.
+    경쟁률만: 경쟁률을 물었고 경쟁률 카드가 있으며 가구 조건·공고 지정·자격 질문·공고 사실 주제·
+    공고 찾기 요청·공고 조항·근거에 없는 주제·정정·통근·소득을 함께 묻지 않았다. 공급 유형은
+    경쟁률을 거르는 조건이라 경쟁률만 물은 질문을 깨지 않는다.
+    """
+    commute_only = (
+        focus.commute_first
+        and answer_input.commute_state is not None
+        and not focus.has_supply_types
+        and not focus.has_household
+        and not focus.asks_notice_content
+    )
+    competition_only = (
+        focus.wants_competition
+        and any(c.kind == "competition" for c in answer_input.cards)
+        and not (
+            focus.has_household
+            or focus.notice_scoped
+            or focus.asked_form == ELIGIBILITY_FORM
+            or focus.asked_topics
+            or focus.asked_terms
+            or focus.asked_gap_topics
+            or focus.asks_notice_content
+            or focus.wants_correction
+            or focus.wants_commute
+            or focus.income_table_withheld
+        )
+    )
+    return commute_only or competition_only
+
+
+_INCOME_AMOUNT_TOKEN = re.compile(r"(?<![\d,])\d{1,2},\d{3},\d{3}(?![\d,])")
+_HOUSEHOLD_COLUMN = re.compile(r"[1-8]\s*인")
+_INCOME_WORD = re.compile(r"월평균|소득")
+
+
+def is_income_amount_text(text: str) -> bool:
+    """가구원수별 소득 금액표(또는 그 조각)인가: 'N인' 열, 소득·월평균 낱말, 'N,NNN,NNN' 금액 2개
+    이상. 공고를 정하지 않은 검색은 인용을 400자로 자르므로 조각의 금액이 2개뿐일 수 있다."""
+    return (
+        _HOUSEHOLD_COLUMN.search(text) is not None
+        and _INCOME_WORD.search(text) is not None
+        and len(_INCOME_AMOUNT_TOKEN.findall(text)) >= 2
     )
 
 
@@ -1675,7 +1993,8 @@ ANSWER_INSTRUCTIONS = (  # 고정 지시문: 요청마다 같아야 프롬프트
     "(message), 추가 확인 항목(to_confirm).\n"
     "- data_as_of_source: 데이터 기준일 근거 번호(없"
     "으면 null).\n"
-    "- notice source text 머리에는 주제(공고 근거, 신청 자격, 소득·증빙, 정정 전후 대조), "
+    "- notice source text 머리에는 주제(공고 근거, 신청 자격, 소득 기준표, 소득·증빙, 정정 전후 "
+    "대조), "
     "적용 버전, 정정 안내 박스 구역('변경전 문구(정정 전 값, 현재 값 아님)', '변경후 문구'), "
     "'정정으로 바뀐 값'(정정공고로 바뀐 값을 담은 문구) 표시가 붙을 수 있다.\n"
     "- asked(있을 때만): 질문이 무엇을 물었는지. notice(true면 질문이 특정 공고(단지)를 가리켰고 "
@@ -1687,7 +2006,8 @@ ANSWER_INSTRUCTIONS = (  # 고정 지시문: 요청마다 같아야 프롬프트
     "notice_competition(found=질문한 공고의 공고별 경쟁률 source가 "
     "있음, "
     "missing=없음), commute(found=통근 후보가 있음, empty=후보를 찾지 못함, failed=조회 실패), "
-    "commute_first(true면 통근이 질문의 요지).\n"
+    "commute_first(true면 통근이 질문의 요지), terms(질문이 물은 공고 표의 행·항목 이름), "
+    "out_of_period(future=질문이 물은 기간이 데이터 기간 뒤, past=데이터 기간 앞).\n"
     "질문 원문은 주어지지 않는다. 이 자료만으로 한국어 답변을 JSO"
     "N 스키마에 맞춰 쓴다.\n"
     "\n"
@@ -1769,13 +2089,13 @@ ANSWER_INSTRUCTIONS = (  # 고정 지시문: 요청마다 같아야 프롬프트
     "찾지 못했습니다'처럼 찾지 못했다고 밝히고, '통근 후보 조회 결과' data source에 적힌 확인한 "
     "단지 범위도 함께 쓴다(그 source 인용). failed면 첫 문장에서 통근 경로를 조회하지 못했다고 "
     "밝힌다. 공고 확인 항목은 그 뒤 1~2문장이다. asked.commute_first가 false인데 asked.commute가 "
-    "있으면 다른 첫 문장 규칙(13, 12, 11, 8, 10)의 문장 바로 다음 문장에서 통근 결과를 같은 "
+    "있으면 다른 첫 문장 규칙(14, 13, 12, 11, 8, 10)의 문장 바로 다음 문장에서 통근 결과를 같은 "
     "방식으로 말한다. commute source를 옮길 때는 단지 이름·노선 번호·정류장 이름을 쓰고 영문+숫자 "
     "ID(예: SJB293000188)는 쓰지 않는다(source에 이름 없이 ID만 있을 때만 그 ID를 쓴다).\n"
     "9. 짧게, 물은 것만. 카드 자료를 모두 옮기지 않는다. 카드 종류가 질문 의도다: 경쟁률 비교 "
     "요약 source가 있으면 경쟁률을, commute source가 있으면 통근 후보를, 소득·증빙 공고 근거가 "
     "있으면 소득·증빙을 물은 것이므로 그 내용을 각각 한 문장 이상 반드시 쓰고 요약에 넣는다. "
-    "어느 것을 첫 문장에 쓸지는 규칙 13 > 12 > 11 > 8 > 10 > 8-2 순서로 정하고, 해당 규칙이 "
+    "어느 것을 첫 문장에 쓸지는 규칙 14 > 13 > 12 > 11 > 8 > 10 > 8-2 순서로 정하고, 해당 규칙이 "
     "없을 때만 소득·증빙을 먼저 말한다. 그 밖의 확인 항목은 가장 관련 있는 공고 항목 1~2문장, "
     "정정은 정정 표시가 필요한 "
     "경우 한 문장으로 줄인다. 같은 수치·같은 내용을 두 번 쓰지 않는다(요약에서 말한 경쟁률을 "
@@ -1797,6 +2117,13 @@ ANSWER_INSTRUCTIONS = (  # 고정 지시문: 요청마다 같아야 프롬프트
     "꼴이면 결론을 내지 않고(규칙 1) 원문 기준을 옮긴다. 값을 옮긴 notice source가 '정정 안내 "
     "박스의 변경후 문구'이거나 '정정으로 바뀐 값' 표시가 있으면 그 문장에서 '<정정일> 정정공고로 "
     "바뀐 값'이라고 밝힌다. 규칙 3(숫자)도 그대로다.\n"
+    "10-1. 물은 행. asked.terms가 있으면 사용자는 공고 표의 그 행(항목)을 물었다. "
+    "첫 문장은 그 이름이 든 notice source의 그 행 값으로 결론을 쓰고 그 source를 "
+    "인용한다(예: '세종 우미 린 센터파크의 고효율 가정용보일러는 2026.08.06 정정공고로 "
+    "바뀐 값 기준 적용여부가 미적용(지역난방 적용으로 해당없음)입니다'). 같은 표의 다른 "
+    "행(절수형 설비, 펌프 등)은 첫 문장에 쓰지 않고, 쓰려면 확인 항목에서 한 문장으로만 "
+    "쓴다. 결론은 원문 값 낱말('적용', '미적용', '해당없음', '포함', '별도')로 쓰고 "
+    "'대상이다', '대상이 아니다'로 쓰지 않는다.\n"
     "11. 정정 전후. notice source에 '변경전 문구(정정 전 값, 현재 값 아님)'나 '변경 전·후 대조 "
     "문구'가 있으면 사용자는 정정 내용 자체를 물었다. 첫 문장(section '요약')에서 어느 공고의 어떤 "
     "항목이 언제 정정되었는지 말하고, 이어서 바뀐 값을 항목(주택형·행)마다 '84DT2 발코니 "
@@ -1822,7 +2149,7 @@ ANSWER_INSTRUCTIONS = (  # 고정 지시문: 요청마다 같아야 프롬프트
     "12-1. 서비스 범위 밖. asked.out_of_scope_topics가 있으면 그 주제는 청약 공고가 다루지 않는 "
     "정보다. 그 주제를 '<주제>은(는) 청약 공고가 다루지 않는 정보라 이 서비스에서는 제공하지 "
     "않습니다'처럼 한 문장으로 밝히고 title이 '서비스 범위'인 data source를 인용한다. 이 문장은 "
-    "다른 첫 문장 규칙(13, 12, 11, 8, 10)의 문장 바로 다음, 요약 둘째 문장에 쓴다(규칙 8-2의 "
+    "다른 첫 문장 규칙(14, 13, 12, 11, 8, 10)의 문장 바로 다음, 요약 둘째 문장에 쓴다(규칙 8-2의 "
     "통근 결과 문장이 있으면 그다음). asked.out_of_scope_first가 참이면 이 문장이 첫 문장이고, "
     "질문의 나머지 부분에 sources가 답하면 그 내용을 이어 쓴다(sources에 없는 내용은 쓰지 "
     "않는다). 추정치·"
@@ -1842,6 +2169,25 @@ ANSWER_INSTRUCTIONS = (  # 고정 지시문: 요청마다 같아야 프롬프트
     "기간은 5쪽 해당지역 거주 요건에서 확인하세요'). 사정을 기준에 견주어 충족·해당·미달·가능을 "
     "쓰지 않는다. 소득·증빙 서류와 경쟁률은 그 뒤에 짧게 쓴다. 경쟁률은 '과거 접수 실적입니다'"
     "라고만 밝히고 당첨 가능성·확률이라는 말은 쓰지 않는다. 이 규칙이 규칙 8·9·10보다 먼저다.\n"
+    "13-1. 소득 기준표. 주제가 '소득 기준표'인 notice source가 있으면(질문한 공고의 가구원수별 "
+    "소득 금액표) section '소득·증빙'에서 그 표의 맞벌이(본인 및 배우자가 모두 소득이 있는 경우) "
+    "행과 asked.supply_types의 행을 열 이름과 금액 그대로 옮긴다(예: '공고 2026000527 16쪽 Ⅱ-■22 "
+    "표의 생애최초, 도시근로자 가구당 월평균소득액의 200%(본인 및 배우자가 모두 소득이 있는 "
+    "경우)는 3인 이하 15,067,526원, 4인 17,604,404원입니다'). 가구원수 열은 2~3개만 옮기고 '본인 "
+    "가구원수 열의 금액은 원문 표에서 확인하세요'로 끝낸다. 표 본문에 공급 유형 이름이 없으면 "
+    "공급 유형을 붙이지 말고 쪽·항목으로만 밝힌다. 사용자의 소득·가구원수를 표 금액과 견주지 "
+    "않는다(…보다 적습니다·많습니다, 안쪽입니다, 안에 들어갑니다, 넘습니다, 밑돕니다, 못 "
+    "미칩니다, 미달입니다 모두 판정이다). 사용자에게 맞는 행·열을 골라 주지 않는다. "
+    "missing_info에도 같다. 주제 '소득 기준표' source가 없는데 cards.to_confirm에 공고를 알려 "
+    "주면 금액표를 안내한다는 줄이 있으면 공고를 정하지 않은 질문이다: 비율·산정 기준만 옮기고 "
+    "가구원수별 금액은 쓰지 않으며, 그 줄을 missing_info에 쓴다.\n"
+    "14. 데이터 기간 밖. asked.out_of_period가 있으면 질문이 물은 연도·기간이 이 서비스 "
+    "데이터 기간 밖이다. 첫 문장(section '요약')은 title이 '데이터 기간 안내'인 data "
+    "source의 문장을 그대로 옮기고 그 source를 인용한다. 이 규칙이 다른 모든 첫 문장 "
+    "규칙보다 먼저이고, 그 규칙들의 문장은 한 문장씩 뒤에 쓴다. 다른 기간의 공고·경쟁률 "
+    "source를 질문한 기간의 답처럼 쓰지 않는다. 쓰려면 '참고로 최근 공고 기준으로는 …'처럼 "
+    "질문한 기간의 자료가 아님을 밝히고 1~2문장만 쓴다. 질문한 기간의 경쟁률 기록이 없으면 "
+    "다른 기간의 경쟁률로 채우지 않는다.\n"
     "\n"
     "[형식]\n"
     "- section은 '요약', '확인 항목', '소득·증빙', '"
@@ -1849,10 +2195,12 @@ ANSWER_INSTRUCTIONS = (  # 고정 지시문: 요청마다 같아야 프롬프트
     "tion의 문장은 이어서 쓰고, 순서는 요약 → 확인 항목 → 소"
     "득·증빙 → 정정 → 경쟁률 → 통근 → 기타로 한다. 해당 자료"
     "가 없는 section은 쓰지 않는다.\n"
-    "- 요약은 1~3문장이다. asked.form이 eligibility면 확인 항목으로(규칙 13), "
+    "- 요약은 1~3문장이다. asked.out_of_period가 있으면 데이터 기간 밖이라는 말로 시작하고(규칙 "
+    "14) 아래 첫 문장은 그다음 문장이다. asked.form이 eligibility면 확인 항목으로(규칙 13), "
     "asked.uncovered_topics가 있으면 찾지 못했다는 말로(규칙 12), 변경전 문구 source가 있으면 바뀐 "
     "내용으로(규칙 11) 시작한다. 그 밖에 경쟁률 비교 요약 source가 있으면 경쟁률을 직접 말하고"
-    "(규칙 8), asked.notice가 true면 질문한 공고 원문의 값으로 직접 답하고(규칙 10), "
+    "(규칙 8), asked.notice가 true면 질문한 공고 원문의 값으로 직접 답하고(규칙 10, asked.terms가 "
+    "있으면 그 행의 값으로, 규칙 10-1), "
     "asked.commute_first가 true면 통근 후보(또는 찾지 못했다는 말)로 시작하고(규칙 8-2), 모두 "
     "없으면 어떤 공고의 어떤 항목을 확인하면 되는지 말한다. asked.out_of_scope_topics가 있으면 "
     "그 첫 문장 바로 다음에 제공하지 않는다는 문장을 둔다(규칙 12-1). 요약 문장도 근거 번호를 "
@@ -2188,6 +2536,74 @@ def mentions_period(text: str, period_label: str) -> bool:
     return True
 
 
+# 소득 금액을 기준표 금액과 견주는 말 (validate_draft의 income_compares).
+# 단정형만 본다: 공고 규칙을 옮기는 조건·의문형('넘는 경우', '넘지 않아야 합니다', '넘는지
+# 확인하세요', '미달하는 경우')은 판정이 아니라서 걸리지 않게 한다.
+# STRONG: 사용자의 처지를 단정하는 말이라 혼자서도 판정이다('… 안쪽입니다', '못 미칩니다').
+_INCOME_COMPARE_STRONG = re.compile(
+    r"안쪽(?:입니다|이에요|예요|이므로|이니|이라서|에\s*(?:있습니다|듭니다|들어갑니다))"
+    r"|안에\s*(?:듭니다|들어갑니다|들어가므로|들어가니|들어가요|들어옵니다|들어와요|들므로)"
+    r"|이내(?:에|로)\s*(?:듭니다|들어갑니다|들어가므로|들어옵니다|들어가요|들므로)"
+    r"|못\s*미칩니다|못\s*미치므로|못\s*미쳐(?![도야])"
+    r"|미달(?:입니다|이므로|이라|합니다|하므로|됩니다|되므로)"
+)
+# WEAK: 표 설명에도 쓰이는 비교('200%는 120%보다 높습니다', '맞벌이 기준은 일반 기준을 웃돕니다',
+# '120% 이하입니다')라 사용자를 가리키는 말(_USER_REFERENCE)이 함께 있을 때만 판정이다.
+_INCOME_COMPARE_WEAK = re.compile(
+    r"보다\s*(?:적|낮|많|높|작)(?:습니다|아요|어요|으므로|으니|기\s*때문|네요|군요)"
+    r"|보다\s*(?:커요|커서|큽니다|작아서|적어서|낮아서|많아서|높아서)"
+    r"|(?:적은|낮은|많은|높은|작은|큰)\s*(?:편|수준)(?:입니다|이에요|이므로|이라|이니)"
+    r"|넘(?:습니다|어요|으므로|으니|어서(?!는)|기\s*때문|는다)"
+    r"|넘었(?:습니다|어요|으므로|으니)"
+    r"|넘지\s*않(?:습니다|아요|으므로|으니|기\s*때문)"
+    r"|밑돕니다|밑돌(?:아(?![도야])|므로|고\s*있|기\s*때문)"
+    r"|웃돕니다|웃돌(?:아(?![도야])|므로|고\s*있|기\s*때문)"
+    r"|아래(?:입니다|이에요|예요|이므로|라서|이니)"
+    r"|초과(?:합니다|하므로|해서|하니|됩니다|되므로)"
+    r"|범위\s*(?:안|내|밖)(?:입니다|이에요|이므로|에\s*(?:있습니다|듭니다|들어갑니다))"
+    r"|(?:구간|범위|기준)에\s*해당(?:합니다|돼요|됩니다|하므로|되므로)"
+)
+# 경계 말('이하입니다')은 공고 규칙을 옮기는 문장('맞벌이 소득은 140% 이하입니다')에 흔하다: 사용자
+# 본인을 가리키는 말(_USER_PERSONAL)이 있을 때만 판정이다.
+_INCOME_COMPARE_BOUND = re.compile(
+    r"(?:이하|이내|미만|이상|초과)(?:입니다|이에요|예요|이므로|이라서|이니)"
+)
+# 사용자 본인을 가리키는 말. '이 금액은'처럼 표 금액을 가리킬 수 있는 지시어는 넣지 않는다.
+_USER_PERSONAL = re.compile(
+    r"말씀(?:하신|해\s*주신)|알려\s*주신|질문하신|문의하신|고객님|사용자|귀하|님(?:의|은|께서|이)"
+    r"|본인의?\s*(?:월\s*)?(?:평균\s*)?소득|현재\s*소득|\d\s*만\s*원(?:은|이)"
+)
+# 사용자(의 소득)를 가리키는 말: 본인 지칭 + 가구 소득을 주어로 세운 말('합산 소득은', 문장 첫머리의
+# '소득이'). '맞벌이 소득은'은 표의 행을 설명하는 문장('맞벌이 소득은 200% 범위 안입니다')에 흔해
+# 넣지 않는다.
+_USER_REFERENCE = re.compile(
+    _USER_PERSONAL.pattern
+    + r"|(?:합산|가구|세대|부부)\s*(?:월\s*)?소득(?:은|이)|월\s*소득(?:은|이)"
+    + r"|^\s*(?:월\s*)?(?:평균\s*)?소득(?:은|이)\s"
+)
+# 조건절: '부부 소득이 모두 있는 경우 … 해당합니다'는 공고 규칙을 옮긴 문장이다(본인 지칭이 없으면
+# WEAK 비교를 판정으로 보지 않는다).
+_CONDITIONAL_CLAUSE = re.compile(r"경우|(?:이|라)면\s|일\s*때|인\s*때")
+
+
+def income_compares(text: str) -> bool:
+    """사용자 소득을 소득 기준표 금액과 견주는 단정인가 (판정, eligibility_judgment).
+
+    표 금액을 옮기는 문장('… 3인 이하 15,067,526원입니다'), 표끼리 견주는 설명('맞벌이 기준은 일반
+    기준을 웃돕니다'), 공고 규칙의 조건·의문형('… 넘는 경우', '넘는지 확인하세요')은 거짓. 걸리면
+    대체 답변(카드 근거 그대로)으로 간다.
+    """
+    flat = " ".join(text.split())
+    if _INCOME_COMPARE_STRONG.search(flat):
+        return True
+    if _INCOME_COMPARE_WEAK.search(flat):
+        if _USER_PERSONAL.search(flat):
+            return True
+        if _USER_REFERENCE.search(flat) and not _CONDITIONAL_CLAUSE.search(flat):
+            return True
+    return bool(_INCOME_COMPARE_BOUND.search(flat) and _USER_PERSONAL.search(flat))
+
+
 def validate_draft(
     draft: AnswerDraft, answer_input: AnswerInput, *, addressed_default: bool = True
 ) -> list[str]:
@@ -2263,6 +2679,9 @@ def validate_draft(
                     period_needed.add(i)
         if is_judgment(bare, addressed_default=addressed_default):
             add("eligibility_judgment")
+        # 소득 기준표를 인용하고 사용자 소득을 표 금액과 견주면 판정이다.
+        if any(by_id[i].topic == INCOME_TABLE_TOPIC for i in known) and income_compares(bare):
+            add("eligibility_judgment")
         if _leaked_ids(bare, answer_input):
             add("commute_id_leak")
         # 변경전(정정 전) 값이 든 근거를 인용한 문장은 그 값이 변경전임을 밝힌다. 변경전에만 있는
@@ -2282,10 +2701,13 @@ def validate_draft(
 
     every_number: set[Decimal] = set().union(*numbers_by_id.values()) if numbers_by_id else set()
     for c in answer_input.cards:
-        for line in (c.message or "", *c.to_confirm):
+        # 카드의 가구 사정 줄('<라벨>: …')은 숫자 근거가 아니다: 사용자 값(소득·기간)이 든 줄이면
+        # missing_info가 그 값을 옮겨도 통과하던 길을 막는다(사정 줄은 라벨만 쓰므로 원래 숫자가
+        # 없지만, 덮어쓴 조건 등으로 들어와도 근거로 치지 않는다).
+        for line in (c.message or "", *(t for t in c.to_confirm if not is_situation_line(t))):
             every_number |= source_numbers(line)
     for item in draft.missing_info:
-        if is_judgment(item, addressed_default=addressed_default):
+        if is_judgment(item, addressed_default=addressed_default) or income_compares(item):
             add("eligibility_judgment")
         if _leaked_ids(item, answer_input):
             add("commute_id_leak")
@@ -2303,8 +2725,11 @@ def validate_draft(
         add("missing_period")
     # 정정 근거가 있으면 답변 어딘가에, 그리고 정정 근거를 인용했다면 그 근거를 인용한 문장 중
     # 하나에 '정정'을 밝힌다 (정정공고 문구를 표시 없이 옮기는 답변을 막는다).
+    # 공고 근거를 뺀 질문(correction_label_if_cited)은 인용한 근거에 정정이 있을 때만 요구한다.
     unlabeled = {i for i in cited_ids - labeled_ids if needs_correction_label(by_id[i])}
-    if answer_input.has_correction and (not has_correction_label or unlabeled):
+    if answer_input.correction_label_required(cited_ids) and (
+        not has_correction_label or unlabeled
+    ):
         add("missing_correction_label")
     # 정정으로 바뀐 값을 담은 근거를 인용했으면, 그 근거를 인용한 문장 하나는 '정정 반영본' 표기
     # 말고도 정정을 밝힌다('2026.12.02 정정공고로 바뀐 값').
@@ -2312,24 +2737,41 @@ def validate_draft(
         add("missing_change_label")
     if answer_input.missing and not [m for m in draft.missing_info if m.strip()]:
         add("missing_info_absent")
-    first = draft.sentences[0] if draft.sentences else None
-    first_bare = _MARKER.sub("", first.text) if first is not None else ""
+    # 질문 기간이 데이터 기간 밖이면 첫 문장이 그것을 밝힌다(missing_period_lead). 그때 아래 첫 문장
+    # 규칙들은 한 문장 뒤(첫 1 + offset 문장 안)에서 본다.
+    if period_lead_missing(draft, answer_input):
+        add("missing_period_lead")
+    offset = lead_offset(answer_input)
+    head = draft.sentences[: 1 + offset]
     # 물은 주제가 근거에 없으면(asked_uncovered, 질문한 공고의 경쟁률 줄 없음) 첫 문장이 그것을
     # 찾지 못했다고 먼저 밝힌다.
     gap_asked = bool(answer_input.asked_uncovered) or (
         answer_input.asked_notice_competition == "missing"
     )
-    if gap_asked and first is not None and not GAP_LEAD.search(first_bare):
+    # 기간 밖 문장('… 밖이라 데이터에 없고')도 GAP_LEAD에 걸리므로, 그 문장은 빼고 본다(물은
+    # 주제를 찾지 못했다는 문장이 따로 있어야 한다). '물은 내용 대조' 근거도 인용한 문장은 둔다.
+    period_id = period_check_id(answer_input) if answer_input.period_gap is not None else None
+    gap_id = gap_check_id(answer_input)
+    gap_head = [
+        s
+        for s in head
+        if period_id is None or period_id not in s.citations or gap_id in s.citations
+    ]
+    if gap_asked and head and not any(GAP_LEAD.search(_MARKER.sub("", s.text)) for s in gap_head):
         add("missing_gap_lead")
     # 자격·당첨 여부 질문은 첫 문장이 공고 근거(확인 항목)를 인용한다(경쟁률·서류 안내로 시작하지
     # 않는다). 공고 근거가 없으면 걸지 않는다.
     if (
         answer_input.asked_form == ELIGIBILITY_FORM
-        and first is not None
+        and head
         and any(s.kind == "notice" for s in answer_input.sources)
-        and not any(by_id[i].kind == "notice" for i in set(first.citations) & by_id.keys())
+        and not any(
+            by_id[i].kind == "notice" for s in head for i in set(s.citations) & by_id.keys()
+        )
     ):
         add("missing_checklist_lead")
+    if answer_lead_missing(draft, answer_input):
+        add("missing_answer_lead")
     if commute_lead_missing(draft, answer_input):
         add("missing_commute_lead")
     if scope_lead_missing(draft, answer_input):
@@ -2357,10 +2799,12 @@ def commute_window(answer_input: AnswerInput) -> int:
     요약보다 먼저 온다(규칙 13 > 12 > 11 > 8 > 10, 대체 답변의 _fallback_front 줄도 같다).
     """
     lead_ids = answer_input.source_ids
+    # 기간 밖 문장(규칙 14)이 맨 앞이면 모두 한 문장 뒤로 밀린다.
+    offset = lead_offset(answer_input)
     if answer_input.competition_lead is not None and answer_input.competition_lead in lead_ids:
         other = 1 if _other_lead_asked(answer_input) else 0
-        return other + max(len(answer_input.competition_lead_lines), 1) + 1
-    return 2
+        return offset + other + max(len(answer_input.competition_lead_lines), 1) + 1
+    return offset + 2
 
 
 def _other_lead_asked(answer_input: AnswerInput) -> bool:
@@ -2414,7 +2858,7 @@ def scope_window(answer_input: AnswerInput) -> int:
     """범위 밖 문장이 와야 하는 첫 문장 수. 범위 밖만 물었으면 1(첫 문장), 섞인 질문이면 다른
     첫머리(commute_window와 같은 셈) 바로 다음, 통근 결과 문장이 그 자리에 오면 그 뒤."""
     if answer_input.scope_only:
-        return 1
+        return 1 + lead_offset(answer_input)
     window = commute_window(answer_input)
     if answer_input.commute_asked and answer_input.commute_lead in answer_input.source_ids:
         window += max(len(answer_input.commute_lead_lines), 1)
@@ -2460,7 +2904,7 @@ def repair_scope_lead(draft: AnswerDraft, answer_input: AnswerInput) -> AnswerDr
     topics = answer_input.asked_out_of_scope
     sentences = list(draft.sentences)
     if answer_input.scope_only:
-        at = 0
+        at = lead_offset(answer_input)
     else:
         summary_end = next(
             (n for n, x in enumerate(sentences) if x.section != "요약"), len(sentences)
@@ -2474,6 +2918,309 @@ def repair_scope_lead(draft: AnswerDraft, answer_input: AnswerInput) -> AnswerDr
     else:
         line = DraftSentence(section="요약", text=scope_lead_sentence(topics), citations=[sid])
     at = min(at, len(sentences))
+    return AnswerDraft(
+        sentences=[*sentences[:at], line, *sentences[at:]], missing_info=list(draft.missing_info)
+    )
+
+
+# --- 데이터 기간 밖 질문의 첫 문장 (규칙 14) -------------------------------------------------
+
+
+def _states_period(sentence: DraftSentence, sid: int) -> bool:
+    """이 문장이 질문 기간이 데이터 기간 밖임을 밝히는가: '데이터 기간 안내' 근거를 인용하고
+    '데이터 기간·아직 없·기간 밖' 또는 '찾지 못했다' 말이 있다."""
+    if sid not in sentence.citations:
+        return False
+    bare = _MARKER.sub("", sentence.text)
+    return PERIOD_LEAD.search(bare) is not None or GAP_LEAD.search(bare) is not None
+
+
+def period_lead_missing(draft: AnswerDraft, answer_input: AnswerInput) -> bool:
+    """질문 기간이 데이터 기간 밖인데 첫 문장이 그것을 밝히지 않았는가 (missing_period_lead)."""
+    sid = period_check_id(answer_input)
+    if answer_input.period_gap is None or sid is None or not draft.sentences:
+        return False
+    return not _states_period(draft.sentences[0], sid)
+
+
+def repair_period_lead(draft: AnswerDraft, answer_input: AnswerInput) -> AnswerDraft:
+    """기간 밖 문장을 맨 앞으로 옮기거나, 없으면 '데이터 기간 안내' 근거 글의 문장을 넣는다
+    (결정적). 근거 글을 그대로 옮기므로 숫자 검증을 통과한다. 다른 문장은 버리지 않는다."""
+    if not period_lead_missing(draft, answer_input):
+        return draft
+    sid = period_check_id(answer_input)
+    assert sid is not None  # period_lead_missing이 확인했다
+    sentences = list(draft.sentences)
+    moved = next((n for n, x in enumerate(sentences) if _states_period(x, sid)), None)
+    if moved is not None:
+        line = sentences.pop(moved).model_copy(update={"section": "요약"})
+    else:
+        line = DraftSentence(section="요약", text=answer_input.period_line, citations=[sid])
+    return AnswerDraft(sentences=[line, *sentences], missing_info=list(draft.missing_info))
+
+
+# --- 물은 행의 값으로 답하는 첫 문장 (규칙 10-1) ---------------------------------------------
+
+# 표의 '적용여부' 칸 값
+_APPLY_VALUE = re.compile(r"적용\s*여부\s*:\s*(미적용|적용|해당\s*없음)")
+_NEGATIVE_VALUES = frozenset({"미적용", "해당없음"})
+# 적용되지 않는다는 말 (원문 값 '미적용'·'해당없음'을 옮긴 문장)
+_NEGATIVE_WORDING = re.compile(
+    r"미적용|적용(?:되|하)지\s*(?:는\s*)?않|적용\s*안\s*(?:됨|됩|돼|되)"
+    r"|적용\s*(?:대상)?(?:이|은|는)?\s*아니|해당\s*(?:사항\s*)?(?:이\s*)?없|의무(?:가|는)?\s*없"
+    r"|해당(?:되|하)지\s*(?:는\s*)?않|설치(?:하|되)지\s*(?:는\s*)?않|필요(?:가|하지)?\s*(?:없|않)"
+)
+# 행 이름이 든 절의 끝 (적용 값 극성은 그 절에서만 본다: '펌프는 적용되고 보일러는 미적용')
+_CLAUSE_BOUNDARY = re.compile(r"[,，;]|(?:이며|이고|이지만|지만|으며|며|고|나)\s")
+# 앞 문장에 기댄 말머리. 문장을 첫 자리로 옮길 때 뗀다('같은 항목의 고효율 …' → '고효율 …').
+_DEPENDENT_PREFIX = re.compile(
+    r"^(?:또한|그리고|또|한편|다만|아울러|이어서|참고로|"
+    r"(?:같은|해당|이|위)\s*(?:항목|표|공고|문구)(?:에서는|에서|에는|에|의|는|도)?)\s*,?\s*"
+)
+_ROW_SENTENCE_LIMIT = 300  # 결정적 첫 문장에 옮기는 근거 행 길이 상한(자)
+
+
+def _quote_body(source: AnswerCitation) -> str:
+    """근거 글에서 머리글을 뺀 원문 부분 (LLM이 본 글)."""
+    return source.text.split("\n원문: ", 1)[-1]
+
+
+def _term_sources(answer_input: AnswerInput) -> dict[str, list[AnswerCitation]]:
+    """물은 행 라벨마다 그 행이 '적용여부' 표 행(_table_rows)으로 든 공고 근거.
+
+    표 행이 아닌 문구(제목 '■ …', 주석 '※ …', 줄글)에만 행 낱말이 든 근거는 넣지 않는다: 첫 문장
+    검사(missing_answer_lead)는 값(적용·미적용·해당없음)을 읽을 수 있는 표 행에만 건다. '분양권'·
+    '발코니 확장'처럼 줄글에 흔한 낱말이 엉뚱한 줄을 첫 문장으로 끌어오지 않게 한다.
+    변경전(정정 전) 근거는 현재 값이 아니라서 뺀다."""
+    found: dict[str, list[AnswerCitation]] = {}
+    for label in answer_input.asked_terms:
+        pattern = ASKED_TERM_SOURCE.get(label)
+        if pattern is None:
+            continue
+        hits = [
+            s
+            for s in answer_input.sources
+            if s.kind == "notice" and not is_before_source(s) and _table_rows(s, pattern)
+        ]
+        if hits:
+            found[label] = hits
+    return found
+
+
+def answer_lead_applies(answer_input: AnswerInput) -> bool:
+    """물은 행의 첫 문장 검사(missing_answer_lead)를 거는가.
+
+    공고를 정한 예/아니요·값 질문이고, 물은 행 라벨이 있고, 그 행이 '적용여부' 표 행으로 든 공고
+    근거가 있을 때만(_term_sources). 행 낱말이 제목·주석·줄글에만 있으면 걸지 않는다.
+    더 앞선 첫 문장 규칙(근거에 없는 주제 12, 질문한 공고의 경쟁률 없음, 정정 전후 11, 경쟁률 8,
+    범위 밖만 물음)이 걸리면 보지 않는다.
+    """
+    if (
+        not answer_input.asked_notice
+        or answer_input.asked_form not in ANSWER_LEAD_FORMS
+        or not answer_input.asked_terms
+    ):
+        return False
+    if (
+        answer_input.asked_uncovered
+        or answer_input.asked_notice_competition == "missing"
+        or answer_input.scope_only
+        or any(is_before_source(s) for s in answer_input.sources)
+        or (
+            answer_input.competition_lead is not None
+            and answer_input.competition_lead in answer_input.source_ids
+        )
+    ):
+        return False
+    return bool(_term_sources(answer_input))
+
+
+def _row_lines(source: AnswerCitation, pattern: re.Pattern[str]) -> list[str]:
+    """근거 원문에서 그 행 낱말이 든 줄 (공백 정리). 표 문구는 행마다 한 줄이다."""
+    body = source.quote or _quote_body(source)
+    return [" ".join(line.split()) for line in body.splitlines() if pattern.search(line)]
+
+
+@dataclass(frozen=True)
+class _TableRow:
+    """'적용여부' 표의 한 행: 행 이름 칸 값, 칸(머리 공백 제거 → 값), 원문 줄."""
+
+    name: str
+    cells: Mapping[str, str]
+    line: str
+
+    @property
+    def apply(self) -> str:
+        return self.cells["적용여부"]
+
+
+# 행 이름으로 보지 않는 칸 (값·설명 칸)
+_NON_NAME_CELLS = frozenset({"적용여부", "비고"})
+# 표 행이 아닌 줄의 머리: 제목('■ …'), 주석('※ …'), 열 머리('열: …')
+_NON_ROW_HEAD = ("■", "□", "※", "*", "열:")
+
+
+def _table_rows(source: AnswerCitation, pattern: re.Pattern[str]) -> list[_TableRow]:
+    """근거 원문에서 그 행을 가리키는 '적용여부' 표 행.
+
+    행 이름 칸(적용여부·비고가 아닌 칸) 값에 행 낱말이 걸리고, '적용여부' 칸 값이 적용·미적용·
+    해당없음 중 하나인 줄만. 제목·주석·열 머리 줄과 '칸: 값' 꼴이 아닌 줄은 표 행이 아니다.
+    """
+    rows: list[_TableRow] = []
+    for line in _row_lines(source, pattern):
+        if line.startswith(_NON_ROW_HEAD):
+            continue
+        cells: dict[str, str] = {}
+        name = None
+        for cell in line.split("|"):
+            key, sep, value = cell.partition(":")
+            if not sep:
+                continue
+            key, value = "".join(key.split()), value.strip()
+            cells.setdefault(key, value)
+            if name is None and key not in _NON_NAME_CELLS and pattern.search(value):
+                name = value
+        apply = "".join(cells.get("적용여부", "").split())
+        if name and _APPLY_VALUE.fullmatch(f"적용여부:{apply}"):
+            rows.append(_TableRow(name=name, cells={**cells, "적용여부": apply}, line=line))
+    return rows
+
+
+def _row_polarity(cited: Sequence[AnswerCitation], pattern: re.Pattern[str]) -> str | None:
+    """인용한 근거에서 그 행의 '적용여부' 값 극성: 'negative'(미적용·해당없음) | 'positive'(적용).
+    값이 없거나 근거끼리 다르면 None(극성을 보지 않는다)."""
+    values = {row.apply for source in cited for row in _table_rows(source, pattern)}
+    kinds = {"negative" if v in _NEGATIVE_VALUES else "positive" for v in values}
+    return kinds.pop() if len(kinds) == 1 else None
+
+
+def _clause_around(text: str, start: int, end: int) -> str:
+    """text[start:end]가 든 절 (_CLAUSE_BOUNDARY 사이)."""
+    begin = 0
+    for m in _CLAUSE_BOUNDARY.finditer(text, 0, start):
+        begin = m.end()
+    stop = _CLAUSE_BOUNDARY.search(text, end)
+    return text[begin : stop.start() if stop else len(text)]
+
+
+def _term_verdict(
+    sentence: DraftSentence, label: str, sources: Mapping[str, list[AnswerCitation]]
+) -> str | None:
+    """이 문장이 물은 행을 말하는가: 'ok' | 'contradicts'(행 이름은 있으나 '적용여부' 값과 반대)
+    | None(그 행을 그 근거로 말하지 않음).
+
+    행 낱말이 문장에 있고 그 낱말이 든 근거를 인용해야 한다. 극성은 '적용여부' 표만 보고, 행
+    낱말이 든 절(쉼표·'…이고/이며/지만' 사이)에서만 본다: 값이 미적용·해당없음이면 그 절에
+    '미적용·적용되지 않·해당 없' 말이 있어야 하고(다른 행의 '미적용'이 물은 행의 틀린 결론을 가리지
+    않게), 값이 적용이면 행 낱말부터 절 끝까지 그런 말이 없어야 한다. 정규식이 못 읽는 말투에서
+    'contradicts'가 나와도 그 문장을 빼고 근거 행을 그대로 옮긴 문장으로 바꿀 뿐이다.
+    """
+    pattern = ASKED_TERM_SOURCE[label]
+    bare = _MARKER.sub("", sentence.text)
+    matches = list(pattern.finditer(bare))
+    if not matches:
+        return None
+    cited = [s for s in sources.get(label, []) if s.id in sentence.citations]
+    if not cited:
+        return None
+    polarity = _row_polarity(cited, pattern)
+    if polarity == "negative" and not any(
+        _NEGATIVE_WORDING.search(_clause_around(bare, m.start(), m.end())) for m in matches
+    ):
+        return "contradicts"
+    if polarity == "positive":
+        match = matches[0]
+        end = _CLAUSE_BOUNDARY.search(bare, match.end())
+        clause = bare[match.start() : end.start() if end else len(bare)]
+        if _NEGATIVE_WORDING.search(clause):
+            return "contradicts"
+    return "ok"
+
+
+def answer_lead_missing(draft: AnswerDraft, answer_input: AnswerInput) -> bool:
+    """물은 행을 물은 질문의 첫 문장(기간 밖 문장이 있으면 그다음)이 그 행의 값으로 답하지
+    않았는가 (missing_answer_lead). 결정적으로 고칠 수 있을 때만 참이다."""
+    if not draft.sentences or not answer_lead_applies(answer_input):
+        return False
+    at = lead_offset(answer_input)
+    sources = _term_sources(answer_input)
+
+    def states(sentence: DraftSentence) -> bool:
+        return any(_term_verdict(sentence, label, sources) == "ok" for label in sources)
+
+    if at < len(draft.sentences) and states(draft.sentences[at]):
+        return False
+    # 고칠 수 있을 때만 건다(repair_answer_lead): 그 행을 말한 뒤 문장이 있거나 근거 행을 옮길 수
+    # 있어야 한다. 둘 다 없으면 결정적으로 고칠 길이 없으니 이 검사로 LLM 답을 버리지 않는다.
+    return any(states(s) for s in draft.sentences[at + 1 :]) or _row_sentence(sources) is not None
+
+
+def _row_sentence(sources: Mapping[str, list[AnswerCitation]]) -> DraftSentence | None:
+    """물은 행을 근거 원문 그대로 옮긴 결정적 첫 문장. 옮길 행이 없으면 None.
+
+    '공고 <ID>의 <쪽> <항목> 표에서 <행 이름>의 적용여부는 <값>입니다(비고: …)'. '적용여부' 표
+    행(_table_rows)만 쓴다: 제목·주석·줄글 줄은 물은 행의 값이 아니라서 첫 문장으로 옮기지 않는다.
+    근거 글(LLM이 본 글, 1000자 상한)에 그대로 있는 행만 쓰므로 숫자 검증을 통과한다. 정정으로
+    바뀐 값이면 그 표시를 함께 밝힌다.
+    """
+    for label, hits in sources.items():
+        pattern = ASKED_TERM_SOURCE[label]
+        for source in hits:
+            for row in _table_rows(source, pattern):
+                if len(row.line) > _ROW_SENTENCE_LIMIT or row.line not in source.text:
+                    continue
+                where = f"공고 {source.notice_id}의 {source.page_label} {source.item_no}"
+                notes = [f"비고: {row.cells['비고']}"] if row.cells.get("비고") else []
+                if source.correction_change:
+                    notes.append(f"{source.correction_change}의 값")
+                tail = f"({', '.join(notes)})" if notes else ""
+                text = f"{where} 표에서 {row.name}의 적용여부는 {row.apply}입니다{tail}."
+                return DraftSentence(section="요약", text=text, citations=[source.id])
+    return None
+
+
+def _without_dependent_prefix(text: str) -> str:
+    stripped = _DEPENDENT_PREFIX.sub("", text, count=1)
+    return stripped if stripped.strip() else text
+
+
+def repair_answer_lead(draft: AnswerDraft, answer_input: AnswerInput) -> AnswerDraft:
+    """물은 행의 값으로 답한 문장을 첫 자리(기간 밖 문장이 있으면 그다음)로 옮긴다 (결정적).
+
+    - 첫 자리 문장이 그 행을 말하면서 '적용여부' 값과 반대면 그 문장은 뺀다(원문과 어긋난 결론을
+      남기지 않는다).
+    - 그 행의 값으로 답한 문장이 뒤에 있으면 옮기고 section을 '요약'으로, 앞 문장에 기댄 말머리
+      ('같은 항목의')는 뗀다.
+    - 없으면 근거 행을 그대로 옮긴 문장(_row_sentence)을 넣는다. 옮길 행도 없으면 그대로 둔다.
+    LLM 답을 대체 답변으로 버리지 않는다. 결과는 다시 validate_draft와 판정 검사를 받는다.
+    """
+    if not answer_lead_missing(draft, answer_input):
+        return draft
+    sources = _term_sources(answer_input)
+    sentences = list(draft.sentences)
+    at = min(lead_offset(answer_input), len(sentences))
+    if at < len(sentences) and any(
+        _term_verdict(sentences[at], label, sources) == "contradicts" for label in sources
+    ):
+        sentences.pop(at)
+    moved = next(
+        (
+            n
+            for n, x in enumerate(sentences)
+            if n >= at and any(_term_verdict(x, label, sources) == "ok" for label in sources)
+        ),
+        None,
+    )
+    if moved is not None:
+        found = sentences.pop(moved)
+        line = found.model_copy(
+            update={"section": "요약", "text": _without_dependent_prefix(found.text)}
+        )
+    else:
+        row = _row_sentence(sources)
+        if row is None:
+            return draft
+        line = row
     return AnswerDraft(
         sentences=[*sentences[:at], line, *sentences[at:]], missing_info=list(draft.missing_info)
     )
@@ -2736,9 +3483,13 @@ GAP_LEAD = re.compile(
 
 # 대체 답변 대신 고칠 수 있는 문제: 정정 표시만 빠진 초안 (repair_correction_labels),
 # 통근 결과가 첫머리에 없는 초안 (repair_commute_lead), 범위 밖 문장이 제자리에 없는 초안
-# (repair_scope_lead)
+# (repair_scope_lead), 기간 밖 문장이 첫 문장이 아닌 초안 (repair_period_lead), 물은 행의 값이
+# 첫 문장이 아닌 초안 (repair_answer_lead). 정규식 판단이 틀려도 문장 순서를 바꾸거나 근거 글을
+# 옮긴 문장을 더할 뿐 LLM 답을 버리지 않는다.
 REPAIRABLE = frozenset(
     {
+        "missing_period_lead",
+        "missing_answer_lead",
         "missing_correction_label",
         "missing_change_label",
         "missing_commute_lead",
@@ -2814,22 +3565,29 @@ def repair_correction_labels(draft: AnswerDraft, answer_input: AnswerInput) -> A
                 changed.update(ids)
     lines: list[DraftSentence] = []
     groups: dict[tuple[str, str], list[int]] = {}
+    # 같은 공고·쪽·항목·정정 표시의 근거(한 표가 청크 여럿으로 나뉜 것)는 한 문장에 함께 인용한다.
+    changes: dict[tuple[str, str, str, str], list[int]] = {}
     for i in cited:
         src = by_id[i]
         if src.kind == "notice" and src.correction_change and i not in changed:
-            lines.append(
-                DraftSentence(
-                    section="정정",
-                    text=(
-                        f"공고 {src.notice_id}의 {src.page_label} {src.item_no} 문구는 "
-                        f"{src.correction_change}의 값입니다."
-                    ),
-                    citations=[i],
-                )
+            key = (
+                src.notice_id or "",
+                src.page_label or "",
+                src.item_no or "",
+                src.correction_change,
             )
+            changes.setdefault(key, []).append(i)
             labeled.add(i)
         elif i not in labeled and needs_correction_label(src) and src.kind == "notice":
             groups.setdefault((src.notice_id or "", src.applied_version_label or ""), []).append(i)
+    for (notice_id, page_label, item_no, change), ids in changes.items():
+        lines.append(
+            DraftSentence(
+                section="정정",
+                text=f"공고 {notice_id}의 {page_label} {item_no} 문구는 {change}의 값입니다.",
+                citations=ids,
+            )
+        )
     for (notice_id, label), ids in groups.items():
         shown = label if "정정" in label else ", ".join(x for x in (label, "정정공고") if x)
         lines.append(
@@ -2840,8 +3598,13 @@ def repair_correction_labels(draft: AnswerDraft, answer_input: AnswerInput) -> A
             )
         )
     has_label = any("정정" in _MARKER.sub("", s.text) for s in [*draft.sentences, *lines])
-    if answer_input.has_correction and not has_label:
-        src = next((s for s in answer_input.sources if marks_correction(s)), None)
+    if answer_input.correction_label_required(cited) and not has_label:
+        pool = (
+            [by_id[i] for i in cited]
+            if answer_input.correction_label_if_cited
+            else answer_input.sources
+        )
+        src = next((s for s in pool if marks_correction(s)), None)
         if src is not None and src.kind == "notice":
             label = src.applied_version_label or "정정공고"
             shown = label if "정정" in label else f"{label}, 정정공고"
@@ -3102,9 +3865,12 @@ def lead_missing(draft: AnswerDraft, answer_input: AnswerInput) -> bool:
     if answer_input.asked_form == ELIGIBILITY_FORM:
         return False  # 자격·당첨 여부 질문은 확인 항목이 먼저다 (missing_checklist_lead)
     names = _ScopeNames.of(answer_input.sources)
-    if not any(_stated_values(draft.sentences[0], r, names) for r in requirements):
+    # 기간 밖 문장(규칙 14)이 맨 앞이면 경쟁률 첫머리는 그다음 문장부터다.
+    offset = lead_offset(answer_input)
+    head = draft.sentences[: 1 + offset]
+    if not any(_stated_values(s, r, names) for s in head for r in requirements):
         return True
-    window = draft.sentences[: sum(len(r.values) for r in requirements) + 2]
+    window = draft.sentences[: offset + sum(len(r.values) for r in requirements) + 2]
     for r in requirements:
         stated: set[Decimal] = set()
         for s in window:
@@ -3147,7 +3913,7 @@ class ComposedAnswer(BaseModel):
     disclaimer: str = DISCLAIMER
 
 
-_SECTION_BY_TOPIC = {"소득·증빙": "소득·증빙"}
+_SECTION_BY_TOPIC = {"소득·증빙": "소득·증빙", INCOME_TABLE_TOPIC: "소득·증빙"}
 
 
 def fallback_answer(
@@ -3213,8 +3979,8 @@ def fallback_answer(
         elif s.kind == "data" and s.title == CATALOG_CHECK_TITLE:
             # 질문한 단지 공고가 데이터에 없다는 대조 결과가 이 답의 요지다 → 요약 첫 줄로.
             sentences.append({"section": "요약", "text": s.text, "citations": [s.id]})
-        elif s.kind == "data" and s.title == SCOPE_CHECK_TITLE:
-            continue  # 범위 밖 근거는 아래에서 '제공하지 않습니다' 문장으로 싣는다
+        elif s.kind == "data" and s.title in (SCOPE_CHECK_TITLE, PERIOD_CHECK_TITLE):
+            continue  # 범위 밖·기간 밖 근거는 아래에서 첫머리 문장으로 싣는다
         elif s.kind == "data":
             sentences.append({"section": "기타", "text": s.text, "citations": [s.id]})
     order = list(SECTION_ORDER)
@@ -3280,6 +4046,7 @@ def fallback_answer(
         at = 0 if answer_input.scope_only else min(max(head, 1), len(sentences))
         line = scope_lead_sentence(answer_input.asked_out_of_scope)
         sentences.insert(at, {"section": "요약", "text": line, "citations": [scope_id]})
+    sentences = _with_period_line(answer_input, sentences)
     missing: list[str] = []
     not_indexed = False
     for c in answer_input.cards:
@@ -3331,6 +4098,7 @@ def _scope_only_answer(
         for s in answer_input.sources
         if s.kind == "data" and s.title == CATALOG_CHECK_TITLE
     )
+    sentences = _with_period_line(answer_input, sentences)
     draft = {"sentences": sentences, "missing_info": [SCOPE_NEXT_STEP]}
     return ComposedAnswer(
         source="fallback",
@@ -3342,6 +4110,17 @@ def _scope_only_answer(
         citations=list(answer_input.sources),
         data_as_of=answer_input.data_as_of,
     )
+
+
+def _with_period_line(
+    answer_input: AnswerInput, sentences: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """질문 기간이 데이터 기간 밖이면 '데이터 기간 안내' 문장을 맨 앞에 둔다 (규칙 14)."""
+    period_id = period_check_id(answer_input)
+    if answer_input.period_gap is None or period_id is None:
+        return sentences
+    line = {"section": "요약", "text": answer_input.period_line, "citations": [period_id]}
+    return [line, *sentences]
 
 
 def _topic_subject(label: str) -> str:
@@ -3395,6 +4174,12 @@ def _fallback_front(
                 "citations": qualification[:3] or [first_notice.id],
             }
         ]
+    if answer_lead_applies(answer_input):
+        # 공고를 정해 표의 한 행을 물었다(규칙 10-1): 그 행의 '적용여부' 값을 근거 행 그대로 옮긴
+        # 문장이 첫 줄이다(대체 사유 안내는 그 뒤).
+        row = _row_sentence(_term_sources(answer_input))
+        if row is not None:
+            return [row.model_dump()]
     return []
 
 
@@ -3497,7 +4282,10 @@ async def compose_answer(
     if problems and set(problems) <= REPAIRABLE:
         # 통근 결과가 첫머리에 없으면 그 문장을 앞으로 옮기고(없으면 근거 글을 넣고), 정정 표시만
         # 빠졌으면 근거 머리글의 표기를 옮긴 문장을 덧붙인 뒤 다시 검증한다.
-        repaired = repair_commute_lead(draft, prompt_input)
+        # 순서: 기간 밖 문장(맨 앞) → 물은 행의 답(그다음) → 통근 → 범위 밖 → 정정 표시.
+        repaired = repair_period_lead(draft, prompt_input)
+        repaired = repair_answer_lead(repaired, prompt_input)
+        repaired = repair_commute_lead(repaired, prompt_input)
         repaired = repair_scope_lead(repaired, prompt_input)
         repaired = repair_correction_labels(repaired, prompt_input)
         again = validate_draft(repaired, prompt_input, addressed_default=addressed_default)

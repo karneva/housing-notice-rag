@@ -18,6 +18,7 @@ from typing import Any
 import pytest
 
 from housing_rag.agent.answer import (
+    ANSWER_INSTRUCTIONS,
     EVIDENCE_RESULT_TITLE,
     GAP_CHECK_TITLE,
     NO_EVIDENCE_LEAD,
@@ -25,9 +26,16 @@ from housing_rag.agent.answer import (
     AnswerDraft,
     AnswerFocus,
     AnswerInput,
+    DraftDone,
+    _table_rows,
+    _term_sources,
+    _term_verdict,
+    answer_lead_applies,
     build_answer_input,
+    compose_answer,
     fallback_answer,
     is_judgment,
+    repair_answer_lead,
     repair_correction_labels,
     trim_prompt_sources,
     validate_draft,
@@ -41,6 +49,7 @@ from housing_rag.agent.cards import (
     NoticeChecklistCard,
 )
 from housing_rag.agent.conditions import (
+    ASKED_TERM_SOURCE,
     SITUATION_TOPICS,
     TOPIC_SEARCH_TERMS,
     RuleBasedExtractor,
@@ -489,8 +498,12 @@ def test_checklist_to_confirm_points_situations_to_notice_items() -> None:
         notice_ids=("2026000570",), household_situations=("거주 2년", "맞벌이")
     )
     items = checklist_to_confirm(conditions, [])
-    assert items[0] == "거주 2년: 공고 원문의 '거주 요건·우선공급' 항목에서 기준을 확인하세요."
+    # 사정은 정해 둔 범주 라벨로만 싣는다 (사용자 값 '2년'을 카드·LLM 입력에 되풀이하지 않는다)
+    assert items[0] == (
+        "거주 기간·지역: 공고 원문의 '거주 요건·우선공급' 항목에서 기준을 확인하세요."
+    )
     assert items[1].startswith("맞벌이: 소득 산정 기간과 제출할 증빙 서류를")
+    assert not any(ch.isdigit() for item in items for ch in item)
     assert not any(is_judgment(i) for i in items)
 
 
@@ -934,3 +947,430 @@ def test_gap_lead_needs_an_explicit_not_found() -> None:
 )
 def test_known_judgment_regex_misses(text: str, addressed_default: bool) -> None:
     assert is_judgment(text, addressed_default=addressed_default)
+
+
+# --- 물은 행으로 첫 문장 쓰기 (q052, 규칙 10-1) ----------------------------------------------
+
+# 71쪽 12-■3 표는 청크 둘로 나뉜다(보일러 행이 든 것, 절수형 설비 행이 든 것). 둘 다 정정 반영본이고
+# 정정으로 바뀐 항목이다. 1쪽 ■2는 정정 안내 박스의 변경후 문구다(두 행이 다 들어 있다).
+BOILER_BODY = _item(
+    quote=(
+        "■ 친환경주택의 성능 수준\n열: 적용여부 | 비 고\n"
+        "구 분: 열원 및 반송설비 조건 (나목) | 적용여부: 적용 | 비 고: 열원 및 반송설비 조건 준수\n"
+        "구 분: 고효율 가정용보일러 (다목) | 적용여부: 미적용 | 비 고: 지역난방 적용으로 해당없음\n"
+        "구 분: 고효율 전동기 (라목) | 적용여부: 적용 | 비 고: 고효율에너지기자재 인증 제품 사용"
+    ),
+    correction_change=CHANGE,
+)
+WATER_BODY = _item(
+    quote=(
+        "■ 친환경주택의 성능 수준\n열: 적용여부 | 비 고\n"
+        "구 분: 고효율 난방 급탕 급수펌프 (마목) | 적용여부: 적용 | 비 고: 고효율에너지기자재 "
+        "인증 제품 사용\n"
+        "구 분: 절수형설비 설치 (바목) | 적용여부: 적용 | 비 고: 세대 내 설치 수전류는 절수형 "
+        "설비로 설치\n"
+        "구 분: 실별 온도조절장치 (사목) | 적용여부: 적용 | 비 고: 각 실별 온도조절장치 설치"
+    ),
+    correction_change=CHANGE,
+)
+AFTER_BOX = AFTER.model_copy(
+    update=dict(
+        quote=(
+            "■ 입주자모집공고 71p 친환경주택의 성능 수준(변경후)\n열: 구 분 | 적용여부 | 비 고\n"
+            "구 분: 기계부문 설계기준 | 구 분: 고효율 가정용보일러 (다목) | 적용여부: 미적용 | "
+            "비 고: 지역난방 적용으로 해당없음\n"
+            "구 분: (제7조제2항제2호) | 구 분: 절수형설비 설치 (바목) | 적용여부: 적용 | 비 고: "
+            "세대 내 설치 수전류는 절수형 설비로 설치"
+        )
+    ),
+)
+Q052 = "우미린 센터파크 난방 보일러에 고효율 제품 의무가 적용되나요?"
+
+
+class _DraftComposer:
+    def __init__(self, draft: AnswerDraft) -> None:
+        self.raw = draft.model_dump_json()
+
+    async def stream(self, answer_input: Any):  # noqa: ANN201
+        yield DraftDone(status="completed", text=self.raw, model="fake")
+
+
+def _q052_input() -> tuple[AnswerInput, int, int, int]:
+    """q052의 답변 입력: (입력, 보일러 본문 근거, 절수 본문 근거, 변경후 박스 근거)."""
+    card = NoticeChecklistCard(status=CardStatus.OK, evidence=[BOILER_BODY, WATER_BODY, AFTER_BOX])
+    focus = answer_focus(Q052, QueryConditions(notice_ids=(NOTICE,)))
+    ai = with_asked(build_answer_input([card], AS_OF), focus)
+    boiler, water = (s.id for s in ai.sources if s.item_no == "12-■3")
+    return ai, boiler, water, _sid(ai, "■2")
+
+
+def _q052_draft(boiler: int, water: int, box: int) -> AnswerDraft:
+    """full-v4의 q052 LLM 초안 그대로: 첫 문장이 절수형 설비, 보일러 결론은 셋째 문장."""
+    return AnswerDraft.model_validate(
+        {
+            "sentences": [
+                {
+                    "section": "요약",
+                    "text": (
+                        "세종 우미 린 센터파크는 세대 내 수전류에 절수형 설비를 적용하며, 이는 "
+                        "2026.08.06 정정공고로 바뀐 항목의 정정 반영본 문구 기준입니다."
+                    ),
+                    "citations": [box],
+                },
+                {
+                    "section": "확인 항목",
+                    "text": (
+                        "공고 2026000323의 71쪽 ‘친환경주택의 성능 수준’ 항목 12-■3에는 "
+                        "정정 반영본 문구 기준으로 실별 온도조절장치도 적용으로 표시되어 "
+                        "있습니다."
+                    ),
+                    "citations": [water],
+                },
+                {
+                    "section": "확인 항목",
+                    "text": (
+                        "정정 반영본 문구 기준으로 고효율 가정용보일러는 지역난방 적용으로 "
+                        "미적용이며, 이는 2026.08.06 정정공고로 바뀐 항목에 표시된 값입니다."
+                    ),
+                    "citations": [box],
+                },
+                {
+                    "section": "정정",
+                    "text": (
+                        "공고 2026000323의 71쪽 12-■3 문구는 2026.08.06 정정으로 바뀐 "
+                        "항목(친환경주택의 성능 수준)의 값입니다."
+                    ),
+                    "citations": [water],
+                },
+            ],
+            "missing_info": [],
+        }
+    )
+
+
+def test_q052_sends_the_asked_row_label_not_the_question() -> None:
+    ai, *_ = _q052_input()
+    assert ai.asked_terms == ("고효율 가정용보일러",)
+    payload = json.loads(ai.for_prompt().prompt_payload())
+    assert payload["asked"]["terms"] == ["고효율 가정용보일러"]
+    assert payload["asked"]["form"] == "yes_no"
+    raw = ai.for_prompt().prompt_payload()
+    assert Q052 not in raw and "난방 보일러에" not in raw
+    # 주제 이름이 한 설비('절수')로 기울지 않는다
+    assert all("절수" not in t for t in payload["asked"]["topics"])
+
+
+def test_q052_draft_is_repaired_so_the_boiler_answer_comes_first() -> None:
+    ai, boiler, water, box = _q052_input()
+    draft = _q052_draft(boiler, water, box)
+    assert validate_draft(draft, ai) == ["missing_answer_lead"]
+
+    repaired = repair_answer_lead(draft, ai)
+    assert validate_draft(repaired, ai) == []
+    first = repaired.sentences[0]
+    assert first.section == "요약" and "보일러" in first.text and "미적용" in first.text
+    # 문장을 옮기기만 했다: LLM 문장은 하나도 버리지 않는다
+    assert sorted(s.text for s in repaired.sentences) == sorted(s.text for s in draft.sentences)
+
+
+async def test_compose_answer_keeps_the_llm_answer_after_repairing_the_lead() -> None:
+    ai, boiler, water, box = _q052_input()
+    answer = await compose_answer(_DraftComposer(_q052_draft(boiler, water, box)), ai, timeout_s=1)
+    assert answer.source == "llm"
+    assert "보일러" in answer.sentences[0].text
+
+
+def test_boiler_first_sentence_passes_as_is() -> None:
+    ai, boiler, _, _ = _q052_input()
+    draft = _draft(
+        (
+            "세종 우미 린 센터파크의 고효율 가정용보일러는 2026.08.06 정정공고로 바뀐 값 기준 "
+            "적용여부가 미적용(지역난방 적용으로 해당없음)입니다.",
+            [boiler],
+        )
+    )
+    assert validate_draft(draft, ai) == []
+
+
+def test_lead_with_the_opposite_value_is_replaced_by_the_source_row() -> None:
+    ai, boiler, _, _ = _q052_input()
+    wrong = _draft(
+        (
+            "세종 우미 린 센터파크의 고효율 가정용보일러는 2026.08.06 정정공고 기준 적용됩니다.",
+            [boiler],
+        )
+    )
+    assert "missing_answer_lead" in validate_draft(wrong, ai)
+    repaired = repair_answer_lead(wrong, ai)
+    # 원문과 반대인 결론은 남기지 않고, 근거 행을 그대로 옮긴 문장으로 바꾼다
+    assert all("적용됩니다" not in s.text for s in repaired.sentences)
+    first = repaired.sentences[0]
+    assert first.citations == [boiler]
+    assert "고효율 가정용보일러 (다목)의 적용여부는 미적용입니다" in first.text
+    assert "지역난방 적용으로 해당없음" in first.text and CHANGE in first.text
+    assert validate_draft(repaired, ai) == []
+    assert not is_judgment(first.text)
+
+
+def test_row_sentence_is_inserted_when_no_sentence_names_the_row() -> None:
+    ai, _, water, _ = _q052_input()
+    draft = _draft(
+        ("절수형 설비는 2026.08.06 정정공고로 바뀐 값 기준 적용입니다.", [water]),
+    )
+    repaired = repair_answer_lead(draft, ai)
+    assert len(repaired.sentences) == 2
+    assert repaired.sentences[1].text == draft.sentences[0].text
+    assert validate_draft(repaired, ai) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "verdict"),
+    [
+        ("고효율 가정용보일러는 지역난방 적용으로 미적용입니다.", "ok"),
+        ("보일러는 해당없음으로 표시돼 있습니다.", "ok"),
+        ("고효율 가정용보일러 의무는 적용되지 않습니다.", "ok"),
+        ("보일러는 미적용이며 절수형 설비는 적용됩니다.", "ok"),
+        ("정정 전에는 적용이었지만 지금 보일러는 미적용입니다.", "ok"),
+        ("미적용 항목은 고효율 가정용보일러입니다.", "ok"),
+        ("고효율 가정용보일러는 지역난방을 써서 설치하지 않습니다.", "ok"),
+        ("고효율 가정용보일러는 설치할 필요가 없습니다.", "ok"),
+        ("고효율 가정용보일러는 적용됩니다.", "contradicts"),
+        # 다른 행의 '미적용'이 물은 행의 틀린 결론을 가리지 않는다(극성은 행 낱말이 든 절에서 본다)
+        ("절수형 설비는 미적용이고 보일러는 적용됩니다.", "contradicts"),
+        ("절수형 설비는 해당없음, 보일러는 적용입니다.", "contradicts"),
+        ("고효율 가정용보일러 의무가 적용되는 항목입니다.", "contradicts"),
+        ("절수형 설비는 적용됩니다.", None),  # 물은 행이 아니다
+    ],
+)
+def test_boiler_row_verdicts(text: str, verdict: str | None) -> None:
+    ai, boiler, _, _ = _q052_input()
+    sentence = _draft((text, [boiler])).sentences[0]
+    sources = _term_sources(ai)
+    assert _term_verdict(sentence, "고효율 가정용보일러", sources) == verdict
+
+
+@pytest.mark.parametrize(
+    ("text", "verdict"),
+    [
+        ("절수형 설비는 적용됩니다.", "ok"),
+        ("세대 내 수전류는 절수형 설비로 설치합니다.", "ok"),
+        # 적용 행의 절에는 부정이 없다: 다른 행(보일러)의 '미적용'은 그 절 밖이다
+        ("절수형 설비는 적용되고 보일러는 미적용입니다.", "ok"),
+        ("절수형 설비는 적용, 보일러는 해당없음입니다.", "ok"),
+        ("절수형 설비는 적용되지 않습니다.", "contradicts"),
+    ],
+)
+def test_applied_row_verdicts(text: str, verdict: str) -> None:
+    ai = with_asked(
+        build_answer_input(
+            [NoticeChecklistCard(status=CardStatus.OK, evidence=[WATER_BODY])], AS_OF
+        ),
+        AnswerFocus(
+            notice_scoped=True,
+            notice_ids=(NOTICE,),
+            asked_form="yes_no",
+            asked_terms=("절수형 설비",),
+        ),
+    )
+    water = _sid(ai, "12-■3")
+    sentence = _draft((text, [water])).sentences[0]
+    assert _term_verdict(sentence, "절수형 설비", _term_sources(ai)) == verdict
+
+
+def test_answer_lead_is_not_checked_outside_scoped_value_or_yes_no_questions() -> None:
+    card = NoticeChecklistCard(status=CardStatus.OK, evidence=[BOILER_BODY, WATER_BODY])
+    base = build_answer_input([card], AS_OF)
+    water = next(s.id for s in base.sources if "절수" in s.text)
+    off_topic = _draft(("절수형 설비는 2026.08.06 정정공고로 바뀐 값 기준 적용입니다.", [water]))
+    for focus in (
+        # 공고를 정하지 않은 질문
+        AnswerFocus(asked_form="yes_no", asked_terms=("고효율 가정용보일러",)),
+        # 자격 질문
+        AnswerFocus(
+            notice_scoped=True,
+            notice_ids=(NOTICE,),
+            asked_form="eligibility",
+            asked_terms=("고효율 가정용보일러",),
+        ),
+        # 물은 행이 없다
+        AnswerFocus(notice_scoped=True, notice_ids=(NOTICE,), asked_form="yes_no"),
+    ):
+        ai = with_asked(base, focus)
+        assert "missing_answer_lead" not in validate_draft(off_topic, ai), focus
+    # 물은 행 낱말이 근거에 없으면 걸지 않는다(검사할 수 없다)
+    no_row = with_asked(
+        build_answer_input(
+            [NoticeChecklistCard(status=CardStatus.OK, evidence=[WATER_BODY])], AS_OF
+        ),
+        AnswerFocus(
+            notice_scoped=True,
+            notice_ids=(NOTICE,),
+            asked_form="yes_no",
+            asked_terms=("고효율 가정용보일러",),
+        ),
+    )
+    assert "missing_answer_lead" not in validate_draft(off_topic, no_row)
+
+
+# 물은 행 낱말이 '적용여부' 표 행이 아닌 줄(제목·주석·줄글·금액표)에만 있는 근거: 첫 문장 검사를
+# 걸지 않고, 맞게 답한 첫 문장을 그대로 둔다 (제목·주석 줄을 첫 문장으로 넣던 오탐의 음성 사례).
+_NOT_A_ROW_CASES = [
+    (
+        "L11 분양권 전매제한 기간이 얼마예요?",
+        "■ 전매제한\n이 주택의 전매제한기간은 당첨자 발표일로부터 3년입니다.\n"
+        "※ 분양권 등 전매 시 관련 법령에 따라 처벌될 수 있습니다.",
+        "이 단지의 전매제한기간은 당첨자 발표일로부터 3년입니다.",
+    ),
+    (
+        "L11 발코니 확장하면 비용 얼마예요?",
+        "■ 발코니 확장\n열: 주택형 | 확장 금액\n주택형: 84A | 확장 금액: 12,000,000원\n"
+        "※ 발코니 확장은 선택 품목입니다.",
+        "84A 주택형 비용은 12,000,000원입니다.",
+    ),
+    (
+        "L11 감리비는 분양가에 포함인가요?",
+        "■ 공급금액\n공급금액에는 감리비, 대지비, 건축비가 포함되어 있습니다.\n"
+        "※ 감리자 지정은 사업주체가 합니다.",
+        "이 단지 공급금액에는 그 비용이 포함되어 있습니다.",
+    ),
+    (
+        "L11 발코니 확장비가 분양가에 들어 있나요?",
+        "발코니 확장 공사비는 공급금액에 포함되어 있지 않으며 별도 계약입니다.",
+        "분양가에는 들어 있지 않고 별도 계약입니다.",
+    ),
+    (
+        "L11 취득세는 얼마예요?",
+        "■ 유의사항\n※ 취득세 등 제세공과금은 공급금액에 포함되어 있지 않습니다.",
+        "공급금액에는 제세공과금이 포함되어 있지 않습니다.",
+    ),
+]
+
+
+@pytest.mark.parametrize(("question", "quote", "first"), _NOT_A_ROW_CASES)
+def test_answer_lead_is_not_forced_from_heading_or_note_lines(
+    question: str, quote: str, first: str
+) -> None:
+    focus = answer_focus(question, QueryConditions(notice_ids=(NOTICE,)))
+    assert focus.asked_terms  # 행 라벨은 넘긴다(검색·프롬프트용)
+    ai = with_asked(
+        build_answer_input(
+            [NoticeChecklistCard(status=CardStatus.OK, evidence=[_plain(quote)])], AS_OF
+        ),
+        focus,
+    )
+    sid = _sid(ai, "12-■3")
+    draft = _draft((first, [sid]))
+    assert not answer_lead_applies(ai)
+    assert "missing_answer_lead" not in validate_draft(draft, ai)
+    assert repair_answer_lead(draft, ai) is draft
+    # 대체 답변도 제목·주석 줄을 첫 줄로 넣지 않는다
+    fb = fallback_answer(ai, "timeout")
+    assert all("■" not in s.text[:1] and "원문: ※" not in s.text for s in fb.sentences)
+
+
+@pytest.mark.parametrize("reason", ["timeout", "validation_failed", "no_sources"])
+def test_q052_fallback_leads_with_the_asked_row_and_passes_its_own_checks(reason: str) -> None:
+    ai, boiler, _, _ = _q052_input()
+    fb = fallback_answer(ai, reason)
+    first = fb.sentences[0]
+    assert "고효율 가정용보일러 (다목)의 적용여부는 미적용입니다" in first.text
+    assert first.citations == [boiler]
+    draft = AnswerDraft.model_validate(
+        {"sentences": [s.model_dump() for s in fb.sentences], "missing_info": fb.missing_info}
+    )
+    assert validate_draft(draft, ai) == []
+
+
+@pytest.mark.parametrize(
+    ("line", "rows"),
+    [
+        ("■ 친환경주택의 성능 수준 (보일러)", 0),  # 제목
+        ("※ 보일러는 지역난방 단지에서 적용여부: 해당없음", 0),  # 주석
+        ("열: 보일러 | 적용여부", 0),  # 열 머리
+        ("고효율 가정용보일러는 지역난방이라 미적용", 0),  # '칸: 값' 꼴이 아님
+        ("구 분: 고효율 전동기 | 적용여부: 적용 | 비 고: 보일러와 별도", 0),  # 비고에만 있음
+        ("구 분: 고효율 가정용보일러 | 적용여부: 의무", 0),  # 값을 읽을 수 없음
+        ("구 분: 고효율 가정용보일러 (다목) | 적용여부: 해당 없음", 1),
+    ],
+)
+def test_table_rows_are_only_named_apply_rows(line: str, rows: int) -> None:
+    ai = with_asked(
+        build_answer_input(
+            [NoticeChecklistCard(status=CardStatus.OK, evidence=[_plain(line)])], AS_OF
+        ),
+        AnswerFocus(
+            notice_scoped=True,
+            notice_ids=(NOTICE,),
+            asked_form="yes_no",
+            asked_terms=("고효율 가정용보일러",),
+        ),
+    )
+    source = next(s for s in ai.sources if s.kind == "notice")
+    assert len(_table_rows(source, ASKED_TERM_SOURCE["고효율 가정용보일러"])) == rows
+
+
+def test_moved_sentence_drops_a_dependent_opener() -> None:
+    ai, boiler, water, _ = _q052_input()
+    draft = _draft(
+        ("절수형 설비는 2026.08.06 정정공고로 바뀐 값 기준 적용입니다.", [water]),
+        (
+            "같은 항목의 고효율 가정용보일러는 2026.08.06 정정공고로 바뀐 값 기준 미적용입니다.",
+            [boiler],
+        ),
+    )
+    repaired = repair_answer_lead(draft, ai)
+    assert repaired.sentences[0].text.startswith("고효율 가정용보일러는")
+    assert validate_draft(repaired, ai) == []
+
+
+def test_correction_sentence_is_written_once_for_chunks_of_the_same_item() -> None:
+    ai, boiler, water, _ = _q052_input()
+    draft = _draft(
+        ("고효율 가정용보일러는 미적용입니다.", [boiler]),
+        ("절수형 설비는 적용입니다.", [water]),
+    )
+    repaired = repair_correction_labels(draft, ai)
+    added = [s for s in repaired.sentences if s.section == "정정"]
+    assert len(added) == 1
+    assert added[0].citations == [boiler, water]
+    assert "71쪽 12-■3" in added[0].text and CHANGE in added[0].text
+    assert validate_draft(repaired, ai) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "세종 우미 린 센터파크의 고효율 가정용보일러는 적용여부가 미적용입니다.",
+        "고효율 가정용보일러 의무는 이 단지에 적용되지 않습니다.",
+        "고효율 가정용보일러는 지역난방 적용으로 해당없음으로 표시돼 있습니다.",
+    ],
+)
+def test_row_conclusions_are_not_eligibility_judgments(text: str) -> None:
+    assert not is_judgment(text)
+
+
+def test_instructions_describe_the_asked_row_rule() -> None:
+    assert "10-1. 물은 행." in ANSWER_INSTRUCTIONS
+    rule = ANSWER_INSTRUCTIONS.split("10-1. 물은 행.", 1)[1].split("\n", 1)[0]
+    assert "asked.terms" in rule and "'미적용'" in rule and "대상이 아니다" in rule
+
+
+def test_answer_lead_is_not_required_when_nothing_can_fix_it() -> None:
+    """그 행을 말한 문장도, 옮길 짧은 근거 행도 없으면 걸지 않는다(대체 답변으로 버리지 않는다)."""
+    long_row = "고효율 가정용보일러 관련 안내: " + "환경표지 인증 제품 기준을 따른다. " * 20
+    prose = _plain(long_row)
+    ai = with_asked(
+        build_answer_input(
+            [NoticeChecklistCard(status=CardStatus.OK, evidence=[prose, WATER_BODY])], AS_OF
+        ),
+        AnswerFocus(
+            notice_scoped=True,
+            notice_ids=(NOTICE,),
+            asked_form="yes_no",
+            asked_terms=("고효율 가정용보일러",),
+        ),
+    )
+    water = next(s.id for s in ai.sources if "절수" in s.text)
+    draft = _draft(("절수형 설비는 2026.08.06 정정공고로 바뀐 값 기준 적용입니다.", [water]))
+    assert "missing_answer_lead" not in validate_draft(draft, ai)
+    assert repair_answer_lead(draft, ai) is draft

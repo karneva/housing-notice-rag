@@ -387,6 +387,13 @@ class EvidenceQuery:
     공고·쪽·순서대로 k개까지 돌려준다. 정정 내용 자체를 물은 질문에만 쓴다: 변경전 문구는 평소
     검색에서 빠지고, 받은 쪽(agent.graph)이 '변경전(정정 전)'으로 표시해 싣는다. query는 쓰지 않고,
     notice_ids가 없으면 빈 결과다. 도구에 correction_box(notice_ids, k)가 없으면 빈 결과다.
+
+    income_table: 참이면 순위 검색이 아니라 conditions.notice_ids 공고들의 가구원수별 소득 금액표
+    청크(표 청크 중 소득 제목·월평균 문구, 'N인' 열, 금액 3개 이상)를 공고·쪽·순서대로 공고마다
+    k개까지 돌려준다(현재 버전, 정정 박스의 변경전·섞인 내용 제외). 공고를 정한 소득 질문에만 쓴다:
+    숫자뿐인 표 청크는 순위 검색에서 낱말 많은 비고 글에 밀린다. 받은 쪽(agent.graph)이 공급 유형·
+    맞벌이 행으로 몇 개를 고른다. query는 쓰지 않고, notice_ids가 없으면 빈 결과다. 도구에
+    income_table(notice_ids, k)가 없으면 빈 결과다. correction_box와 함께 참이면 안 된다.
     """
 
     query: str
@@ -394,6 +401,11 @@ class EvidenceQuery:
     k: int = 5
     per_notice: bool = False
     correction_box: bool = False
+    income_table: bool = False
+
+    def __post_init__(self) -> None:
+        if self.correction_box and self.income_table:
+            raise ValueError("correction_box와 income_table은 함께 쓸 수 없다")
 
 
 class BatchNoticeEvidenceTool(NoticeEvidenceTool, Protocol):
@@ -417,9 +429,10 @@ def search_evidence_batch(
     results: list[list[Citation]] = []
     for q in queries:
         notices = tuple(dict.fromkeys(q.conditions.notice_ids))
-        if q.correction_box:
-            box = getattr(tool, "correction_box", None)
-            results.append(list(box(notices, q.k)) if callable(box) and notices else [])
+        if q.correction_box or q.income_table:
+            name = "correction_box" if q.correction_box else "income_table"
+            read = getattr(tool, name, None)
+            results.append(list(read(notices, q.k)) if callable(read) and notices else [])
         elif q.per_notice and len(notices) > 1:
             results.append(
                 [

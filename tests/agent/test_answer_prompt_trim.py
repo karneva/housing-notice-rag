@@ -5,12 +5,15 @@
 - 정정 이력을 빼도 정정공고 문구를 쓴 공고 근거의 '정정' 표시 의무는 그대로다.
 - 정정 여부(has_correction)는 전체 근거 기준이다: 정정 근거가 잘려도 correction_denied·
   missing_correction_label 검사가 꺼지지 않고, 정정 표시 근거 하나는 LLM에 남긴다.
+- 공고 내용을 묻지 않은 질문(통근만·경쟁률만 물음)은 공고 근거를 모두 빼고 정정 근거를 되살리지
+  않는다. 그때 '정정' 표시는 인용한 근거에 정정이 있을 때만 요구하고, 정정 부정은 그대로 막는다.
 """
 
 from __future__ import annotations
 
 import asyncio
 import json
+from dataclasses import replace
 from datetime import date
 from typing import Any
 
@@ -30,6 +33,7 @@ from housing_rag.agent.answer import (
     build_answer_composer,
     build_answer_input,
     compose_answer,
+    repair_correction_labels,
     trim_prompt_sources,
     validate_draft,
     with_asked,
@@ -117,6 +121,9 @@ def payload_ids(answer_input: AnswerInput) -> set[int]:
 
 
 COMPETITION_ONLY = AnswerFocus(wants_competition=True)
+# 경쟁률에 공고 찾기 요청을 섞은 질문('세종 신혼부부 공고랑 경쟁률 알려줘'): 공고 근거를 상한까지
+# 남긴다
+COMPETITION_MIXED = AnswerFocus(wants_competition=True, asks_notice_content=True)
 
 
 # --- 근거 고르기 ----------------------------------------------------------------
@@ -176,12 +183,12 @@ def test_competition_question_caps_general_notice_evidence() -> None:
     income = ids_of(full, lambda s: s.topic == "소득·증빙")
     assert len(general) == 4 and len(income) == 1
 
-    trimmed = trim_prompt_sources(full, COMPETITION_ONLY)
+    trimmed = trim_prompt_sources(full, COMPETITION_MIXED)
     assert set(general[2:]) <= trimmed.prompt_excluded  # 앞(검색 순위)의 2개만 남는다
     assert set(general[:2]).isdisjoint(trimmed.prompt_excluded)
     assert income.isdisjoint(trimmed.prompt_excluded)  # 소득·증빙 근거는 세지 않는다
 
-    one = trim_prompt_sources(full, COMPETITION_ONLY, competition_notice_limit=1)
+    one = trim_prompt_sources(full, COMPETITION_MIXED, competition_notice_limit=1)
     assert set(general[1:]) <= one.prompt_excluded
 
 
@@ -190,7 +197,7 @@ def test_competition_question_caps_general_notice_evidence() -> None:
     [
         (AnswerFocus(wants_competition=False), 2),  # 경쟁률을 묻지 않았다
         (AnswerFocus(wants_competition=True, has_household=True), 2),  # 가구 조건이 있다
-        (COMPETITION_ONLY, 0),  # 0 = 제한 없음
+        (COMPETITION_MIXED, 0),  # 0 = 제한 없음
     ],
 )
 def test_notice_cap_applies_only_to_plain_competition_questions(
@@ -241,24 +248,23 @@ def commute_input(checklist: NoticeChecklistCard = CHECKLIST) -> AnswerInput:
     return with_asked(build_answer_input([checklist, COMMUTE_CARD], AS_OF), COMMUTE_FIRST)
 
 
-def test_commute_only_question_drops_general_notice_evidence_from_prompt() -> None:
+def test_commute_only_question_drops_every_notice_source_from_prompt() -> None:
     hinted = CHECKLIST.model_copy(update={"to_confirm": [REGION_HINT, SUPPLY_TYPE_HINT, "기타"]})
     full = commute_input(hinted)
     general = ids_of(full, lambda s: s.kind == "notice" and s.topic == GENERAL_NOTICE_TOPIC)
-    assert len(general) == 4
+    notices = ids_of(full, lambda s: s.kind == "notice")
+    assert len(general) == 4 and len(notices) == 5  # + 소득·증빙
 
     trimmed = trim_prompt_sources(full, COMMUTE_FIRST)
     view = trimmed.for_prompt()
-    kept_general = general - trimmed.prompt_excluded
-    # 정정 표시 근거 하나(정정공고 문구)만 되살아나고 나머지 일반 공고 근거는 빠진다
-    assert len(kept_general) == 1
-    (kept,) = kept_general
-    assert next(s for s in full.sources if s.id == kept).notice_version == 2
-    assert view.has_correction
-    # 통근 근거·요약과 소득·증빙 근거는 그대로
+    # 공고 근거는 주제와 상관없이 모두 빠지고, 정정 반영본 근거도 되살리지 않는다(n015)
+    assert notices <= trimmed.prompt_excluded
+    assert not any(s.kind in {"notice", "correction"} for s in view.sources)
+    # 정정 부정 검사는 전체 기준 그대로, 정정 표시 요구는 인용한 근거 기준
+    assert view.has_correction and view.correction_label_if_cited
+    # 통근 근거·요약은 그대로
     commute = ids_of(full, lambda s: s.kind == "commute")
     assert commute and commute.isdisjoint(trimmed.prompt_excluded)
-    assert ids_of(full, lambda s: s.topic == "소득·증빙").isdisjoint(trimmed.prompt_excluded)
     # 공고 좁히기 요청은 LLM 입력에서만 빠진다(화면 카드는 그대로)
     payload = json.loads(trimmed.prompt_payload())
     checklist_note = next(c for c in payload["cards"] if c["kind"] == "notice_checklist")
@@ -282,6 +288,203 @@ def test_commute_trim_needs_a_plain_commute_question(focus: AnswerFocus) -> None
     general = ids_of(full, lambda s: s.kind == "notice" and s.topic == GENERAL_NOTICE_TOPIC)
     assert general.isdisjoint(trimmed.prompt_excluded)
     assert not trimmed.prompt_hidden_to_confirm
+
+
+def commute_lead_draft(answer_input: AnswerInput) -> AnswerDraft:
+    cites = answer_input.commute_lead_citations
+    return AnswerDraft.model_validate(
+        {
+            "sentences": [
+                {"section": "요약", "text": line, "citations": list(cites[n])}
+                for n, line in enumerate(answer_input.commute_lead_lines)
+            ],
+            "missing_info": [],
+        }
+    )
+
+
+def test_commute_only_answer_passes_without_correction_label() -> None:
+    """n015: 통근 후보만으로 쓴 답은 정정 표시 없이 통과한다(전에는 정정 반영본 공고 근거를
+    되살리고 답변에 '정정'을 요구해 묻지 않은 서류 제출 안내가 끼어들었다)."""
+    view = trim_prompt_sources(commute_input(), COMMUTE_FIRST).for_prompt()
+    draft = commute_lead_draft(view)
+    assert draft.sentences and not any("정정" in s.text for s in draft.sentences)
+    assert validate_draft(draft, view) == []
+
+
+# --- 경쟁률만 물은 질문: 공고 근거를 LLM 입력에서 뺀다 (n012·n013) -----------------
+
+
+def competition_lead_only(answer_input: AnswerInput) -> AnswerDraft:
+    draft = lead_draft(answer_input)
+    return AnswerDraft.model_validate({**draft, "sentences": draft["sentences"][:1]})
+
+
+def lead_draft(answer_input: AnswerInput) -> dict[str, Any]:
+    total = next(
+        s
+        for s in answer_input.sources
+        if s.kind == "competition" and s.notice_id is None and s.id != answer_input.competition_lead
+    )
+    first = next((s for s in answer_input.sources if s.kind == "notice"), None)
+    sentences: list[dict[str, Any]] = [
+        {
+            "section": "요약",
+            "text": "세종 비교 공고 2건의 종합 경쟁률은 3.80대 1입니다.",
+            "citations": [answer_input.competition_lead, total.id],
+        }
+    ]
+    if first is not None:
+        sentences.append(
+            {
+                "section": "확인 항목",
+                "text": "공고 2025000123 7쪽 Ⅲ-1 항목을 정정공고 v2 문구 기준으로 확인하세요.",
+                "citations": [first.id],
+            }
+        )
+    return {"sentences": sentences, "missing_info": []}
+
+
+@pytest.mark.parametrize(
+    "focus",
+    [
+        COMPETITION_ONLY,
+        # 공급 유형은 경쟁률 필터라 경쟁률만 물은 질문을 깨지 않는다 (n012 '세종 신혼부부 특별공급')
+        AnswerFocus(wants_competition=True, has_supply_types=True),
+    ],
+)
+def test_competition_only_question_drops_every_notice_source(focus: AnswerFocus) -> None:
+    hinted = CHECKLIST.model_copy(update={"to_confirm": [SUPPLY_TYPE_HINT, "기타"]})
+    full = build_answer_input([hinted, COMPETITION], AS_OF)
+    notices = ids_of(full, lambda s: s.kind == "notice")
+    history = ids_of(full, lambda s: s.kind == "correction")
+    assert len(notices) == 5 and history and full.has_correction
+
+    trimmed = trim_prompt_sources(full, focus)
+    view = trimmed.for_prompt()
+    # (1) 공고 근거(일반·소득·증빙·정정 반영본)와 정정 이력이 LLM 입력에 없다
+    assert (notices | history) <= trimmed.prompt_excluded
+    payload = json.loads(trimmed.prompt_payload())
+    assert {s["kind"] for s in payload["sources"]} <= {"competition", "competition_note", "data"}
+    assert trimmed.competition_lead in payload_ids(trimmed)
+    assert SUPPLY_TYPE_HINT not in trimmed.prompt_payload()
+    # 화면 인용 칩은 그대로
+    assert trimmed.sources == full.sources
+    assert view.has_correction and view.correction_label_if_cited
+    # (2) 경쟁률 근거만으로 쓴 초안은 정정 표시 없이 통과한다
+    assert validate_draft(competition_lead_only(view), view) == []
+    # 정정 이력을 뺐다는 안내(note)도 싣지 않는다: 묻지 않은 정정 안내를 끌어낸다
+    assert "note" not in payload
+
+
+@pytest.mark.parametrize(
+    "status", [CardStatus.TEMPORARY_FAILURE, CardStatus.EMPTY, CardStatus.NEEDS_INFO]
+)
+def test_competition_only_without_competition_evidence_falls_back_to_capped_notices(
+    status: CardStatus,
+) -> None:
+    """경쟁률 조회가 실패했거나 결과가 없어 경쟁률 근거가 없으면 공고 근거를 다 빼지 않는다.
+    그래도 일반 공고 근거 상한·묻지 않은 정정 이력 제외·정정 되살리기는 그대로다(전부 보내지
+    않는다)."""
+    failed = COMPETITION.model_copy(update={"status": status, "notes": []})
+    full = build_answer_input([CHECKLIST, failed], AS_OF)
+    assert not any(s.kind == "competition" for s in full.sources)
+    trimmed = trim_prompt_sources(full, COMPETITION_ONLY)
+    view = trimmed.for_prompt()
+    assert not any(s.kind == "correction" for s in view.sources)
+    general = [s for s in view.sources if s.kind == "notice" and s.topic == GENERAL_NOTICE_TOPIC]
+    assert 1 <= len(general) <= 2
+    # 정정 표시는 전체 기준 그대로(공고 근거를 보냈으므로)
+    assert not trimmed.correction_label_if_cited
+    assert any(s.kind == "notice" and s.notice_version == 2 for s in view.sources)
+    assert view.correction_label_required([])
+
+
+def test_competition_only_answer_still_cannot_deny_corrections() -> None:
+    view = trim_prompt_sources(full_input(), COMPETITION_ONLY).for_prompt()
+    draft = competition_lead_only(view).model_dump()
+    draft["sentences"].append(
+        {
+            "section": "기타",
+            "text": "이 공고들은 정정된 내용이 없습니다.",
+            "citations": [view.competition_lead],
+        }
+    )
+    assert "correction_denied" in validate_draft(AnswerDraft.model_validate(draft), view)
+
+
+@pytest.mark.parametrize("notice_version", [2, 1])
+def test_cited_correction_source_still_needs_label_in_cite_only_mode(notice_version: int) -> None:
+    """(3) 인용 기준 모드에서도 정정 반영본(정정공고 문구) 근거를 인용한 문장은 '정정'을 밝힌다."""
+    full = full_input()
+    view = replace(full, correction_label_if_cited=True)
+    corrected = next(s for s in full.sources if s.kind == "notice" and s.notice_version == 2)
+    if notice_version == 1:
+        # 버전 2 이상이면 정정공고 문구 표시가 없어도 '정정'을 밝힌다(marks_correction)
+        corrected = corrected.model_copy(
+            update={
+                "document_kind": DocumentKind.ORIGINAL,
+                "applied_version_label": "원공고 문구, 현재 게시 버전 v2 기준",
+            }
+        )
+        view = replace(
+            view, sources=tuple(corrected if s.id == corrected.id else s for s in view.sources)
+        )
+    draft = competition_lead_only(view).model_dump()
+    draft["sentences"].append(
+        {
+            "section": "확인 항목",
+            "text": "7쪽 Ⅲ-1 항목에서 신청자격을 확인하세요.",
+            "citations": [corrected.id],
+        }
+    )
+    unlabeled = AnswerDraft.model_validate(draft)
+    assert "missing_correction_label" in validate_draft(unlabeled, view)
+    # 결정적 보정은 인용한 근거의 버전 표기를 옮겨 통과시킨다
+    repaired = repair_correction_labels(unlabeled, view)
+    assert "missing_correction_label" not in validate_draft(repaired, view)
+
+
+def test_cite_only_repair_adds_nothing_when_no_correction_is_cited() -> None:
+    view = trim_prompt_sources(full_input(), COMPETITION_ONLY).for_prompt()
+    draft = competition_lead_only(view)
+    assert repair_correction_labels(draft, view) == draft
+
+
+@pytest.mark.parametrize(
+    "focus",
+    [
+        COMPETITION_MIXED,  # '세종 신혼부부 공고랑 경쟁률 알려줘'
+        AnswerFocus(wants_competition=True, has_household=True),  # 경쟁률 + 가구 조건
+        AnswerFocus(wants_competition=True, asked_form="eligibility"),  # 경쟁률 + 자격
+        AnswerFocus(wants_competition=True, notice_scoped=True, notice_ids=("2025000123",)),
+        AnswerFocus(wants_competition=True, asked_topics=("소득 기준",)),
+        AnswerFocus(wants_competition=True, asked_gap_topics=("정책 대출 금리",)),
+        AnswerFocus(wants_competition=True, wants_correction=True),
+        AnswerFocus(wants_competition=True, wants_commute=True),
+        AnswerFocus(wants_competition=True, income_table_withheld=True),
+    ],
+)
+def test_mixed_competition_questions_keep_notice_sources(focus: AnswerFocus) -> None:
+    """(4) 경쟁률에 공고 내용(가구 조건·자격·공고 목록·주제·정정·통근)을 섞으면 공고 근거를 남기고,
+    정정 표시는 전체 근거 기준 그대로다."""
+    full = full_input()
+    trimmed = trim_prompt_sources(full, focus)
+    kept = ids_of(full, lambda s: s.kind == "notice") - trimmed.prompt_excluded
+    assert len(kept) >= 2
+    assert not trimmed.correction_label_if_cited
+    view = trimmed.for_prompt()
+    assert any(s.kind == "notice" and s.notice_version == 2 for s in view.sources)
+    assert "missing_correction_label" in validate_draft(competition_lead_only(view), view)
+
+
+def test_competition_trim_needs_a_competition_card() -> None:
+    """경쟁률 카드가 없으면(되묻기 등) 경쟁률만 물은 질문으로 보지 않는다."""
+    full = build_answer_input([CHECKLIST], AS_OF)
+    trimmed = trim_prompt_sources(full, COMPETITION_ONLY)
+    kept = ids_of(full, lambda s: s.kind == "notice") - trimmed.prompt_excluded
+    assert len(kept) >= 2  # 일반 공고 근거 상한(2)만 적용된다
+    assert not trimmed.correction_label_if_cited
 
 
 def test_negative_limit_is_rejected() -> None:
@@ -308,32 +511,8 @@ class RecordingComposer:
         yield DraftDone("completed", text=self.raw, model="fake")
 
 
-def lead_draft(answer_input: AnswerInput) -> dict[str, Any]:
-    total = next(
-        s
-        for s in answer_input.sources
-        if s.kind == "competition" and s.notice_id is None and s.id != answer_input.competition_lead
-    )
-    first = next(s for s in answer_input.sources if s.kind == "notice")
-    return {
-        "sentences": [
-            {
-                "section": "요약",
-                "text": "세종 비교 공고 2건의 종합 경쟁률은 3.80대 1입니다.",
-                "citations": [answer_input.competition_lead, total.id],
-            },
-            {
-                "section": "확인 항목",
-                "text": "공고 2025000123 7쪽 Ⅲ-1 항목을 정정공고 v2 문구 기준으로 확인하세요.",
-                "citations": [first.id],
-            },
-        ],
-        "missing_info": [],
-    }
-
-
 async def test_composer_sees_trimmed_sources_and_answer_keeps_all_citations() -> None:
-    trimmed = trim_prompt_sources(full_input(), COMPETITION_ONLY)
+    trimmed = trim_prompt_sources(full_input(), COMPETITION_MIXED)
     composer = RecordingComposer(lead_draft(trimmed))
     answer = await compose_answer(composer, trimmed, timeout_s=2.0)
 
@@ -345,7 +524,7 @@ async def test_composer_sees_trimmed_sources_and_answer_keeps_all_citations() ->
 
 
 async def test_citing_a_source_the_llm_did_not_see_fails_validation() -> None:
-    trimmed = trim_prompt_sources(full_input(), COMPETITION_ONLY)
+    trimmed = trim_prompt_sources(full_input(), COMPETITION_MIXED)
     hidden = min(trimmed.prompt_excluded)
     draft = lead_draft(trimmed)
     draft["sentences"].append({"section": "기타", "text": "참고하세요.", "citations": [hidden]})
@@ -354,7 +533,7 @@ async def test_citing_a_source_the_llm_did_not_see_fails_validation() -> None:
 
 
 async def test_fallback_still_uses_every_source() -> None:
-    trimmed = trim_prompt_sources(full_input(), COMPETITION_ONLY)
+    trimmed = trim_prompt_sources(full_input(), COMPETITION_MIXED)
     composer = RecordingComposer(lead_draft(trimmed), block=True)
     answer = await compose_answer(composer, trimmed, timeout_s=0.05)
     assert answer.source == "fallback" and answer.reason == "timeout"
@@ -448,7 +627,7 @@ def test_corrected_notice_beyond_cap_is_kept_for_the_llm() -> None:
     corrected = next(s for s in full.sources if s.kind == "notice" and s.notice_version == 2)
     history = ids_of(full, lambda s: s.kind == "correction")
 
-    trimmed = trim_prompt_sources(full, COMPETITION_ONLY)
+    trimmed = trim_prompt_sources(full, COMPETITION_MIXED)
     assert corrected.id not in trimmed.prompt_excluded  # 상한 밖이어도 정정 근거 하나는 남긴다
     assert history <= trimmed.prompt_excluded  # 정정 이력은 묻지 않았으니 뺀다
     view = trimmed.for_prompt()
@@ -480,7 +659,7 @@ def test_correction_checks_follow_full_sources_after_trim() -> None:
     assert not any(s.id in corrections for s in stripped.sources)
     assert stripped.has_correction
 
-    for view in (stripped, trim_prompt_sources(full, COMPETITION_ONLY).for_prompt()):
+    for view in (stripped, trim_prompt_sources(full, COMPETITION_MIXED).for_prompt()):
         problems = validate_draft(denial_draft(view), view)
         assert "correction_denied" in problems and "missing_correction_label" in problems
     assert validate_draft(denial_draft(full), full) == validate_draft(
@@ -489,7 +668,7 @@ def test_correction_checks_follow_full_sources_after_trim() -> None:
 
 
 async def test_compose_answer_rejects_denied_correction_after_trim() -> None:
-    trimmed = trim_prompt_sources(late_correction_input(), COMPETITION_ONLY)
+    trimmed = trim_prompt_sources(late_correction_input(), COMPETITION_MIXED)
     draft = denial_draft(trimmed.for_prompt()).model_dump()
     answer = await compose_answer(RecordingComposer(draft), trimmed, timeout_s=2.0)
     assert answer.source == "fallback"

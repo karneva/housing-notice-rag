@@ -43,7 +43,8 @@ class CardBase(BaseModel):
 
 
 class EvidenceItem(BaseModel):
-    topic: str  # "공고 근거" | "소득·증빙"
+    # "공고 근거" | "신청 자격" | "정정 전후 대조" | "소득 기준표" | "소득·증빙" (agent.graph)
+    topic: str
     notice_id: str
     document_id: str
     notice_version: int  # 이 인용을 확인한 공고 버전 (현재 게시 버전)
@@ -109,8 +110,10 @@ class NoticeChecklistCard(CardBase):
     title: str = "신청 전 확인 항목"
     applied_versions: list[AppliedNoticeVersion] = Field(default_factory=list)
     evidence: list[EvidenceItem] = Field(default_factory=list)
+    # 소득 칸: 질문한 공고의 가구원수별 소득 금액표('소득 기준표') → 소득 산정·증빙('소득·증빙')
     income_proof_evidence: list[EvidenceItem] = Field(default_factory=list)
-    to_confirm: list[str] = Field(default_factory=list)  # 추가로 확인할 정보
+    # 추가로 확인할 정보. 가구 사정은 범주 라벨로만 쓴다(사용자 금액·원문을 되풀이하지 않는다).
+    to_confirm: list[str] = Field(default_factory=list)
     correction_history_title: str = "정정 이력"
     correction_history: list[CorrectionHistoryItem] = Field(default_factory=list)
     disclaimer: str = (

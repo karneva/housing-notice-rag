@@ -32,6 +32,7 @@ import concurrent.futures
 import contextvars
 import math
 import operator
+import re
 import threading
 import time
 from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
@@ -46,6 +47,8 @@ from langgraph.graph import END, START, StateGraph
 from housing_rag.agent.answer import (
     DEFAULT_COMPETITION_NOTICE_LIMIT,
     ELIGIBILITY_FORM,
+    INCOME_TABLE_NEXT_STEP,
+    INCOME_TABLE_TOPIC,
     NOTICE_NOT_INDEXED,
     REGION_HINT,
     SUPPLY_TYPE_HINT,
@@ -91,12 +94,17 @@ from housing_rag.agent.conditions import (
     asked_form,
     asked_gap_topics,
     asked_housing_types,
+    asked_query_period,
+    asked_term_search_terms,
+    asked_terms,
     asked_topics,
     asks_eligibility,
     asks_for_notices,
+    asks_notice_details,
     in_scope_topics,
     is_income_situation,
     qualification_query_terms,
+    situation_label,
     situation_topic,
     topic_search_terms,
     wants_correction_text,
@@ -171,6 +179,13 @@ QUALIFICATION_TOPIC = "신청 자격"
 # 정정 내용 자체를 물은 질문에서 읽은 정정 안내 박스(변경전·변경후). 변경전은 현재 값이 아니다.
 CORRECTION_BOX_TOPIC = "정정 전후 대조"
 CORRECTION_BOX_K = 12
+# 공고를 정한 소득 질문에서 읽는 가구원수별 소득 금액표 (EvidenceQuery.income_table, 주제
+# INCOME_TABLE_TOPIC). 공고마다 후보 청크를 INCOME_TABLE_CANDIDATES개까지 읽고(로컬 말뭉치 최대
+# 29개) 공급 유형·맞벌이 행으로 INCOME_TABLE_PER_NOTICE개를 고른다(select_income_table_chunks).
+INCOME_TABLE_CANDIDATES = 40
+INCOME_TABLE_PER_NOTICE = 2
+# 소득 기준 주제 (conditions.ASKED_TOPIC_PATTERNS의 이름)
+INCOME_TOPIC = "소득 기준"
 BOX_SECTION_LABELS = {
     SECTION_BEFORE: "정정 안내 박스의 변경전 문구(정정 전 값, 현재 값 아님)",
     SECTION_MIXED: "정정 안내 박스의 변경 전·후 대조 문구(정정 전 값 포함)",
@@ -527,7 +542,9 @@ def _guard_record(report: GuardReport) -> ToolCallRecord:
     return record
 
 
-def answer_focus(question: str, conditions: QueryConditions) -> AnswerFocus:
+def answer_focus(
+    question: str, conditions: QueryConditions, *, today: date | None = None
+) -> AnswerFocus:
     """질문이 무엇을 물었는가 → 답변 LLM에 보낼 근거 고르기(trim_prompt_sources)용.
 
     질문 원문은 여기서만 읽고 LLM에는 보내지 않는다. 정정 의도는 질문 낱말로 본다(조건 추출
@@ -535,7 +552,12 @@ def answer_focus(question: str, conditions: QueryConditions) -> AnswerFocus:
     물은 주제를 정해 둔 이름(asked_topics)과 주택형 표기로만 넘긴다.
 
     '질문 원문 미전송'의 예외: 주택형 표기('84DT4', '59C')는 질문에 나온 그대로 넘긴다. 원문
-    근거 행을 고르는 데 필요하고, 가구 조건(소득·자산·가족)은 이 표기 꼴에 걸리지 않는다.
+    근거 행을 고르는 데 필요하고, 가구 조건(소득·자산·가족)은 이 표기 꼴에 걸리지 않는다. 물은
+    표 행은 정해 둔 라벨(asked_terms)로만 넘긴다.
+
+    today: 질문의 상대 기간('작년')을 읽는 기준일(데이터 기준일). 주면 질문이 조회 기간으로 말한
+    기간(conditions.asked_query_period)을 asked_period로 넘긴다. 가구 조건을 말한 질문은 연도가
+    가구 사정의 날짜일 수 있어 넘기지 않는다.
     """
     scoped = bool(conditions.notice_ids)
     household = bool(conditions.household_situations)
@@ -585,6 +607,23 @@ def answer_focus(question: str, conditions: QueryConditions) -> AnswerFocus:
         commute_first=commute_first,
         has_supply_types=bool(conditions.supply_types),
         scope_only=scope_only,
+        # 공고를 정하지 않은 자격·소득 질문: 소득 금액표 조각을 LLM 입력에서 뺀다(근거 분기는
+        # 같은 조건에서 공고를 알려 달라는 다음 할 일을 카드에 남긴다).
+        income_table_withheld=not scoped and (eligibility or asks_income(question, conditions)),
+        asked_terms=asked_terms(question) if scoped else (),
+        asked_period=(
+            asked_query_period(question, conditions.period_from, conditions.period_to, today)
+            if today is not None and not scoped and not household
+            else None
+        ),
+        # 공고 찾기 요청·공고 사실 주제(공고를 정하지 않아도)·공고 조항(자격·서류·신청 방법·
+        # 당첨자 선정): 경쟁률만·통근만 물은 질문이 아니다(trim_prompt_sources가 공고 근거를
+        # 남긴다).
+        asks_notice_content=(
+            asks_for_notices(question)
+            or bool(asked_topics(question))
+            or asks_notice_details(question)
+        ),
     )
 
 
@@ -1045,7 +1084,9 @@ class AskGraph:
             # 하루 비용 상한 등: LLM 답변·판정 검사 없이 카드만으로 정리한다. 물은 것(근거에 없는
             # 주제·범위 밖 주제·자격 질문·통근)의 첫 줄은 LLM 경로와 같게 with_asked로 싣는다.
             answer_started = time.perf_counter()
-            focus = answer_focus(question, state["conditions"])
+            focus = await self._focus_with_window(
+                answer_focus(question, state["conditions"], today=data_as_of)
+            )
             answer = fallback_answer(with_asked(build_answer_input(cards, data_as_of), focus), skip)
             answer_ms = round((time.perf_counter() - answer_started) * 1000, 1)
             tools_called.append(_record(TOOL_ANSWER, answer_started, ok=False, error_type=skip))
@@ -1057,7 +1098,9 @@ class AskGraph:
                 marks.setdefault("first_token_ms", elapsed())
                 emit(AnswerDeltaEvent(text))
 
-            focus = answer_focus(question, state["conditions"])
+            focus = await self._focus_with_window(
+                answer_focus(question, state["conditions"], today=data_as_of)
+            )
             answer, answer_records = await self._compose_answer(cards, data_as_of, on_delta, focus)
             answer_ms = round((time.perf_counter() - answer_started) * 1000, 1)
             tools_called.extend(answer_records)
@@ -1278,6 +1321,14 @@ class AskGraph:
         remaining = deadline - time.monotonic() - self._settings.budget_margin_s
         return max(base, min(self._settings.evidence_cold_timeout_s, remaining))
 
+    async def _focus_with_window(self, focus: AnswerFocus) -> AnswerFocus:
+        """질문이 조회 기간을 말했으면(asked_period) 게시 공고의 공고일 범위를 붙인다. 기간을 묻지
+        않은 질문은 해석기를 부르지 않는다. 범위를 모르면 데이터 기준일 기준으로 본다
+        (answer.period_gap)."""
+        if focus.asked_period is None:
+            return focus
+        return replace(focus, data_window=await self._indexed_window())
+
     async def _indexed_window(self) -> tuple[date, date] | None:
         """게시 공고의 공고일 범위 (이름 해석기의 선택 메서드 indexed_window(), prewarm처럼).
 
@@ -1351,6 +1402,14 @@ class AskGraph:
         income_needed = any(is_income_situation(x) for x in situations) or (
             bool(situations) and not eligibility
         )
+        income_asked = asks_income(question, conditions)
+        # 소득 금액표: 공고를 정했으면 그 공고의 표를 읽는다. 정하지 않았으면 예시 공고의 표를 싣지
+        # 않고(공고마다 비율·금액·기준 연도가 다르다) 공고를 알려 달라는 다음 할 일만 남긴다.
+        # 소득과 상관없는 가구 사정(자녀 수·거주 등)만 있는 질문에는 읽지 않는다(물은 것만 답한다).
+        income_table = bool(scoped_notices) and income_asked
+        extra_to_confirm: list[str] = []
+        if not scoped_notices and (income_asked or eligibility):
+            extra_to_confirm.append(INCOME_TABLE_NEXT_STEP)
         kinds: list[str] = []
         if scoped_notices:
             # 질문한 공고 안에서 질문 글(단지 이름을 뺀 것)로 찾는다. 공고가 여럿이면 공고마다
@@ -1373,6 +1432,12 @@ class AskGraph:
             if income_needed:
                 queries.append(EvidenceQuery(income_proof_query(conditions), conditions, k))
                 kinds.append("income_proof")
+            if income_table:
+                # 순위 검색이 아니다(임베딩 없음): 표 청크를 조건으로 읽고 아래에서 고른다.
+                queries.append(
+                    EvidenceQuery("", conditions, INCOME_TABLE_CANDIDATES, income_table=True)
+                )
+                kinds.append("income_table")
             if wants_correction_text(question):
                 # 정정 내용 자체를 물었다 → 그 공고의 정정 안내 박스(변경전·변경후)를 함께 싣는다.
                 queries.append(EvidenceQuery("", conditions, CORRECTION_BOX_K, correction_box=True))
@@ -1410,16 +1475,31 @@ class AskGraph:
             "income_proof": [],
             "qualification": [],
             "correction_box": [],
+            "income_table": [],
         }
         for kind, (value, r) in zip(kinds, results, strict=True):
             if r.ok:
                 found[kind].extend(value or [])
+        if found["income_table"]:
+            candidates = found["income_table"]
+            dual_income = any(
+                situation_label(x) == DUAL_INCOME_LABEL or _DUAL_INCOME_ROW.search(x) is not None
+                for x in situations
+            )
+            found["income_table"] = select_income_table_chunks(
+                candidates, tuple(conditions.supply_types), dual_income=dual_income
+            )
+            extra_to_confirm.extend(
+                income_table_notes(
+                    candidates, found["income_table"], tuple(conditions.supply_types)
+                )
+            )
         names = (
             {c.notice_id: c.name for c in ref.candidates}
             if ref is not None and scoped_notices
             else {}
         )
-        payload: dict[str, Any] = {**found, "names": names}
+        payload: dict[str, Any] = {**found, "names": names, "to_confirm": extra_to_confirm}
         failed = [r for r in records if not r.ok]
         scope_note = scoped_message(ref.candidates) if ref is not None and scoped_notices else None
 
@@ -1624,9 +1704,152 @@ def general_query(conditions: QueryConditions) -> str:
     return f"{_scope(conditions)} 신청 자격 확인 사항".strip()
 
 
+def asks_income(question: str, conditions: QueryConditions) -> bool:
+    """소득을 물었거나 말했는가: 소득 사정(맞벌이·월 소득·육아휴직 …)이나 소득 기준 주제."""
+    return any(is_income_situation(x) for x in conditions.household_situations) or (
+        INCOME_TOPIC in asked_topics(question)
+    )
+
+
+# 맞벌이 사정의 라벨 (conditions.HOUSEHOLD_PATTERNS)과 표의 맞벌이 행 표기
+DUAL_INCOME_LABEL = "맞벌이"
+_DUAL_INCOME_ROW = re.compile(
+    r"본인\s*및\s*배우자가?\s*모두\s*소득|부부\s*모두\s*소득|맞벌이|배우자[^|/\n]{0,6}소득이\s*있는"
+)
+_NAME_GAPS = re.compile(r"[\sㆍ·]+")
+
+
+def _compact(text: str) -> str:
+    return _NAME_GAPS.sub("", text)
+
+
+def supply_type_stem(name: str) -> str:
+    """공급 유형 표준명에서 표 본문에 적히는 줄기 ('신혼부부 특별공급' → '신혼부부').
+
+    공백·가운뎃점을 없앤 꼴이다. 표는 '신혼 부부', '생애 최초', '노부모 부양'처럼 띄어 쓴다.
+    """
+    stem = _compact(name).replace("특별공급", "")
+    stem = re.sub(r"[12]순위$", "", stem)
+    return stem or _compact(name)
+
+
+def income_table_body(quote: str) -> str:
+    """표 청크 인용에서 제목 줄을 뺀 본문 ('열:' 줄부터). 제목('■ 다자녀ㆍ신혼부부ㆍ생애최초 …
+    소득기준')은 여러 공급 유형 이름을 함께 적어 공급 유형 고르기를 흐린다."""
+    lines = quote.split("\n")
+    for n, line in enumerate(lines):
+        if line.lstrip().startswith("열:"):
+            return "\n".join(lines[n:])
+    return "\n".join(lines[1:])
+
+
+def names_supply_type(c: Citation, stems: Sequence[str]) -> bool:
+    """표 청크 본문(제목 줄 빼고)에 물은 공급 유형 이름(줄기)이 있는가."""
+    body = _compact(income_table_body(c.quote))
+    return any(stem in body for stem in stems)
+
+
+def select_income_table_chunks(
+    citations: Sequence[Citation],
+    supply_types: Sequence[str],
+    *,
+    dual_income: bool,
+    limit: int = INCOME_TABLE_PER_NOTICE,
+) -> list[Citation]:
+    """소득 금액표 후보 청크(EvidenceQuery.income_table)에서 공고마다 limit개를 고른다 (결정적).
+
+    순서: ① 물은 공급 유형 이름이 표 본문에 있는 청크 → ② 맞벌이 사정이면 맞벌이 행('본인 및
+    배우자가 모두 소득이 있는 경우', '부부 모두 소득')이 있는 청크 → ③ 쪽·원래 순서. 공급 유형
+    이름이 같은 급이면 그 순서의 1순위 청크와 같은 표(item_no)의 청크를 맞벌이 행보다 먼저 채운다
+    (1순위는 A표, 2순위는 B표의 맞벌이 행처럼 이름 없는 다른 표 조각을 섞지 않는다). 청크 전체를
+    원문 그대로 싣는다(행 단위로 자르지 않는다: 병합 셀 때문에 떨어진 행 조각이 있다).
+    결과는 공고 순서(처음 나온 순서), 공고 안에서는 고른 순서다.
+    """
+    stems = [supply_type_stem(name) for name in supply_types]
+    by_notice: dict[str, list[tuple[int, Citation]]] = {}
+    for n, c in enumerate(citations):
+        by_notice.setdefault(c.notice_id, []).append((n, c))
+
+    def rank(entry: tuple[int, Citation]) -> tuple[bool, bool, int, int]:
+        n, c = entry
+        named = names_supply_type(c, stems)
+        dual = dual_income and _DUAL_INCOME_ROW.search(c.quote) is not None
+        return (not named, not dual, c.page, n)
+
+    picked: list[Citation] = []
+    for entries in by_notice.values():
+        first_table = min(entries, key=rank)[1].item_no
+        keyed = []
+        for entry in entries:
+            unnamed, not_dual, page, n = rank(entry)
+            keyed.append(((unnamed, entry[1].item_no != first_table, not_dual, page, n), entry[1]))
+        picked.extend(c for _, c in sorted(keyed, key=lambda k: k[0])[:limit])
+    return picked
+
+
+MAX_LISTED_TABLES = 4
+
+
+def income_table_notes(
+    candidates: Sequence[Citation], selected: Sequence[Citation], supply_types: Sequence[str]
+) -> list[str]:
+    """공고에 소득 금액표가 여러 곳 있는데 고른 청크가 물은 공급 유형의 표라고 본문으로 확인되지
+    않으면, 표 위치를 알려 공급 유형에 맞는 표인지 원문에서 확인하라는 줄 (카드 to_confirm).
+
+    표 제목에 공급 유형이 없는 공고(예: '4 특별공급 > ■ 소득기준')는 어느 표가 어느 공급 유형의
+    것인지 데이터로 정할 수 없다. 그때 고른 표를 그 공급 유형의 표라고 단정하지 않게 한다.
+    """
+    stems = [supply_type_stem(name) for name in supply_types]
+    notes: list[str] = []
+    for notice_id in dict.fromkeys(c.notice_id for c in candidates):
+        tables: dict[str, int] = {}
+        for c in candidates:
+            if c.notice_id == notice_id:
+                tables.setdefault(c.item_no, c.page)
+        if len(tables) < 2:
+            continue
+        chosen = [c for c in selected if c.notice_id == notice_id]
+        if stems and chosen and all(names_supply_type(c, stems) for c in chosen):
+            continue
+        listed = [f"{page}쪽 {item}" for item, page in list(tables.items())[:MAX_LISTED_TABLES]]
+        more = len(tables) - len(listed)
+        where = ", ".join(listed) + (f" 외 {more}곳" if more else "")
+        notes.append(
+            f"공고 {notice_id}에는 가구원수별 소득 기준표가 여러 곳({where}) 있습니다. "
+            "신청할 공급 유형의 표인지 원문에서 확인하세요."
+        )
+    return notes
+
+
 def income_proof_query(conditions: QueryConditions) -> str:
-    situations = " ".join(conditions.household_situations)
+    """소득 산정·증빙 검색 질의. 가구 사정은 라벨로만 쓴다('맞벌이 월 600만원' → '맞벌이'):
+    사용자 금액을 외부 임베딩 API·키워드 검색에 보내지 않는다(금액은 검색에도 도움이 안 된다)."""
+    situations = " ".join(
+        dict.fromkeys(situation_label(x) for x in conditions.household_situations)
+    )
     return f"{_scope(conditions)} {situations} 소득 산정 증빙 서류".strip()
+
+
+# 질문 글의 금액('월 600만원', '5억 2천만원', '1,200원'). 공고 안 검색 질의에서 뺀다(scoped_query).
+_USER_AMOUNT = re.compile(
+    r"(?<![\dA-Za-z.,])\d[\d,]*(?:\.\d+)?\s*"
+    r"(?:(?:억|천\s*만|백\s*만|만)\s*(?:\d[\d,]*\s*(?:천\s*)?만?\s*)?원?|원)"
+)
+
+
+# 단위 없이 말한 소득('월 600 벌어요', '연봉 7000')과 한글 숫자 금액('월 오백만원', '연봉 칠천').
+# '6월 15일'의 '월 15'는 앞에 숫자가 붙어 있어 지우지 않는다. 한글 숫자는 단위(십·백·천·만·억)로
+# 끝나야 해서 '월 이상'은 남는다.
+_BARE_INCOME = re.compile(
+    r"(?<![\d.])(?:월|연봉|연\s*소득)\s*(?:소득\s*)?(?:은|이|약)?\s*"
+    r"(?:\d[\d,]*(?![\d,]*\s*(?:일|%|년|월|명|인|쪽|㎡|평|세|개|살|시|분|번))"
+    r"|[일이삼사오육칠팔구]*[십백천만억][십백천만억일이삼사오육칠팔구]*\s*원?)"
+)
+
+
+def without_amounts(text: str) -> str:
+    """금액을 지운 글 (공백 정리). 사용자 소득·자산 금액을 검색 질의로 내보내지 않는다."""
+    return " ".join(_BARE_INCOME.sub(" ", _USER_AMOUNT.sub(" ", text)).split())
 
 
 # ---------------------------------------------------------------------------
@@ -1647,12 +1870,15 @@ def scoped_query(ref: NoticeReference | None, conditions: QueryConditions) -> st
 
     이름은 공고 ID 필터가 이미 맡으므로 질의에서 빼 순위를 흐리지 않게 한다. 주제 낱말
     (conditions.TOPIC_SEARCH_TERMS)은 질문 말투와 원문 표기가 다른 것을 메운다. 질문 글이
-    비면(이름만 물음) 조건으로 만든 일반 질의를 쓴다.
+    비면(이름만 물음) 조건으로 만든 일반 질의를 쓴다. 질문 글의 금액('월 600만원')은 지운다.
     """
-    text = (ref.search_text if ref is not None else "").strip()
+    # 금액은 지운다: 사용자 소득·자산 금액을 외부 임베딩 API·키워드 검색에 보내지 않는다.
+    text = without_amounts(ref.search_text if ref is not None else "")
     if not text:
         return general_query(conditions)
-    terms = topic_search_terms(asked_topics(text))
+    # 물은 표 행의 라벨 낱말(asked_term_search_terms)도 더한다. 주제 낱말과 겹치면 한 번만.
+    words = f"{topic_search_terms(asked_topics(text))} {asked_term_search_terms(text)}".split()
+    terms = " ".join(dict.fromkeys(words))
     return f"{text} {terms}" if terms else text
 
 
@@ -1728,7 +1954,7 @@ def is_valid_box_citation(c: Citation) -> bool:
     return is_valid_citation(replace(c, section=None))
 
 
-_EVIDENCE_KINDS = ("general", "income_proof", "qualification", "correction_box")
+_EVIDENCE_KINDS = ("general", "income_proof", "qualification", "correction_box", "income_table")
 
 
 def _validate_evidence(outcome: BranchOutcome) -> BranchOutcome:
@@ -1742,7 +1968,11 @@ def _validate_evidence(outcome: BranchOutcome) -> BranchOutcome:
         for kind, items in lists.items()
     }
     dropped = sum(len(items) for items in lists.values()) - sum(len(v) for v in valid.values())
-    payload: dict[str, Any] = {**valid, "names": dict(outcome.payload.get("names") or {})}
+    payload: dict[str, Any] = {
+        **valid,
+        "names": dict(outcome.payload.get("names") or {}),
+        "to_confirm": list(outcome.payload.get("to_confirm") or []),
+    }
     if not any(valid.values()):
         return BranchOutcome(
             CardStatus.EMPTY,
@@ -1999,28 +2229,38 @@ def correction_history(citations: Sequence[Citation]) -> list[CorrectionHistoryI
 
 
 def checklist_to_confirm(
-    conditions: QueryConditions, citations: Sequence[Citation], *, named_notice: bool = False
+    conditions: QueryConditions,
+    citations: Sequence[Citation],
+    *,
+    named_notice: bool = False,
+    extra: Sequence[str] = (),
 ) -> list[str]:
     """추가로 확인할 정보. 판정이 아니라 '원문에서 확인할 것'과 '알려 주면 좋은 것'만 적는다.
 
     named_notice: 질문이 단지·공고를 가리켰다(이름 해석 결과가 있음). 그때는 지역·공급 유형으로
     좁히라는 안내를 하지 않는다(이미 공고를 골랐거나, 그 공고가 데이터에 없다는 안내가 먼저다).
+    extra: 근거 분기가 남긴 줄 (소득 금액표 위치 안내, 공고를 알려 달라는 다음 할 일). 사정 줄 뒤.
+    가구 사정은 정해 둔 범주 라벨(conditions.situation_label)로만 쓴다: 사용자 금액·숫자·원문을
+    화면 카드와 답변 LLM 입력(prompt_payload의 cards.to_confirm)에 되풀이하지 않는다.
     """
     items: list[str] = []
     named_notice = named_notice or bool(conditions.notice_ids)
     for situation in conditions.household_situations:
         # 사정마다 '어느 항목에서 확인할지'만 정한다(사정과 기준을 견주지 않는다).
+        label = situation_label(situation)
         topic = situation_topic(situation)
         if is_income_situation(situation):
-            items.append(
-                f"{situation}: 소득 산정 기간과 제출할 증빙 서류를 "
+            line = (
+                f"{label}: 소득 산정 기간과 제출할 증빙 서류를 "
                 "공고 원문의 소득·증빙 항목에서 확인하세요."
             )
         else:
-            items.append(
-                f"{situation}: 공고 원문의 '{topic or QUALIFICATION_TOPIC}' 항목에서 기준을 "
-                "확인하세요."
+            line = (
+                f"{label}: 공고 원문의 '{topic or QUALIFICATION_TOPIC}' 항목에서 기준을 확인하세요."
             )
+        if line not in items:
+            items.append(line)
+    items.extend(line for line in extra if line not in items)
     if not conditions.region and not named_notice:
         items.append(REGION_HINT)
     if not conditions.supply_types and not named_notice:
@@ -2049,19 +2289,28 @@ def build_checklist_card(
     names = payload.get("names") or {}
     box_citations = payload.get("correction_box") or []
     qualification_citations = payload.get("qualification") or []
+    table_citations = payload.get("income_table") or []
+    # 소득 금액표가 일반·자격 검색에도 걸렸으면 '소득 기준표' 주제로 한 번만 싣는다(먼저 센다).
+    seen: set[tuple[str, int, int, int | None, str, str]] = set()
+    tables = _evidence_items(table_citations, INCOME_TABLE_TOPIC, names, seen)
+    table_keys = set(seen)
     # 정정 안내 박스(정정 내용을 물음) → 신청 자격 조항(자격 질문) → 질문 글로 찾은 근거 순.
     # 같은 청크가 여러 목록에 있으면 앞 목록의 표시(구역·주제)로 한 번만 싣는다.
-    seen: set[tuple[str, int, int, int | None, str, str]] = set()
     general = [
         *_evidence_items(box_citations, CORRECTION_BOX_TOPIC, names, seen),
         *_evidence_items(qualification_citations, QUALIFICATION_TOPIC, names, seen),
         *_evidence_items(payload["general"], GENERAL_TOPIC, names, seen),
     ]
-    income = _evidence_items(payload["income_proof"], INCOME_PROOF_TOPIC, names)
+    # 소득 카드 칸: 소득 기준표 → 소득 산정·증빙 순.
+    income = [
+        *tables,
+        *_evidence_items(payload["income_proof"], INCOME_PROOF_TOPIC, names, table_keys),
+    ]
     all_citations = [
         *box_citations,
         *qualification_citations,
         *payload["general"],
+        *table_citations,
         *payload["income_proof"],
     ]
     named_notice = outcome.error_type in (NOTICE_NOT_INDEXED, NOTICE_AMBIGUOUS)
@@ -2073,7 +2322,12 @@ def build_checklist_card(
         applied_versions=[AppliedNoticeVersion(notice_id=n, notice_version=v) for n, v in versions],
         evidence=general,
         income_proof_evidence=income,
-        to_confirm=checklist_to_confirm(conditions, all_citations, named_notice=named_notice),
+        to_confirm=checklist_to_confirm(
+            conditions,
+            all_citations,
+            named_notice=named_notice,
+            extra=payload.get("to_confirm") or (),
+        ),
         correction_history=correction_history(all_citations),
     )
 

@@ -34,17 +34,22 @@ from housing_rag.agent.answer import (
 )
 from housing_rag.agent.cards import NoticeChecklistCard
 from housing_rag.agent.conditions import (
+    ASKED_TERM_PATTERNS,
+    ASKED_TERM_SOURCE,
     ASKED_TOPIC_PATTERNS,
+    ECO_HOUSING_TOPIC,
     TOPIC_SEARCH_TERMS,
     RuleBasedExtractor,
     asked_form,
     asked_housing_types,
+    asked_terms,
     asked_topics,
     topic_search_terms,
 )
 from housing_rag.agent.fakes import FakeCommuteTool, FakeCompetitionTool, FakeDataVersionTool
 from housing_rag.agent.graph import (
     EVIDENCE,
+    INCOME_TABLE_CANDIDATES,
     NOTICE_AMBIGUOUS,
     SCOPED_SINGLE_K,
     SCOPED_TOTAL_K,
@@ -54,9 +59,11 @@ from housing_rag.agent.graph import (
     AskGraph,
     ambiguous_message,
     answer_focus,
+    income_proof_query,
     region_conflicts,
     scoped_k,
     scoped_query,
+    without_amounts,
 )
 from housing_rag.domain import (
     MATCHED_BY_BLOCK,
@@ -251,12 +258,15 @@ async def test_several_notices_and_income_proof_are_one_tool_call() -> None:
 
     assert evidence.calls == []  # search는 부르지 않는다
     [batch] = evidence.batches
-    general, income = batch
+    general, income, table = batch
     assert general.per_notice and general.k == scoped_k(5, 2)
     assert general.conditions.notice_ids == ("2026000570", "2026000571")
     assert not income.per_notice and income.k == 5
     assert income.conditions.notice_ids == general.conditions.notice_ids
     assert "소득" in income.query and "증빙" in income.query
+    # 소득 금액표 읽기도 같은 도구 호출 안에서 (순위 검색이 아니라 조건 읽기)
+    assert table.income_table and table.k == INCOME_TABLE_CANDIDATES
+    assert table.conditions.notice_ids == general.conditions.notice_ids
 
     evidence_calls = [t for t in result.tools_called if t.tool.startswith("notice_evidence")]
     assert [t.tool for t in evidence_calls] == [TOOL_EVIDENCE] and evidence_calls[0].ok
@@ -475,6 +485,36 @@ def test_scoped_k_and_query() -> None:
     assert scoped_query(empty, QueryConditions()) != ""
 
 
+@pytest.mark.parametrize(
+    ("text", "kept"),
+    [
+        ("맞벌이 월 600만원인데 소득 기준 표 보여줘", "맞벌이 월 인데 소득 기준 표 보여줘"),
+        ("합산 월소득 900만 원이면 몇 순위?", "합산 월소득 이면 몇 순위?"),
+        ("자산 3억 2천만원 있는데 자산 기준은?", "자산 있는데 자산 기준은?"),
+        ("통장에 1,200,000원 넣었어요", "통장에 넣었어요"),
+        # 단위 없는 소득과 한글 숫자 금액
+        ("맞벌이 월 600 벌어요", "맞벌이 벌어요"),
+        ("연봉 칠천 맞벌이 기준", "맞벌이 기준"),
+        ("월 오백만원 신혼부부", "신혼부부"),
+        # 날짜·'월 이상'은 둔다
+        ("6월 15일 접수 월 이상", "6월 15일 접수 월 이상"),
+        # 금액이 아닌 숫자는 둔다 (주택형·가구원수·기간·비율)
+        ("84A 3인 가구 2년 거주 120% 기준", "84A 3인 가구 2년 거주 120% 기준"),
+    ],
+)
+def test_search_queries_drop_user_amounts(text: str, kept: str) -> None:
+    assert without_amounts(text) == kept
+    ref = NoticeReference(NoticeReferenceStatus.RESOLVED, (L6,), search_text=text)
+    assert scoped_query(ref, QueryConditions()).startswith(kept)
+
+
+def test_income_proof_query_uses_situation_labels() -> None:
+    conditions = QueryConditions(household_situations=("맞벌이 월 600만원", "합산 월소득 900만원"))
+    query = income_proof_query(conditions)
+    assert "600" not in query and "900" not in query
+    assert "맞벌이" in query and "소득 산정 증빙 서류" in query
+
+
 def test_topic_helpers() -> None:
     assert asked_topics("분양가에 발코니 확장비 들어가 있는 거예요?") == (
         "분양가(공급금액)",
@@ -558,3 +598,77 @@ def test_answer_focus_has_no_form_when_household_conditions_are_given() -> None:
     assert asked.notice_scoped and asked.asked_form is None
     plain = answer_focus("L6 신혼특공 넣어도 되나요?", replace(scoped, household_situations=()))
     assert plain.asked_form == "yes_no"
+
+
+# --- 물은 표 행 (q052, 규칙 10-1) ----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("question", "terms"),
+    [
+        ("우미린 센터파크 난방 보일러에 고효율 제품 의무가 적용되나요?", ("고효율 가정용보일러",)),
+        ("집 안 수도꼭지는 어떤 법령 기준의 절수 제품으로 달려요?", ("절수형 설비",)),
+        ("L6 분양가에 발코니 확장비 들어가 있는 거예요?", ("발코니 확장",)),
+        ("분양가 말고 취득세는 따로 내야 해요?", ("취득세",)),
+        # 물은 행이 목록에 없으면 넘기지 않는다(검사가 걸리지 않을 뿐이다)
+        ("고효율 제품 의무가 적용되나요?", ()),
+        ("L6 84A 분양가 얼마예요?", ()),
+        ("당첨자 발표 언제 해요?", ()),
+    ],
+)
+def test_asked_terms_are_labels_from_a_closed_list(question: str, terms: tuple[str, ...]) -> None:
+    assert asked_terms(question) == terms
+
+
+def test_asked_term_labels_match_their_own_source_pattern() -> None:
+    for label, _, source in ASKED_TERM_PATTERNS:
+        assert source.search(label), label
+        assert ASKED_TERM_SOURCE[label] is source
+
+
+def test_eco_housing_topic_does_not_lean_on_one_fixture() -> None:
+    assert asked_topics("난방 보일러에 고효율 제품 의무가 적용되나요?") == (ECO_HOUSING_TOPIC,)
+    assert "절수" not in ECO_HOUSING_TOPIC
+    assert "절수" not in TOPIC_SEARCH_TERMS[ECO_HOUSING_TOPIC]
+    ref = NoticeReference(
+        NoticeReferenceStatus.RESOLVED,
+        (L6,),
+        search_text="난방 보일러에 고효율 제품 의무가 적용되나요?",
+    )
+    query = scoped_query(ref, QueryConditions())
+    assert "고효율 가정용보일러" in query and "절수" not in query
+
+
+async def test_scoped_yes_no_question_sends_row_labels_without_the_question() -> None:
+    composer = RecordingComposer()
+    question = "엘 수자인 L6 난방 보일러에 고효율 제품 의무가 적용되나요?"
+    ref = NoticeReference(
+        NoticeReferenceStatus.RESOLVED,
+        (L6,),
+        search_text="난방 보일러에 고효율 제품 의무가 적용되나요?",
+    )
+    await make_graph(FakeResolver(ref), RecordingEvidence(), composer=composer).run(question)
+    raw = composer.inputs[0].prompt_payload()
+    asked = json.loads(raw)["asked"]
+    assert asked["terms"] == ["고효율 가정용보일러"] and asked["form"] == "yes_no"
+    assert question not in raw and "난방 보일러에" not in raw
+
+
+def test_row_labels_are_sent_only_for_scoped_value_or_yes_no_questions() -> None:
+    q = "엘 수자인 L6 난방 보일러에 고효율 제품 의무가 적용되나요?"
+    assert answer_focus(q, QueryConditions()).asked_terms == ()
+    scoped = QueryConditions(notice_ids=("2026000570",))
+    assert answer_focus(q, scoped).asked_terms == ("고효율 가정용보일러",)
+    ai = build_answer_input([], AS_OF)
+    eligibility = with_asked(
+        ai,
+        AnswerFocus(
+            notice_scoped=True, asked_form="eligibility", asked_terms=("고효율 가정용보일러",)
+        ),
+    )
+    assert eligibility.asked_terms == ()
+    unknown_form = with_asked(
+        ai, AnswerFocus(notice_scoped=True, asked_form=None, asked_terms=("분양권",))
+    )
+    assert unknown_form.asked_terms == ()
+    assert "terms" not in json.loads(unknown_form.prompt_payload())["asked"]
