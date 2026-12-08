@@ -26,6 +26,20 @@ config.corpus.storage_stats에 표·HNSW 인덱스 크기가 남는다. 말뭉�
 누적 장부(<results-dir>/embedding-ledger.json, update_ledger)에 쌓고 그 값을
 config.embedding.corpus_ledger로 남긴다(캐시 적중 재실행이 0원으로 보고되지 않게).
 
+--parser pdfplumber|upstage (기본 pdfplumber = 현재 파서): PDF → 블록 파서만 바꾼다
+(ingest.pdf_parsers). 청킹·정정 박스 표시·적재·검색·채점은 같은 코드다. 결과 config.corpus에
+parser(이름·지문·요청 설정), parse_documents(문서별 파싱 시간·과금 쪽 수·응답 모델),
+parse_pages_billed가 남고, 블록 캐시 키에도 파서 종류가 들어가 두 색인이 섞이지 않는다.
+upstage는 UPSTAGE_API_KEY가 필요하다(--env-file로 다른 위치의 .env를 읽을 수 있다). 응답 원본을
+--upstage-cache-dir(기본 data/cache/upstage_parse)에 저장해 다시 돌릴 때는 호출하지 않는다.
+--upstage-offline이면 캐시만 쓴다. 401/403(크레딧 부족 등)은 재시도 없이 종료 코드 2로 멈춘다.
+
+    # 기준선과 같은 설정에서 파서만 바꾼 실행 (세종 15건 856쪽, 표준 모드 쪽당 단가는 설정 참고)
+    python -m housing_rag.eval.run --parser upstage --retriever hybrid --embedder openai \
+        --embed-dim 512 --storage halfvec --name upstage-parse-openai3s-512-halfvec-hybrid \
+        --results-dir eval/results/upstage
+    # 떨어진 질문의 원인 분류, 표·쪽 번호·정정 박스 점검: python -m housing_rag.eval.parser_diag -h
+
 --merge-short-chunks (실험): 정정 박스 표시 뒤 이웃한 짧은 글 청크(200자 미만)를 800자 안에서
 합친다(ingest.chunking.merge_short_text_chunks). 서비스 적재 경로의 기본값은 꺼짐이다. 결과 설정의
 corpus.merge_short_text에 남는다.
@@ -60,6 +74,8 @@ from housing_rag.eval.retrievers import (
     load_corpus_into_postgres,
 )
 from housing_rag.eval.runner import RunConfig, build_result, run_items, write_result
+from housing_rag.ingest.pdf_parsers import DEFAULT_PARSER, PARSER_KINDS, build_pdf_parser
+from housing_rag.ingest.upstage_client import UpstageAccessError
 
 PG_MODES = {"hybrid": "hybrid", "vector": "vector", "pg-keyword": "keyword"}
 RETRIEVERS = ("keyword", *PG_MODES)
@@ -218,6 +234,21 @@ def parse_keyword_options(strategy: str, items: Sequence[str]) -> Any:
         raise SystemExit(f"--keyword-option: {exc}") from exc
 
 
+def _load_env_file(env_file: str | None) -> None:
+    """env_file 값을 os.environ에 채운다(이미 있는 환경 변수는 그대로: 환경 변수가 이긴다).
+
+    기본값(./.env)이면 아무것도 하지 않는다: 각 설정이 예전처럼 스스로 ./.env를 읽는다.
+    다른 위치의 .env(작업 트리 밖)를 쓸 때 임베더·파서 설정이 모두 같은 파일을 보게 한다.
+    """
+    if not env_file or Path(env_file) == Path(".env") or not Path(env_file).is_file():
+        return
+    from dotenv import dotenv_values
+
+    for key, value in dotenv_values(env_file).items():
+        if value is not None:
+            os.environ.setdefault(key, value)
+
+
 def _markdown(result_json: dict[str, Any]) -> str:
     return (
         "\n\n".join(
@@ -235,8 +266,12 @@ def _markdown(result_json: dict[str, Any]) -> str:
 
 
 def _corpus_config(parsed: corpus_mod.ParsedCorpus) -> dict[str, Any]:
+    reports = parsed.document_reports
     return {
-        "parser_fingerprint": corpus_mod.parser_fingerprint(),
+        "parser": parsed.parser_config,
+        "parser_fingerprint": parsed.parser_fingerprint,
+        "parse_documents": reports,
+        "parse_pages_billed": sum(int(r.get("pages_billed") or 0) for r in reports.values()),
         "chunking_fingerprint": corpus_mod.chunking_fingerprint(),
         "documents": len(parsed.documents),
         "parse_errors": parsed.parse_errors,
@@ -251,6 +286,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="공고 근거 검색 평가")
     parser.add_argument("--dataset", default="eval/datasets/notice_qa_v1.jsonl")
     parser.add_argument("--manifest", default="data/raw/applyhome/manifest.jsonl")
+    parser.add_argument(
+        "--pdf-root", default=".", help="manifest의 path가 상대 경로일 때 기준 폴더"
+    )
     parser.add_argument(
         "--retriever", default="keyword", help=f"쉼표 구분: {', '.join(RETRIEVERS)}"
     )
@@ -296,6 +334,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument("--keep-schema", action="store_true")
     parser.add_argument(
+        "--parser",
+        choices=PARSER_KINDS,
+        default=DEFAULT_PARSER,
+        help="PDF → 블록 파서 (기본: 현재 파서 pdfplumber)",
+    )
+    parser.add_argument(
+        "--env-file", default=".env", help="설정을 읽을 .env (환경 변수가 이긴다. 기본 ./.env)"
+    )
+    parser.add_argument(
+        "--upstage-cache-dir", default=None, help="Document Parse 응답 캐시 (기본: 설정값)"
+    )
+    parser.add_argument(
+        "--upstage-offline", action="store_true", help="Document Parse를 부르지 않고 캐시만 쓴다"
+    )
+    parser.add_argument(
         "--merge-short-chunks",
         action="store_true",
         help="실험: 이웃한 짧은 글 청크를 합쳐 적재 (ingest.chunking.merge_short_text_chunks)",
@@ -312,6 +365,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     if unknown:
         parser.error(f"모르는 검색기: {unknown}")
 
+    _load_env_file(args.env_file)
     items = load_dataset(args.dataset)
     base_config = {
         "dataset": args.dataset,
@@ -322,13 +376,26 @@ def main(argv: Sequence[str] | None = None) -> int:
     run_config = RunConfig(
         k=args.k, scope=not args.no_scope, abstain_threshold=args.abstain_threshold
     )
-    documents = corpus_mod.read_manifest_documents(args.manifest)
+    documents = corpus_mod.read_manifest_documents(args.manifest, args.pdf_root)
     cache_dir = Path(args.cache_dir) if args.cache_dir else None
-    parsed = corpus_mod.parse_documents(documents, cache_dir=cache_dir)
+    pdf_parser = build_pdf_parser(
+        args.parser,
+        env_file=args.env_file,
+        cache_dir=args.upstage_cache_dir,
+        offline=True if args.upstage_offline else None,
+    )
+    try:
+        parsed = corpus_mod.parse_documents(documents, cache_dir=cache_dir, parser=pdf_parser)
+    except UpstageAccessError as exc:  # 401/403: 모든 문서가 같은 이유로 실패한다. 멈춘다
+        print(f"parser {args.parser}: {exc}", file=sys.stderr)
+        return 2
     print(
+        f"parser {parsed.parser_name} {parsed.parser_fingerprint}: "
         f"parsed {len(parsed.blocks)}/{len(documents)} documents "
         f"({parsed.cache_hits} from cache, {parsed.parse_seconds:.1f}s)"
     )
+    for document_id, reason in parsed.parse_errors.items():
+        print(f"  parse failed {document_id}: {reason}")
 
     def finish(
         name: str, retriever: Any, extra: dict[str, Any], embedders: EvalEmbedders | None = None
