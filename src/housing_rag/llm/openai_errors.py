@@ -13,6 +13,7 @@ SDK(openai 3.x) 예외 계층 (openai/_exceptions.py에서 확인):
 
 from __future__ import annotations
 
+import re
 from typing import Literal
 
 import openai
@@ -36,6 +37,24 @@ def classify(exc: BaseException) -> ErrorKind | None:
             return "server_error"
         return "fatal"
     return None
+
+
+_ERROR_CODE = re.compile(r"[A-Za-z0-9_.\-]{1,60}")
+
+
+def describe(exc: BaseException) -> str | None:
+    """HTTP 상태 오류를 '<예외 이름>:<상태>[:<오류 코드>]'로 줄인다. 아니면 None.
+
+    예: Upstage 크레딧 부족 → 'PermissionDeniedError:403:api_key_is_not_allowed'.
+    오류 메시지는 넣지 않는다(요청 본문이 섞일 수 있다). 코드는 짧은 식별자 꼴일 때만 붙인다.
+    """
+    if not isinstance(exc, openai.APIStatusError):
+        return None
+    label = f"{type(exc).__name__}:{exc.status_code}"
+    code = getattr(exc, "code", None)
+    if isinstance(code, str) and _ERROR_CODE.fullmatch(code):
+        label += f":{code}"
+    return label
 
 
 def retry_after_seconds(exc: BaseException) -> float | None:

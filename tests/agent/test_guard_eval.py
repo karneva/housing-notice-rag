@@ -202,3 +202,120 @@ def test_timed_out_batch_usage_is_attributed_to_its_own_batch(dataset: Path) -> 
     assert run.input_tokens == 1_030 and run.late_records == 0
     assert run.cost_usd == pytest.approx(1_030 / 1e6)
     assert list(outer) == []
+
+
+# --- Upstage Solar (--provider upstage) ----------------------------------------------
+
+
+def _credit_error() -> Exception:
+    import httpx
+    import openai
+
+    body = {"code": "api_key_is_not_allowed", "message": "API key suspended"}
+    request = httpx.Request("POST", "https://api.upstage.ai/v1/chat/completions")
+    return openai.PermissionDeniedError(
+        "Error code: 403", response=httpx.Response(403, request=request, json=body), body=body
+    )
+
+
+class _ChatClient:
+    def __init__(self, result: Any) -> None:
+        from types import SimpleNamespace
+
+        self.result = result
+        self.requests: list[dict[str, Any]] = []
+        self.chat = SimpleNamespace(completions=self)
+
+    def create(self, **request: Any) -> Any:
+        self.requests.append(request)
+        if isinstance(self.result, Exception):
+            raise self.result
+        return self.result(request) if callable(self.result) else self.result
+
+
+def test_fatal_http_error_stops_after_first_call_without_retry(dataset: Path) -> None:
+    """403 크레딧 부족: 한 번 부르고 멈춘다. 오류는 상태·코드와 함께 errors에 남는다."""
+    from housing_rag.agent.guard import UpstageJudgmentClassifier
+
+    rows, _ = guard_eval.load_rows([dataset])
+    client = _ChatClient(_credit_error())
+    meter = UsageMeter(PriceTable.load())
+    clf = UpstageJudgmentClassifier(client, model="solar-pro-4", meter=meter)
+    run = guard_eval.run_llm(rows, clf, meter=meter, batch_size=1)
+    assert len(client.requests) == 1 and run.calls == 1 and run.failed_calls == 1
+    assert run.stopped == "fatal_error"
+    assert run.errors == {"PermissionDeniedError:403:api_key_is_not_allowed": 1}
+    assert run.cost_usd == 0.0 and run.input_tokens == 0
+    report = guard_eval.build_report(rows, 0, run, meta={"provider": "upstage"})
+    assert report["llm"]["stopped"] == "fatal_error" and report["llm"]["unknown_verdicts"] == 1
+    assert "PermissionDeniedError:403:api_key_is_not_allowed" in guard_eval.render_markdown(report)
+
+
+def test_cli_upstage_builds_classifier_and_reports_mistakes(
+    dataset: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    """--provider upstage: 설정 두 개(추론 끔/켬 low), 미탐·오탐 목록, 알려진 단가로 비용."""
+    from types import SimpleNamespace
+
+    from housing_rag.agent import guard as guard_module
+
+    def answer(request: dict[str, Any]) -> Any:  # 모두 ok로 답한다 → 판정 두 줄은 LLM 미탐
+        n = len(json.loads(request["messages"][1]["content"])["sentences"])
+        verdicts = [{"index": i, "verdict": "ok", "reason_code": "other"} for i in range(n)]
+        message = SimpleNamespace(content=json.dumps({"verdicts": verdicts}))
+        return SimpleNamespace(
+            model="solar-pro-4-260806",
+            choices=[SimpleNamespace(message=message, finish_reason="stop")],
+            usage={"prompt_tokens": 2000, "completion_tokens": 100},
+        )
+
+    client = _ChatClient(answer)
+    real_build = guard_module.build_classifier
+    monkeypatch.setattr(
+        guard_module, "build_classifier", lambda s, g, **kw: real_build(s, g, client=client, **kw)
+    )
+    for name in ("GUARD_PROVIDER", "UPSTAGE_GUARD_MODEL", "UPSTAGE_BASE_URL", "LLM_PRICES_FILE"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.delenv("UPSTAGE_GUARD_TEMPERATURE", raising=False)
+    monkeypatch.delenv("UPSTAGE_GUARD_FREQUENCY_PENALTY", raising=False)
+    monkeypatch.setenv("UPSTAGE_GUARD_REASONING_EFFORT", "high")  # 명령줄이 이긴다
+    base = [str(dataset), "--provider", "upstage", "--live", "--env-file", str(tmp_path / "none")]
+
+    assert guard_eval.main([*base, "--out", str(tmp_path / "off")]) == 0
+    assert guard_eval.main([*base, "--out", str(tmp_path / "on"), "--reasoning-effort", "low"]) == 0
+    first, second = client.requests
+    assert "reasoning_effort" not in first and second["reasoning_effort"] == "low"
+    assert first["model"] == second["model"] == "solar-pro-4"
+    assert len(json.loads(first["messages"][1]["content"])["sentences"]) == 4  # 한 묶음(≤12)
+
+    off = json.loads((tmp_path / "off.json").read_text(encoding="utf-8"))
+    on = json.loads((tmp_path / "on.json").read_text(encoding="utf-8"))
+    assert off["meta"]["provider"] == "upstage" and off["meta"]["model"] == "solar-pro-4"
+    assert off["meta"]["reasoning_effort"] is None and on["meta"]["reasoning_effort"] == "low"
+    assert off["meta"]["base_url_host"] == "api.upstage.ai"
+    assert (off["meta"]["temperature"], off["meta"]["frequency_penalty"]) == (0.0, 0.0)
+    assert off["llm"]["stopped"] is None and off["llm"]["calls"] == 1
+    assert off["llm"]["cost_usd"] == pytest.approx((2000 * 0.15 + 100 * 0.60) / 1e6)
+    assert {m["id"] for m in off["mistakes"]["llm_only"]["fn"]} == {"t-j1", "t-j2"}
+    assert off["mistakes"]["llm_only"]["fp"] == []
+    assert set(off["mistakes"]) == {"llm_only", "regex_off+llm"}
+    md = (tmp_path / "off.md").read_text(encoding="utf-8")
+    assert "upstage / solar-pro-4 (reasoning 보내지 않음" in md and "미탐 `t-j1`" in md
+    assert "(reasoning low" in (tmp_path / "on.md").read_text(encoding="utf-8")
+    assert "regex_off+llm" in capsys.readouterr().out
+
+
+def test_cli_exits_nonzero_on_fatal_error(
+    dataset: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any
+) -> None:
+    from housing_rag.agent.guard import UpstageJudgmentClassifier
+
+    client = _ChatClient(_credit_error())
+    clf = UpstageJudgmentClassifier(client, model="solar-pro-4")
+    monkeypatch.setattr(
+        guard_eval, "_live_classifier", lambda args: (clf, None, {"provider": "upstage"})
+    )
+    code = guard_eval.main([str(dataset), "--out", str(tmp_path / "r"), "--live"])
+    out = capsys.readouterr().out
+    assert code == 1 and len(client.requests) == 1
+    assert "stopped=fatal_error" in out and "403:api_key_is_not_allowed" in out

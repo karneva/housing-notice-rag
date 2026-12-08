@@ -476,6 +476,21 @@ def response_usage_tokens(usage: Any) -> dict[str, Any]:
     }
 
 
+def chat_usage_tokens(usage: Any) -> dict[str, int]:
+    """Chat Completions `CompletionUsage` → 토큰 수. 필드가 없으면 0.
+
+    prompt_tokens는 캐시 읽기를 포함한 전체 입력, completion_tokens는 추론 토큰을 포함한 전체
+    출력이다(Upstage 문서도 같은 규약). 그래서 Responses 규약(response_usage_tokens)과 같은
+    키로 옮기기만 한다. 추론 토큰을 출력에 다시 더하지 않는다.
+    """
+    return {
+        "input_tokens": int(_get(usage, "prompt_tokens") or 0),
+        "output_tokens": int(_get(usage, "completion_tokens") or 0),
+        "cached_tokens": int(_get(usage, "prompt_tokens_details", "cached_tokens") or 0),
+        "reasoning_tokens": int(_get(usage, "completion_tokens_details", "reasoning_tokens") or 0),
+    }
+
+
 def embedding_usage_tokens(usage: Any) -> dict[str, int]:
     """Embeddings API `Usage`(prompt_tokens, total_tokens) → 토큰 수."""
     return {"input_tokens": int(_get(usage, "prompt_tokens") or 0)}

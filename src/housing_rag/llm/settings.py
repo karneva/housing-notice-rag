@@ -198,6 +198,7 @@ class LLMSettings:
     embedding_provider: EmbeddingProvider = "hashing"
     openai_api_key: SecretStr | None = field(default=None, repr=False)
     anthropic_api_key: SecretStr | None = field(default=None, repr=False)
+    upstage_api_key: SecretStr | None = field(default=None, repr=False)  # agent.guard (upstage)
     openai_extract_model: str = DEFAULT_OPENAI_EXTRACT_MODEL
     openai_extract_reasoning_effort: str | None = "low"
     openai_answer_model: str = DEFAULT_OPENAI_ANSWER_MODEL
@@ -291,6 +292,7 @@ class LLMSettings:
         keys = (
             f"openai_api_key={'<set>' if self.openai_api_key else None}, "
             f"anthropic_api_key={'<set>' if self.anthropic_api_key else None}, "
+            f"upstage_api_key={'<set>' if self.upstage_api_key else None}, "
             f"embedding_api_key={'<set>' if self.embedding_api_key else None}"
         )
         return f"LLMSettings({shown}, {keys})"
@@ -335,6 +337,7 @@ class LLMSettings:
             embedding_provider=emb,  # type: ignore[arg-type]
             openai_api_key=openai_key,
             anthropic_api_key=anthropic_key,
+            upstage_api_key=_secret(env.get("UPSTAGE_API_KEY")),
             openai_extract_model=_str(env, "OPENAI_EXTRACT_MODEL", DEFAULT_OPENAI_EXTRACT_MODEL),
             openai_extract_reasoning_effort=effort,
             openai_answer_model=_str(env, "OPENAI_ANSWER_MODEL", DEFAULT_OPENAI_ANSWER_MODEL),

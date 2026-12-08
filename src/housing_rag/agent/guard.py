@@ -35,13 +35,25 @@
         예외를 올려도 된다(JudgmentGuard가 fail mode로 처리한다).
     OpenAIJudgmentClassifier: Responses API 구조화 출력(strict JSON 스키마 GuardOutput).
     ClaudeJudgmentClassifier: Anthropic SDK messages.parse (LLM_PROVIDER=anthropic과 같은 꼴).
+    UpstageJudgmentClassifier: Upstage Solar, OpenAI 호환 Chat Completions + response_format
+        json_schema(strict). 지시문·예시·출력 스키마·문장 묶음은 OpenAI 분류기와 같은 상수
+        (GUARD_INSTRUCTIONS, guard_payload, guard_text_format)를 쓴다. 다른 것은 전송 방식과
+        모델뿐이다(2차 판정 모델 비교 실험용, tests/agent/data/README.md의 test-v3 재사용 절).
 
 환경 변수 (build_judgment_guard)
-    GUARD_PROVIDER                 openai | anthropic | off
-                                   (기본: OPENAI_API_KEY가 있으면 openai, 없으면 off)
+    GUARD_PROVIDER                 openai | anthropic | upstage | off
+                                   (기본: OPENAI_API_KEY가 있으면 openai, 없으면 off.
+                                   upstage는 적어야만 고른다)
     OPENAI_GUARD_MODEL             기본: OPENAI_ANSWER_MODEL 값 (LLMSettings.openai_answer_model)
     OPENAI_GUARD_REASONING_EFFORT  기본 low (빈 값이면 보내지 않음)
     ANTHROPIC_GUARD_MODEL          기본 agent.conditions.CLAUDE_MODEL
+    UPSTAGE_API_KEY                GUARD_PROVIDER=upstage일 때의 키 (LLMSettings.upstage_api_key)
+    UPSTAGE_BASE_URL               기본 https://api.upstage.ai/v1
+    UPSTAGE_GUARD_MODEL            기본 solar-pro-4
+    UPSTAGE_GUARD_REASONING_EFFORT 기본 없음 = reasoning_effort를 보내지 않는다(추론 꺼짐).
+                                   none|minimal|low|medium|high|xhigh|max 중 하나
+    UPSTAGE_GUARD_TEMPERATURE      기본 0 (빈 값이면 보내지 않는다 = 공급자 기본 1)
+    UPSTAGE_GUARD_FREQUENCY_PENALTY 기본 0 (빈 값이면 보내지 않는다 = 공급자 기본 1.1)
     GUARD_TIMEOUT_S                분류 호출 전체 벽시계 한도이자 SDK 단계별 timeout (기본 8)
     GUARD_MAX_OUTPUT_TOKENS        출력 토큰 상한, 추론 토큰 포함 (기본 2000)
     GUARD_FAIL_MODE                closed | open (기본 closed)
@@ -90,8 +102,21 @@ GUARD_SOURCE = "llm_guard"
 DEFAULT_GUARD_TIMEOUT_S = 8.0  # GUARD_TIMEOUT_S 기본값 (graph의 30초 함수 한도 계산에 들어간다)
 
 FailMode = Literal["closed", "open"]
-GuardProvider = Literal["openai", "anthropic", "off"]
-_PROVIDERS: tuple[str, ...] = ("openai", "anthropic", "off")
+GuardProvider = Literal["openai", "anthropic", "upstage", "off"]
+_PROVIDERS: tuple[str, ...] = ("openai", "anthropic", "upstage", "off")
+# Upstage Solar 기본값 (모두 환경 변수로 바꾼다). 출처: https://console.upstage.ai/api/chat
+# (2026-12-08 확인). solar-pro-4는 reasoning_effort를 빼면 추론이 꺼진다.
+DEFAULT_UPSTAGE_BASE_URL = "https://api.upstage.ai/v1"
+DEFAULT_UPSTAGE_GUARD_MODEL = "solar-pro-4"
+UPSTAGE_REASONING_EFFORTS: tuple[str, ...] = (
+    "none",
+    "minimal",
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max",
+)
 RegexSetting = Literal["auto", "on", "off"]
 _ON = frozenset({"1", "true", "yes", "on"})
 _OFF = frozenset({"0", "false", "no", "off"})
@@ -248,6 +273,20 @@ def guard_text_format() -> dict[str, Any]:
     return dict(type_to_text_format_param(GuardOutput))
 
 
+def guard_response_format() -> dict[str, Any]:
+    """Chat Completions response_format. guard_text_format()과 같은 이름·스키마·strict를
+    json_schema 아래로 옮겨 담는다(Responses는 평평하게, Chat Completions는 한 겹 안에 둔다)."""
+    flat = guard_text_format()
+    return {
+        "type": "json_schema",
+        "json_schema": {
+            "name": flat["name"],
+            "strict": flat["strict"],
+            "schema": flat["schema"],
+        },
+    }
+
+
 # ---------------------------------------------------------------------------
 # 분류기 계약과 구현
 # ---------------------------------------------------------------------------
@@ -373,6 +412,122 @@ class OpenAIJudgmentClassifier:
             error_type=error_type,
             response_model=getattr(response, "model", None),
             **response_usage_tokens(getattr(response, "usage", None)),
+        )
+
+
+class UpstageJudgmentClassifier:
+    """Upstage Solar를 OpenAI 호환 Chat Completions로 불러 문장을 분류한다. 클라이언트는 주입받는다
+    (openai SDK를 base_url=UPSTAGE_BASE_URL로 만든 것, 재시도 끔).
+
+    OpenAI 분류기와 같은 것: 지시문·예시(GUARD_INSTRUCTIONS), user 본문(guard_payload), 출력
+    스키마(guard_text_format과 같은 스키마·strict), 출력 토큰 상한(추론 토큰 포함), SDK timeout,
+    재시도 없음, 출력 검증(GuardOutput → verdicts_from), 실패 시 GuardUnavailable.
+    다른 것(전송 방식 때문에): 지시문은 system 메시지로, 스키마는 response_format.json_schema로,
+    상한은 max_tokens로 보낸다. reasoning_effort는 값이 있을 때만 보낸다(없으면 추론 꺼짐).
+    temperature·frequency_penalty는 값이 있을 때만 보낸다. build_classifier의 기본은 둘 다 0이다:
+    Chat Completions의 frequency_penalty 기본이 1.1이라 같은 키가 되풀이되는 JSON 배열 출력이
+    깎일 수 있어 0으로 고정하고, 한 번만 재는 측정이라 temperature도 0으로 둔다.
+
+    응답: choices[0].message.content(JSON 글). finish_reason이 length면 잘린 것이므로
+    incomplete:length, 그 밖에 stop이 아닌 값도 incomplete:<값>. 추론 글(message.reasoning)은
+    읽지 않는다. 사용량은 UsageMeter에 provider="upstage", operation="guard"로 기록한다.
+    SDK 예외(403 크레딧 부족 등)는 그대로 올린다. 재시도하지 않는다.
+    """
+
+    provider = "upstage"
+
+    def __init__(
+        self,
+        client: Any,
+        *,
+        model: str,
+        reasoning_effort: str | None = None,
+        temperature: float | None = None,
+        frequency_penalty: float | None = None,
+        timeout_s: float = DEFAULT_GUARD_TIMEOUT_S,
+        max_output_tokens: int = 2000,
+        meter: UsageMeter | None = None,
+        clock: Callable[[], float] = time.perf_counter,
+    ) -> None:
+        if timeout_s <= 0 or max_output_tokens <= 0:
+            raise ValueError("timeout_s·max_output_tokens는 양수")
+        self._client = client
+        self.model = model
+        self.reasoning_effort = reasoning_effort
+        self.temperature = temperature
+        self.frequency_penalty = frequency_penalty
+        self.timeout_s = timeout_s
+        self.max_output_tokens = max_output_tokens
+        self._meter = meter
+        self._clock = clock
+        self._response_format = guard_response_format()
+
+    def request(self, sentences: Sequence[str]) -> dict[str, Any]:
+        request: dict[str, Any] = {
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": GUARD_INSTRUCTIONS},
+                {"role": "user", "content": guard_payload(sentences)},
+            ],
+            "response_format": self._response_format,
+            "max_tokens": self.max_output_tokens,
+            "timeout": self.timeout_s,
+        }
+        if self.reasoning_effort:
+            request["reasoning_effort"] = self.reasoning_effort
+        if self.temperature is not None:
+            request["temperature"] = self.temperature
+        if self.frequency_penalty is not None:
+            request["frequency_penalty"] = self.frequency_penalty
+        return request
+
+    def classify(self, sentences: list[str]) -> list[bool | None]:
+        if not sentences:
+            return []
+        started = self._clock()
+        try:
+            response = self._client.chat.completions.create(**self.request(sentences))
+        except Exception as exc:
+            self._record(started, None, error_type=type(exc).__name__)
+            raise
+        choices = getattr(response, "choices", None) or []
+        choice = choices[0] if choices else None
+        message = getattr(choice, "message", None)
+        finish = getattr(choice, "finish_reason", None)
+        text = getattr(message, "content", None)
+        if choice is None:
+            reason: str | None = "no_output"
+        elif getattr(message, "refusal", None):
+            reason = "refusal"
+        elif finish not in (None, "stop"):
+            reason = f"incomplete:{finish}"
+        elif not isinstance(text, str) or not text.strip():
+            reason = "no_output"
+        else:
+            reason = None
+        self._record(started, response, error_type=reason)
+        if reason is not None:
+            raise GuardUnavailable(reason)
+        try:
+            output = GuardOutput.model_validate_json(text)
+        except ValidationError:
+            raise GuardUnavailable("parse_error") from None
+        return verdicts_from(output, len(sentences))
+
+    def _record(self, started: float, response: Any, *, error_type: str | None) -> None:
+        if self._meter is None:
+            return
+        from housing_rag.llm.usage import chat_usage_tokens
+
+        self._meter.record(
+            provider=self.provider,
+            model=self.model,
+            operation="guard",
+            latency_ms=(self._clock() - started) * 1000,
+            ok=error_type is None,
+            error_type=error_type,
+            response_model=getattr(response, "model", None),
+            **chat_usage_tokens(getattr(response, "usage", None)),
         )
 
 
@@ -675,6 +830,52 @@ def _positive(env: Mapping[str, str], name: str, default: float, cast: Callable[
     return value
 
 
+def _upstage_base_url(env: Mapping[str, str]) -> str:
+    name = "UPSTAGE_BASE_URL"
+    raw = _text(env, name)
+    if not raw:
+        return DEFAULT_UPSTAGE_BASE_URL
+    from housing_rag.llm.settings import check_base_url
+
+    try:
+        return check_base_url(raw)
+    except ValueError:  # 값은 메시지에 넣지 않는다(사용자 정보가 든 URL일 수 있다)
+        raise GuardConfigError(
+            f"invalid:{name}", f"{name}: http(s)://호스트[/경로] 형식이어야 한다"
+        ) from None
+
+
+def _upstage_effort(env: Mapping[str, str]) -> str | None:
+    name = "UPSTAGE_GUARD_REASONING_EFFORT"
+    raw = _text(env, name).lower()
+    if not raw:
+        return None
+    if raw not in UPSTAGE_REASONING_EFFORTS:
+        raise GuardConfigError(
+            f"invalid:{name}",
+            f"{name}={raw!r}: {', '.join(UPSTAGE_REASONING_EFFORTS)} 중 하나이거나 비워야 한다",
+        )
+    return raw
+
+
+def _optional_number(
+    env: Mapping[str, str], name: str, default: float, low: float, high: float
+) -> float | None:
+    """변수가 없으면 default, 빈 값이면 None(보내지 않는다), 범위 밖·숫자가 아니면 오류."""
+    raw = env.get(name)
+    if raw is None:
+        return default
+    if not raw.strip():
+        return None
+    try:
+        value = float(raw)
+    except ValueError:
+        value = math.nan
+    if not (math.isfinite(value) and low <= value <= high):
+        raise GuardConfigError(f"invalid:{name}", f"{name}={raw!r}: {low}~{high} 사이의 수")
+    return value
+
+
 def fail_mode_from_env(env: Mapping[str, str]) -> FailMode:
     """GUARD_FAIL_MODE. 'open'이라고 정확히 적었을 때만 open, 비었거나 읽을 수 없으면 closed."""
     return "open" if _text(env, "GUARD_FAIL_MODE").lower() == "open" else "closed"
@@ -690,6 +891,11 @@ class GuardSettings:
     max_output_tokens: int
     fail_mode: FailMode
     regex_addressed: RegexSetting
+    upstage_model: str = DEFAULT_UPSTAGE_GUARD_MODEL
+    upstage_base_url: str = DEFAULT_UPSTAGE_BASE_URL
+    upstage_reasoning_effort: str | None = None  # None = 보내지 않는다(추론 꺼짐)
+    upstage_temperature: float | None = 0.0  # None = 보내지 않는다
+    upstage_frequency_penalty: float | None = 0.0  # None = 보내지 않는다
 
     @property
     def regex_addressed_default(self) -> bool | None:
@@ -725,6 +931,13 @@ class GuardSettings:
             max_output_tokens=_positive(env, "GUARD_MAX_OUTPUT_TOKENS", 2000, int),
             fail_mode=fail_mode,  # type: ignore[arg-type]
             regex_addressed=_regex_setting(env),
+            upstage_model=_text(env, "UPSTAGE_GUARD_MODEL") or DEFAULT_UPSTAGE_GUARD_MODEL,
+            upstage_base_url=_upstage_base_url(env),
+            upstage_reasoning_effort=_upstage_effort(env),
+            upstage_temperature=_optional_number(env, "UPSTAGE_GUARD_TEMPERATURE", 0.0, 0.0, 2.0),
+            upstage_frequency_penalty=_optional_number(
+                env, "UPSTAGE_GUARD_FREQUENCY_PENALTY", 0.0, -2.0, 2.0
+            ),
         )
 
 
@@ -769,6 +982,32 @@ def build_classifier(
             meter=meter,
         )
         return classifier, guard.openai_model
+    if guard.provider == "upstage":
+        if client is None:
+            if settings is None or settings.upstage_api_key is None:
+                raise GuardConfigError(
+                    "missing_key:UPSTAGE_API_KEY",
+                    "GUARD_PROVIDER=upstage: UPSTAGE_API_KEY가 비어 있다",
+                )
+            import openai
+
+            # OpenAI 호환 엔드포인트. 재시도는 끈다(403 크레딧 부족 같은 오류를 되풀이하지 않는다).
+            client = openai.OpenAI(
+                api_key=settings.upstage_api_key.get_secret_value(),
+                base_url=guard.upstage_base_url,
+                max_retries=0,
+            )
+        upstage = UpstageJudgmentClassifier(
+            client,
+            model=guard.upstage_model,
+            reasoning_effort=guard.upstage_reasoning_effort,
+            temperature=guard.upstage_temperature,
+            frequency_penalty=guard.upstage_frequency_penalty,
+            timeout_s=guard.timeout_s,
+            max_output_tokens=guard.max_output_tokens,
+            meter=meter,
+        )
+        return upstage, guard.upstage_model
     # anthropic
     from housing_rag.agent.conditions import CLAUDE_MODEL
 

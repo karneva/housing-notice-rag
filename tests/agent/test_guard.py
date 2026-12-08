@@ -56,6 +56,7 @@ from housing_rag.agent.guard import (
     GuardUnavailable,
     JudgmentGuard,
     OpenAIJudgmentClassifier,
+    UpstageJudgmentClassifier,
     build_judgment_guard,
     guard_error_kind,
     guard_payload,
@@ -782,3 +783,259 @@ def test_misconfigured_fail_open_guard_always_keeps_rule7(setting: str) -> None:
     guard = misconfigured_guard(env, "invalid:GUARD_PROVIDER")
     assert guard.regex_addressed_default is True
     assert not guard.blocks_answers
+
+
+# --- Upstage Solar 분류기 (가짜 클라이언트, Chat Completions) ---------------------------
+
+
+def chat_response(content: str | None, **over: Any) -> SimpleNamespace:
+    message = SimpleNamespace(
+        role="assistant", content=content, reasoning=over.pop("reasoning", None)
+    )
+    base = {
+        "model": "solar-pro-4-260806",
+        "choices": [
+            SimpleNamespace(index=0, message=message, finish_reason=over.pop("finish", "stop"))
+        ],
+        "usage": {
+            "prompt_tokens": 1000,
+            "completion_tokens": 100,
+            "total_tokens": 1100,
+            "prompt_tokens_details": {"cached_tokens": 400},
+            "completion_tokens_details": {"reasoning_tokens": 30},
+        },
+    }
+    base.update(over)
+    return SimpleNamespace(**base)
+
+
+class FakeChat:
+    """openai SDK의 client.chat.completions.create 자리."""
+
+    def __init__(self, result: Any) -> None:
+        self.result = result
+        self.requests: list[dict[str, Any]] = []
+        self.chat = SimpleNamespace(completions=self)
+
+    def create(self, **request: Any) -> Any:
+        self.requests.append(request)
+        if isinstance(self.result, Exception):
+            raise self.result
+        return self.result
+
+
+UPSTAGE_PRICES = PriceTable.from_dict(
+    {"upstage": {"solar-pro-4": {"input": 1.0, "cached_input": 0.1, "output": 2.0}}}
+)
+
+
+def credit_error() -> Exception:
+    """Upstage가 크레딧이 없을 때 내는 403 (openai SDK 예외 꼴)."""
+    import httpx
+    import openai
+
+    body = {"code": "api_key_is_not_allowed", "message": "API key suspended"}
+    request = httpx.Request("POST", "https://api.upstage.ai/v1/chat/completions")
+    return openai.PermissionDeniedError(
+        "Error code: 403", response=httpx.Response(403, request=request, json=body), body=body
+    )
+
+
+def test_upstage_classifier_request_and_parse() -> None:
+    verdicts = json.dumps({"verdicts": [item(1, "judgment"), item(0, "ok")]})
+    client = FakeChat(chat_response(verdicts, reasoning="생각"))
+    meter = UsageMeter(UPSTAGE_PRICES)
+    clf = UpstageJudgmentClassifier(
+        client,
+        model="solar-pro-4",
+        temperature=0.0,
+        frequency_penalty=0.0,
+        timeout_s=3.0,
+        max_output_tokens=777,
+        meter=meter,
+    )
+    assert clf.classify(["가.", "나.", "다."]) == [False, True, None]  # 2번 누락 → None
+    (req,) = client.requests
+    assert req["model"] == "solar-pro-4" and req["timeout"] == 3.0 and req["max_tokens"] == 777
+    assert req["messages"] == [
+        {"role": "system", "content": GUARD_INSTRUCTIONS},
+        {"role": "user", "content": guard_payload(["가.", "나.", "다."])},
+    ]
+    fmt = req["response_format"]
+    assert fmt["type"] == "json_schema" and fmt["json_schema"]["strict"] is True
+    assert "reasoning_effort" not in req  # 기본: 보내지 않는다(추론 끔)
+    assert req["temperature"] == 0.0 and req["frequency_penalty"] == 0.0
+    assert "store" not in req and "seed" not in req  # 문서에 없는 매개변수는 보내지 않는다
+    (rec,) = meter.records
+    assert (rec.provider, rec.operation, rec.model) == ("upstage", "guard", "solar-pro-4")
+    assert (rec.input_tokens, rec.cached_tokens, rec.output_tokens, rec.reasoning_tokens) == (
+        1000,
+        400,
+        100,
+        30,
+    )
+    assert rec.response_model == "solar-pro-4-260806" and rec.ok
+    # 캐시 읽기는 입력에 포함, 추론 토큰은 출력에 포함(다시 더하지 않는다)
+    assert rec.cost_usd == pytest.approx((600 * 1.0 + 400 * 0.1 + 100 * 2.0) / 1e6)
+
+
+def test_upstage_classifier_sends_reasoning_effort_only_when_set() -> None:
+    ok = json.dumps({"verdicts": [item(0, "ok")]})
+    on = FakeChat(chat_response(ok))
+    UpstageJudgmentClassifier(on, model="solar-pro-4", reasoning_effort="low").classify(["가."])
+    assert on.requests[0]["reasoning_effort"] == "low"
+    bare = FakeChat(chat_response(ok))
+    UpstageJudgmentClassifier(bare, model="solar-pro-4").classify(["가."])
+    assert not {"reasoning_effort", "temperature", "frequency_penalty"} & set(bare.requests[0])
+    assert UpstageJudgmentClassifier(bare, model="m").classify([]) == []
+    assert len(bare.requests) == 1  # 빈 입력이면 부르지 않는다
+
+
+def test_upstage_and_openai_classifiers_send_identical_prompt_and_schema() -> None:
+    """모델만 바꾼 비교: 지시문·예시·user 본문·출력 스키마가 두 분류기에서 글자까지 같다."""
+    sentences = ["고객님은 신청하실 수 있습니다.", "공고문 5쪽에서 확인하세요."]
+    ok = [item(0, "ok"), item(1, "ok")]
+    openai_client = FakeOpenAI(response(ok))
+    OpenAIJudgmentClassifier(openai_client, model="guard-model").classify(sentences)
+    upstage_client = FakeChat(chat_response(json.dumps({"verdicts": ok})))
+    UpstageJudgmentClassifier(upstage_client, model="solar-pro-4").classify(sentences)
+    (a,), (b,) = openai_client.requests, upstage_client.requests
+
+    assert a["input"][0]["content"][0]["text"] == b["messages"][0]["content"] == GUARD_INSTRUCTIONS
+    assert all(text in b["messages"][0]["content"] for _, text, _, _ in FEW_SHOT)
+    assert a["input"][1]["content"][0]["text"] == b["messages"][1]["content"]
+    flat, nested = a["text"]["format"], b["response_format"]["json_schema"]
+    assert nested == {"name": flat["name"], "strict": flat["strict"], "schema": flat["schema"]}
+    assert flat["strict"] is True and nested["schema"]["additionalProperties"] is False
+    assert a["max_output_tokens"] == b["max_tokens"] and a["timeout"] == b["timeout"]
+
+
+@pytest.mark.parametrize(
+    ("resp", "reason"),
+    [
+        (chat_response(None), "no_output"),
+        (chat_response("  "), "no_output"),
+        (chat_response("{not json"), "parse_error"),
+        (
+            chat_response('{"verdicts":[{"index":0,"verdict":"maybe","reason_code":"fact"}]}'),
+            "parse_error",
+        ),
+        (chat_response('{"verdicts":[{"index":0,"verd', finish="length"), "incomplete:length"),
+        (chat_response(None, finish="length"), "incomplete:length"),
+        (chat_response("x", choices=[]), "no_output"),
+    ],
+)
+def test_upstage_classifier_fails_closed_on_bad_output(resp: Any, reason: str) -> None:
+    meter = UsageMeter(UPSTAGE_PRICES)
+    clf = UpstageJudgmentClassifier(FakeChat(resp), model="solar-pro-4", meter=meter)
+    with pytest.raises(GuardUnavailable) as caught:
+        clf.classify(["가."])
+    assert caught.value.reason == reason
+    (rec,) = meter.records  # 실패해도 과금된 토큰은 기록한다
+    assert rec.input_tokens == 1000
+    if reason != "parse_error":
+        assert (rec.ok, rec.error_type) == (False, reason)
+
+
+async def test_upstage_bad_output_becomes_guard_problem_when_fail_closed() -> None:
+    clf = UpstageJudgmentClassifier(FakeChat(chat_response("{not json")), model="solar-pro-4")
+    report = await JudgmentGuard(clf, provider="upstage", model="solar-pro-4").check(["가."])
+    assert report.error == "parse_error" and report.problem == "judgment_guard_unavailable"
+
+
+async def test_upstage_credit_403_is_raised_once_and_recorded() -> None:
+    from housing_rag.llm.openai_errors import classify, describe
+
+    client = FakeChat(credit_error())
+    meter = UsageMeter(UPSTAGE_PRICES)
+    clf = UpstageJudgmentClassifier(client, model="solar-pro-4", meter=meter)
+    with pytest.raises(Exception) as caught:
+        clf.classify(["가."])
+    assert len(client.requests) == 1  # 분류기는 재시도하지 않는다
+    assert classify(caught.value) == "fatal"
+    assert describe(caught.value) == "PermissionDeniedError:403:api_key_is_not_allowed"
+    assert describe(RuntimeError("x")) is None
+    (rec,) = meter.records
+    assert (rec.ok, rec.error_type, rec.input_tokens) == (False, "PermissionDeniedError", 0)
+    report = await JudgmentGuard(clf, provider="upstage", model="solar-pro-4").check(["가."])
+    assert report.error == "fatal" and report.problem == "judgment_guard_unavailable"
+
+
+def test_build_upstage_guard_from_env() -> None:
+    from housing_rag.agent.guard import GuardSettings, build_classifier
+
+    s = settings(UPSTAGE_API_KEY=FAKE_KEY, OPENAI_API_KEY="sk-other-000000000000")
+    assert build_judgment_guard(s, env={}, client=FakeOpenAI(None)).provider == "openai"
+
+    guard = build_judgment_guard(s, env={"GUARD_PROVIDER": "upstage"}, client=FakeChat(None))
+    clf = guard.classifier
+    assert isinstance(clf, UpstageJudgmentClassifier)
+    assert (guard.provider, guard.model, clf.model) == ("upstage", "solar-pro-4", "solar-pro-4")
+    assert clf.reasoning_effort is None and clf.temperature == 0.0 and clf.frequency_penalty == 0.0
+    assert guard.regex_addressed_default is False  # LLM이 붙었으니 규칙 (7) 끔 (regex_off+llm)
+    assert guard.info()["guard_provider"] == "upstage"
+
+    env = {
+        "GUARD_PROVIDER": "upstage",
+        "UPSTAGE_GUARD_MODEL": "solar-pro-4-260806",
+        "UPSTAGE_GUARD_REASONING_EFFORT": "LOW",
+        "UPSTAGE_GUARD_TEMPERATURE": "",
+        "UPSTAGE_GUARD_FREQUENCY_PENALTY": "0.5",
+        "UPSTAGE_BASE_URL": "https://example.test/v1/",
+        "GUARD_MAX_OUTPUT_TOKENS": "900",
+        "GUARD_TIMEOUT_S": "4",
+        "OPENAI_GUARD_REASONING_EFFORT": "high",  # 다른 공급자 값은 섞이지 않는다
+    }
+    gs = GuardSettings.from_env(env, s)
+    assert gs.upstage_base_url == "https://example.test/v1"
+    tuned, model = build_classifier(s, gs, client=FakeChat(None))
+    assert isinstance(tuned, UpstageJudgmentClassifier) and model == "solar-pro-4-260806"
+    assert (tuned.reasoning_effort, tuned.temperature, tuned.frequency_penalty) == (
+        "low",
+        None,
+        0.5,
+    )
+    assert (tuned.max_output_tokens, tuned.timeout_s) == (900, 4.0)
+
+    with pytest.raises(GuardConfigError, match="UPSTAGE_API_KEY") as missing:
+        build_judgment_guard(settings(), env={"GUARD_PROVIDER": "upstage"})
+    assert missing.value.kind == "missing_key:UPSTAGE_API_KEY"
+    for name, value in (
+        ("UPSTAGE_GUARD_REASONING_EFFORT", "on"),
+        ("UPSTAGE_GUARD_TEMPERATURE", "hot"),
+        ("UPSTAGE_GUARD_FREQUENCY_PENALTY", "3"),
+        ("UPSTAGE_BASE_URL", "https://user:pw@example.test/v1"),
+    ):
+        with pytest.raises(GuardConfigError) as bad:
+            GuardSettings.from_env({"GUARD_PROVIDER": "upstage", name: value}, s)
+        assert bad.value.kind == f"invalid:{name}" and "pw@" not in str(bad.value)
+
+
+def test_real_upstage_client_is_built_without_network_and_hides_key() -> None:
+    s = settings(UPSTAGE_API_KEY=FAKE_KEY)
+    guard = build_judgment_guard(s, env={"GUARD_PROVIDER": "upstage"})
+    assert guard.enabled and "<set>" in repr(s)
+    assert FAKE_KEY not in repr(s) and FAKE_KEY not in repr(guard.info())
+    assert FAKE_KEY not in repr(vars(guard)) and FAKE_KEY not in repr(vars(guard.classifier))
+    assert str(guard.classifier._client.base_url).rstrip("/") == "https://api.upstage.ai/v1"  # type: ignore[union-attr]
+    assert guard.classifier._client.max_retries == 0  # type: ignore[union-attr]
+
+
+def test_upstage_price_is_in_default_table() -> None:
+    """단가는 코드가 아니라 prices.toml에 있다. 스냅샷 이름으로 요청해도 응답 모델로는 못 찾는다."""
+    price = PriceTable.load().lookup("upstage", "solar-pro-4")
+    assert price is not None and (price.input, price.cached_input, price.output) == (
+        0.15,
+        0.03,
+        0.60,
+    )
+    meter = UsageMeter(PriceTable.load())
+    rec = meter.record(
+        provider="upstage",
+        model="solar-pro-4",
+        operation="guard",
+        input_tokens=1_000_000,
+        output_tokens=1_000_000,
+        response_model="solar-pro-4-260806",
+    )
+    assert rec.cost_usd == pytest.approx(0.75)

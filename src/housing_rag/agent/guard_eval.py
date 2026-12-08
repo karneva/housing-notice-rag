@@ -22,7 +22,33 @@ tp/(tp+fn), FPR = fp/(fp+tn). LLM 호출별 지연 p50/p95, 토큰, 비용(USD, 
 실제 OpenAI 호출은 --live를 줄 때만 한다. 누적 비용이 --max-cost-usd(기본 0.50)를 넘지 않도록,
 다음 묶음 예상 비용(지금까지 호출당 최대 비용 x 1.2)을 더해 넘으면 멈춘다. 단가를 모르는 모델은
 첫 호출 뒤 멈춘다(상한을 지킬 수 없으므로). --live가 없으면 정규식 모드만 잰다.
+고쳐야만 풀리는 HTTP 오류(429를 뺀 4xx: 키 오류, 403 크레딧 부족, 400 요청 오류)는 첫 번째에서
+멈춘다(stopped=fatal_error, 종료 코드 1). 같은 오류를 되풀이해 부르지 않는다. 오류는
+'<예외 이름>:<상태>:<오류 코드>' 꼴로 보고서 errors와 표준 출력에 남는다.
 결과: --out 경로에 .json과 .md를 쓴다. 비밀값은 출력하지 않는다.
+
+Upstage Solar 비교 (--provider upstage, 2차 판정 모델만 바꾼다)
+    지시문·예시·출력 스키마·12문장 묶음·seed·정규식 규칙은 그대로다(agent.guard의 같은 상수).
+    비교할 모드는 regex_off+llm(LLM이 붙었을 때의 운영 기본)이고, 지연 단위도 그대로 호출 하나
+    (= 12문장 묶음)다. 기준: openai gpt-6.2-sol reasoning low, recall 118/119, 오탐 3/123,
+    p50 3,498 ms / p95 4,358 ms (tests/agent/data/README.md).
+    설정은 결과를 보기 전에 아래 두 개로 정했다(2026-12-08). 더 돌리지 않는다.
+      (1) 추론 끔: --reasoning-effort를 주지 않는다 → reasoning_effort를 보내지 않는다
+          (solar-pro-4는 빼면 추론이 꺼진다).
+      (2) 추론 켬: --reasoning-effort low. 기준 측정의 reasoning low와 같은 이름의 값이고,
+          Upstage 문서에서 추론이 켜지는 가장 낮은 값이다(none·minimal은 꺼짐).
+    공통: 모델 solar-pro-4(UPSTAGE_GUARD_MODEL), temperature 0, frequency_penalty 0
+    (UPSTAGE_GUARD_TEMPERATURE / UPSTAGE_GUARD_FREQUENCY_PENALTY 기본값), max_tokens
+    GUARD_MAX_OUTPUT_TOKENS(2000, 추론 토큰 포함), 묶음 12, seed 0, fail closed.
+    단가는 llm/prices.toml의 [upstage."solar-pro-4"](2026-12-08 조회, 할인 적용가).
+
+    .venv\\Scripts\\python.exe -m housing_rag.agent.guard_eval \\
+        tests/agent/data/eligibility_judgment_test_v3.jsonl --provider upstage --live \\
+        --max-cost-usd 0.50 --out tests/agent/data/guard_eval_test_v3_solar
+    .venv\\Scripts\\python.exe -m housing_rag.agent.guard_eval \\
+        tests/agent/data/eligibility_judgment_test_v3.jsonl --provider upstage --live \\
+        --reasoning-effort low --max-cost-usd 0.50 \\
+        --out tests/agent/data/guard_eval_test_v3_solar_reasoning
 """
 
 from __future__ import annotations
@@ -136,7 +162,12 @@ def run_llm(
     호출 전후로 잘라 쓰면, 시간 초과로 버린 호출의 기록이 늦게 와서 다음 묶음에 붙거나(잘못된
     귀속) 마지막 묶음이면 빠진다. 지금은 늦게 온 기록도 그 묶음의 자리표시를 바꾸고, 묶음
     집계를 닫은 뒤에 오면 끝에 합계로 더한다(late_records).
+
+    멈춤(stopped): cost_cap, unknown_price, errors(연속 3회 실패), fatal_error(429를 뺀 4xx.
+    첫 번째에서 멈춘다).
     """
+    from housing_rag.llm.openai_errors import classify as classify_error
+    from housing_rag.llm.openai_errors import describe as describe_error
     from housing_rag.llm.usage import UsageSink, collect_usage
 
     if batch_size <= 0:
@@ -147,6 +178,7 @@ def run_llm(
     run = LlmRun()
     max_call_cost = 0.0
     consecutive_errors = 0
+    fatal = False
     errors: dict[str, int] = defaultdict(int)
     sinks: list[UsageSink] = []
     for batch in batches:
@@ -163,9 +195,13 @@ def run_llm(
                     raise ValueError("bad_output")
                 consecutive_errors = 0
             except Exception as exc:
-                reason = getattr(exc, "reason", None) or (
-                    "timeout" if isinstance(exc, TimeoutError) else type(exc).__name__
+                reason = (
+                    getattr(exc, "reason", None)
+                    or ("timeout" if isinstance(exc, TimeoutError) else None)
+                    or describe_error(exc)
+                    or type(exc).__name__
                 )
+                fatal = fatal or classify_error(exc) == "fatal"
                 errors[reason] += 1
                 run.failed_calls += 1
                 run.timed_out_calls += isinstance(exc, TimeoutError)
@@ -184,6 +220,9 @@ def run_llm(
             break
         if run.cost_usd is not None and run.cost_usd > max_cost_usd:
             run.stopped = "cost_cap"
+            break
+        if fatal:  # 키·크레딧·요청 오류: 다시 불러도 같다. 되풀이하지 않는다.
+            run.stopped = "fatal_error"
             break
         if consecutive_errors >= MAX_CONSECUTIVE_ERRORS:
             run.stopped = "errors"
@@ -354,7 +393,8 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"- 데이터: {', '.join(meta.get('datasets', []))}",
         f"- 측정 줄: {meta['rows']} (지시문 예시라 뺀 줄 {meta['excluded_few_shot']})",
         f"- LLM: {meta.get('provider', '-')} / {meta.get('model', '-')}"
-        f" (reasoning {meta.get('reasoning_effort', '-')}, 묶음 {meta.get('batch_size', '-')}문장)",
+        f" (reasoning {meta.get('reasoning_effort') or '보내지 않음'},"
+        f" 묶음 {meta.get('batch_size', '-')}문장)",
         f"- 판정 누락·호출 실패 처리: fail {meta['fail_mode']}",
         "",
         "## 모드별 (전체)",
@@ -428,6 +468,9 @@ def write_report(report: dict[str, Any], out: str | Path) -> tuple[Path, Path]:
 # ---------------------------------------------------------------------------
 
 
+_ENV_PREFIX = {"openai": "OPENAI", "anthropic": "ANTHROPIC", "upstage": "UPSTAGE"}
+
+
 def _live_classifier(args: argparse.Namespace) -> tuple[Any, Any, dict[str, Any]]:
     """(분류기, 사용량 기록기, 메타). .env + 환경 변수의 키·모델 설정을 쓴다."""
     from housing_rag.agent.guard import GuardSettings, build_classifier
@@ -435,21 +478,31 @@ def _live_classifier(args: argparse.Namespace) -> tuple[Any, Any, dict[str, Any]
 
     env = load_env(args.env_file)
     env["GUARD_PROVIDER"] = args.provider
+    prefix = _ENV_PREFIX[args.provider]
     if args.model:
-        env["OPENAI_GUARD_MODEL" if args.provider == "openai" else "ANTHROPIC_GUARD_MODEL"] = (
-            args.model
-        )
-    if args.reasoning_effort is not None:
+        env[f"{prefix}_GUARD_MODEL"] = args.model
+    if args.provider == "upstage":
+        # 실험 설정은 명령줄로만 정한다: 주지 않으면 .env 값과 상관없이 보내지 않는다(설정 1).
+        env["UPSTAGE_GUARD_REASONING_EFFORT"] = args.reasoning_effort or ""
+    elif args.reasoning_effort is not None:
         env["OPENAI_GUARD_REASONING_EFFORT"] = args.reasoning_effort
     settings = LLMSettings.from_env(env)
     guard_settings = GuardSettings.from_env(env, settings)
     meter = build_usage_meter(settings)
     classifier, model = build_classifier(settings, guard_settings, meter=meter)
-    meta = {
-        "provider": args.provider,
-        "model": model,
-        "reasoning_effort": guard_settings.reasoning_effort,
-    }
+    meta: dict[str, Any] = {"provider": args.provider, "model": model}
+    if args.provider == "upstage":
+        from housing_rag.llm.settings import base_url_host
+
+        meta.update(
+            reasoning_effort=guard_settings.upstage_reasoning_effort,
+            base_url_host=base_url_host(guard_settings.upstage_base_url),
+            temperature=guard_settings.upstage_temperature,
+            frequency_penalty=guard_settings.upstage_frequency_penalty,
+            max_output_tokens=guard_settings.max_output_tokens,
+        )
+    else:
+        meta["reasoning_effort"] = guard_settings.reasoning_effort
     return classifier, meter, meta
 
 
@@ -460,9 +513,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--live", action="store_true", help="실제 LLM을 부른다 (과금)")
     parser.add_argument("--max-cost-usd", type=float, default=DEFAULT_MAX_COST_USD)
     parser.add_argument("--batch-size", type=int, default=12)
-    parser.add_argument("--provider", choices=("openai", "anthropic"), default="openai")
-    parser.add_argument("--model", default=None, help="기본: OPENAI_GUARD_MODEL → 답변 모델")
-    parser.add_argument("--reasoning-effort", default=None)
+    parser.add_argument("--provider", choices=tuple(_ENV_PREFIX), default="openai")
+    parser.add_argument(
+        "--model", default=None, help="기본: <공급자>_GUARD_MODEL (openai는 없으면 답변 모델)"
+    )
+    parser.add_argument(
+        "--reasoning-effort",
+        default=None,
+        help="openai: 기본 low. upstage: 주지 않으면 보내지 않는다(추론 끔)",
+    )
     parser.add_argument("--fail-mode", choices=("closed", "open"), default="closed")
     parser.add_argument("--timeout-s", type=float, default=60.0, help="호출 하나의 벽시계 한도")
     parser.add_argument("--seed", type=int, default=0)
@@ -508,7 +567,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"p95={_ms(llm['latency_ms_p95'])}ms cost={_fmt(llm['cost_usd'])} USD"
             + (f" stopped={llm['stopped']}" if llm["stopped"] else "")
         )
+        if llm["errors"]:
+            print(f"llm errors={llm['errors']} failed_calls={llm['failed_calls']}")
     print(f"wrote {json_path} {md_path}")
+    if run is not None and run.stopped == "fatal_error":
+        print("LLM 호출이 고쳐야 풀리는 오류로 멈췄다. 위 모드별 LLM 수치는 측정값이 아니다.")
+        return 1
     return 0
 
 

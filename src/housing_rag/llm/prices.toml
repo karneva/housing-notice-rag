@@ -95,3 +95,15 @@ input = 0.02
 
 [openai."text-embedding-3-large"]
 input = 0.13
+
+# Upstage Solar (agent.guard의 GUARD_PROVIDER=upstage, 2차 판정 모델 비교 실험)
+# 출처: https://console.upstage.ai/docs/models/solar-pro-4 , https://www.upstage.ai/pricing
+# 조회일: 2026-12-08. 100만 토큰당, 페이지 표기는 "$"(통화 코드 없음), 부가세 10% 별도.
+# 지금 적용되는 할인가다("A promotional discount is currently applied", 종료일 표기 없음).
+# 정가는 input 0.30 / cached_input 0.06 / output 1.20. 할인이 끝나면 이 값을 고친다.
+# 추론 토큰은 출력 토큰(completion_tokens)에 들어 있어 output 단가로 계산된다.
+# 응답의 model은 날짜 스냅샷(solar-pro-4-260806)이지만 단가는 요청한 이름으로 먼저 찾는다.
+[upstage."solar-pro-4"]
+input = 0.15
+cached_input = 0.03
+output = 0.60
