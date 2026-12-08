@@ -1,0 +1,26 @@
+{
+ "openai|text-embedding-3-small|512": {
+  "texts_embedded": 6179,
+  "input_tokens": 3183988,
+  "cost_usd": 0.06368,
+  "embed_seconds": 34.5,
+  "runs": [
+   {
+    "run": "upstage-parse-openai3s-512-halfvec-hybrid",
+    "at": "2026-12-08T11:35:30+00:00",
+    "texts": 4336,
+    "input_tokens": 2236626,
+    "cost_usd": 0.044733,
+    "seconds": 23.1
+   },
+   {
+    "run": "upstage-parse-v2-nested-openai3s-512-halfvec-hybrid",
+    "at": "2026-12-08T11:41:45+00:00",
+    "texts": 1843,
+    "input_tokens": 947362,
+    "cost_usd": 0.018947,
+    "seconds": 11.4
+   }
+  ]
+ }
+}

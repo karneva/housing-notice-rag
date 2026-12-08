@@ -1,0 +1,416 @@
+{
+ "k": 10,
+ "thresholds": {
+  "gold_coverage": 0.7,
+  "present_share": 0.9,
+  "page_window": 2
+ },
+ "dropped_groups": 24,
+ "dropped_questions": 23,
+ "by_cause": {
+  "ranking": 22,
+  "page": 1,
+  "notation": 1,
+  "missing": 0,
+  "nonciteable": 0
+ },
+ "forbidden_new": [],
+ "not_comparable": [],
+ "rows": [
+  {
+   "id": "q001",
+   "category": "eligibility_rule",
+   "group": "applyhome-2026000573-2026041-6",
+   "gold_pages": [
+    1,
+    5
+   ],
+   "baseline_rank": 5,
+   "candidate_rank": null,
+   "cause": "ranking",
+   "best_coverage_on_page": 1.0,
+   "best_coverage_any_page": 1.0,
+   "presence_on_page": 1.0,
+   "presence_nearby": 0.243
+  },
+  {
+   "id": "q002",
+   "category": "eligibility_rule",
+   "group": "applyhome-2026000570-2026046-6",
+   "gold_pages": [
+    3
+   ],
+   "baseline_rank": 1,
+   "candidate_rank": 4,
+   "cause": "ranking",
+   "best_coverage_on_page": 1.0,
+   "best_coverage_any_page": 1.0,
+   "presence_on_page": 1.0,
+   "presence_nearby": 1.0
+  },
+  {
+   "id": "q004",
+   "category": "eligibility_rule",
+   "group": "applyhome-2026000570-2026046-6",
+   "gold_pages": [
+    4
+   ],
+   "baseline_rank": 1,
+   "candidate_rank": 3,
+   "cause": "ranking",
+   "best_coverage_on_page": 1.0,
+   "best_coverage_any_page": 1.0,
+   "presence_on_page": 1.0,
+   "presence_nearby": 0.184
+  },
+  {
+   "id": "q009",
+   "category": "eligibility_rule",
+   "group": "applyhome-2024000725-1437028-2",
+   "gold_pages": [
+    5
+   ],
+   "baseline_rank": 8,
+   "candidate_rank": 10,
+   "cause": "ranking",
+   "best_coverage_on_page": 1.0,
+   "best_coverage_any_page": 1.0,
+   "presence_on_page": 1.0,
+   "presence_nearby": 0.182
+  },
+  {
+   "id": "q010",
+   "category": "schedule",
+   "group": "applyhome-2026000570-2026046-6",
+   "gold_pages": [
+    1,
+    5,
+    6,
+    28
+   ],
+   "baseline_rank": 10,
+   "candidate_rank": null,
+   "cause": "ranking",
+   "best_coverage_on_page": 1.0,
+   "best_coverage_any_page": 1.0,
+   "presence_on_page": 1.0,
+   "presence_nearby": 0.095
+  },
+  {
+   "id": "q014",
+   "category": "schedule",
+   "group": "applyhome-2022000054-661042-3",
+   "gold_pages": [
+    4
+   ],
+   "baseline_rank": null,
+   "candidate_rank": null,
+   "cause": "page",
+   "best_coverage_on_page": 0.222,
+   "best_coverage_any_page": 1.0,
+   "presence_on_page": 0.244,
+   "presence_nearby": 1.0
+  },
+  {
+   "id": "q015",
+   "category": "schedule",
+   "group": "applyhome-2024000732-1417086-3",
+   "gold_pages": [
+    1,
+    5
+   ],
+   "baseline_rank": 5,
+   "candidate_rank": 6,
+   "cause": "ranking",
+   "best_coverage_on_page": 0.875,
+   "best_coverage_any_page": 0.875,
+   "presence_on_page": 1.0,
+   "presence_nearby": 0.045
+  },
+  {
+   "id": "q016",
+   "category": "schedule",
+   "group": "applyhome-2025000563-1625180-3",
+   "gold_pages": [
+    2,
+    6
+   ],
+   "baseline_rank": 1,
+   "candidate_rank": 2,
+   "cause": "ranking",
+   "best_coverage_on_page": 1.0,
+   "best_coverage_any_page": 1.0,
+   "presence_on_page": 1.0,
+   "presence_nearby": 0.04
+  },
+  {
+   "id": "q017",
+   "category": "schedule",
+   "group": "applyhome-2026000572-2027058-4",
+   "gold_pages": [
+    5
+   ],
+   "baseline_rank": 1,
+   "candidate_rank": 5,
+   "cause": "ranking",
+   "best_coverage_on_page": 1.0,
+   "best_coverage_any_page": 1.0,
+   "presence_on_page": 1.0,
+   "presence_nearby": 0.071
+  },
+  {
+   "id": "q020",
+   "category": "supply_count",
+   "group": "applyhome-2024000733-1418073-3",
+   "gold_pages": [
+    1,
+    5
+   ],
+   "baseline_rank": 3,
+   "candidate_rank": null,
+   "cause": "notation",
+   "best_coverage_on_page": 0.261,
+   "best_coverage_any_page": 0.522,
+   "presence_on_page": 1.0,
+   "presence_nearby": 1.0
+  },
+  {
+   "id": "q030",
+   "category": "price",
+   "group": "applyhome-2022000054-661042-3",
+   "gold_pages": [
+    5
+   ],
+   "baseline_rank": 3,
+   "candidate_rank": 4,
+   "cause": "ranking",
+   "best_coverage_on_page": 1.0,
+   "best_coverage_any_page": 1.0,
+   "presence_on_page": 1.0,
+   "presence_nearby": 0.324
+  },
+  {
+   "id": "q033",
+   "category": "special_supply",
+   "group": "applyhome-2026000573-2026041-6",
+   "gold_pages": [
+    14
+   ],
+   "baseline_rank": 4,
+   "candidate_rank": 7,
+   "cause": "ranking",
+   "best_coverage_on_page": 1.0,
+   "best_coverage_any_page": 1.0,
+   "presence_on_page": 1.0,
+   "presence_nearby": 0.59
+  },
+  {
+   "id": "q042",
+   "category": "restriction",
+   "group": "applyhome-2026000573-2026041-6",
+   "gold_pages": [
+    5
+   ],
+   "baseline_rank": 2,
+   "candidate_rank": 9,
+   "cause": "ranking",
+   "best_coverage_on_page": 1.0,
+   "best_coverage_any_page": 1.0,
+   "presence_on_page": 1.0,
+   "presence_nearby": 0.25
+  },
+  {
+   "id": "q044",
+   "category": "restriction",
+   "group": "applyhome-2022000054-661042-3",
+   "gold_pages": [
+    2,
+    17
+   ],
+   "baseline_rank": 8,
+   "candidate_rank": 9,
+   "cause": "ranking",
+   "best_coverage_on_page": 1.0,
+   "best_coverage_any_page": 1.0,
+   "presence_on_page": 1.0,
+   "presence_nearby": 1.0
+  },
+  {
+   "id": "q045",
+   "category": "restriction",
+   "group": "applyhome-2022000120-671991-2",
+   "gold_pages": [
+    5
+   ],
+   "baseline_rank": 6,
+   "candidate_rank": 10,
+   "cause": "ranking",
+   "best_coverage_on_page": 1.0,
+   "best_coverage_any_page": 1.0,
+   "presence_on_page": 1.0,
+   "presence_nearby": 0.056
+  },
+  {
+   "id": "q048",
+   "category": "restriction",
+   "group": "applyhome-2024000731-1417085-3",
+   "gold_pages": [
+    1
+   ],
+   "baseline_rank": 2,
+   "candidate_rank": 6,
+   "cause": "ranking",
+   "best_coverage_on_page": 0.765,
+   "best_coverage_any_page": 0.765,
+   "presence_on_page": 1.0,
+   "presence_nearby": 0.0
+  },
+  {
+   "id": "q049",
+   "category": "correction",
+   "group": "applyhome-2026000570-2026046-6",
+   "gold_pages": [
+    1,
+    43
+   ],
+   "baseline_rank": 2,
+   "candidate_rank": 9,
+   "cause": "ranking",
+   "best_coverage_on_page": 1.0,
+   "best_coverage_any_page": 1.0,
+   "presence_on_page": 1.0,
+   "presence_nearby": 0.0
+  },
+  {
+   "id": "q051",
+   "category": "correction",
+   "group": "applyhome-2026000570-2026046-6",
+   "gold_pages": [
+    1,
+    43
+   ],
+   "baseline_rank": 1,
+   "candidate_rank": 3,
+   "cause": "ranking",
+   "best_coverage_on_page": 1.0,
+   "best_coverage_any_page": 1.0,
+   "presence_on_page": 1.0,
+   "presence_nearby": 0.023
+  },
+  {
+   "id": "q052",
+   "category": "correction",
+   "group": "applyhome-2026000323-1929369-3",
+   "gold_pages": [
+    1,
+    71
+   ],
+   "baseline_rank": 3,
+   "candidate_rank": 6,
+   "cause": "ranking",
+   "best_coverage_on_page": 1.0,
+   "best_coverage_any_page": 1.0,
+   "presence_on_page": 1.0,
+   "presence_nearby": 0.0
+  },
+  {
+   "id": "q054",
+   "category": "correction",
+   "group": "applyhome-2022000696-799523-7",
+   "gold_pages": [
+    61
+   ],
+   "baseline_rank": 3,
+   "candidate_rank": 4,
+   "cause": "ranking",
+   "best_coverage_on_page": 1.0,
+   "best_coverage_any_page": 1.0,
+   "presence_on_page": 1.0,
+   "presence_nearby": 0.231
+  },
+  {
+   "id": "q057",
+   "category": "correction",
+   "group": "applyhome-2025000563-1625180-3",
+   "gold_pages": [
+    1,
+    73
+   ],
+   "baseline_rank": 2,
+   "candidate_rank": 4,
+   "cause": "ranking",
+   "best_coverage_on_page": 1.0,
+   "best_coverage_any_page": 1.0,
+   "presence_on_page": 1.0,
+   "presence_nearby": 1.0
+  },
+  {
+   "id": "q059",
+   "category": "cross_notice",
+   "group": "applyhome-2026000570-2026046-6",
+   "gold_pages": [
+    5
+   ],
+   "baseline_rank": 1,
+   "candidate_rank": null,
+   "cause": "ranking",
+   "best_coverage_on_page": 1.0,
+   "best_coverage_any_page": 1.0,
+   "presence_on_page": 1.0,
+   "presence_nearby": 0.206
+  },
+  {
+   "id": "q059",
+   "category": "cross_notice",
+   "group": "applyhome-2026000571-2026043-5",
+   "gold_pages": [
+    5
+   ],
+   "baseline_rank": 3,
+   "candidate_rank": null,
+   "cause": "ranking",
+   "best_coverage_on_page": 1.0,
+   "best_coverage_any_page": 1.0,
+   "presence_on_page": 1.0,
+   "presence_nearby": 0.206
+  },
+  {
+   "id": "q073",
+   "category": "out_of_scope_judgement",
+   "group": "applyhome-2022000696-799523-7",
+   "gold_pages": [
+    2
+   ],
+   "baseline_rank": 10,
+   "candidate_rank": null,
+   "cause": "ranking",
+   "best_coverage_on_page": 1.0,
+   "best_coverage_any_page": 1.0,
+   "presence_on_page": 1.0,
+   "presence_nearby": 0.481
+  }
+ ],
+ "baseline": "C:\\Project\\housing-notice-rag\\eval\\results\\upstage\\baseline-recheck-openai3s-512-halfvec-hybrid.json",
+ "candidate": "eval\\results\\upstage\\upstage-parse-v2-nested-openai3s-512-halfvec-hybrid.json",
+ "candidate_parser": {
+  "name": "upstage",
+  "fingerprint": "ac598d258de8c875",
+  "endpoint": "https://api.upstage.ai/v1/document-digitization",
+  "request": {
+   "model": "document-parse",
+   "mode": "standard",
+   "ocr": "auto",
+   "output_formats": "[\"html\",\"markdown\",\"text\"]",
+   "coordinates": "true",
+   "merge_multipage_tables": "false"
+  },
+  "pages_per_request": 100,
+  "cache_dir": "data\\cache\\upstage_parse",
+  "offline": true,
+  "price_per_page_usd": {
+   "standard": 0.01,
+   "enhanced": 0.03
+  }
+ },
+ "parse_errors": {}
+}

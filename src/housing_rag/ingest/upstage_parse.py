@@ -32,7 +32,13 @@
   (html_table_rows). rowspan/colspan으로 덮인 자리는 None, 빈 칸은 ''이다. pdfplumber 행의 약속
   (None = 그 자리에서 시작하는 셀이 없다, '' = 빈 셀)과 같아서 table_from_rows의 머리 행·제목 행
   규칙이 그대로 돈다. 칸 안의 `<br>`은 줄바꿈으로 남긴다(긴 제목 행을 본문 줄로 돌릴 때 줄 단위로
-  쓴다). `<caption>`은 표 바로 앞 본문 줄로 둔다. 표 안의 표는 바깥 칸의 글로 편다.
+  쓴다). `<caption>`은 표 바로 앞 본문 줄로 둔다.
+- 표 안의 표(`<table data-nested-id>`): 실제 응답은 쪽 테두리 상자를 바깥 표 하나로 주고 그 칸
+  안에 진짜 표를 넣어 준다(세종 15건: 표 element 1,029개 중 315개가 안쪽 표 456개를 품는다).
+  현재 파서의 _usable_tables와 같은 규칙으로 옮긴다: 다른 표를 품은 바깥 표는 표로 쓰지 않고
+  그 칸의 글을 온 순서대로 본문 줄로 두며(칸 끝 = 줄 끝), 안쪽 표는 각각 표로 옮긴다.
+  AdapterStats.host_tables_unwrapped로 센다. (첫 판은 안쪽 표를 바깥 칸의 글로 폈다. 문서의
+  응답 예시에 안쪽 표가 없어서였고, 그 판으로 잰 결과도 지우지 않고 함께 적는다.)
   html에 표가 없으면(요청하지 않았거나 깨짐) 글 줄로 두고 tables_without_html로 센다.
   한 element의 html에 표 밖 글이나 표가 둘 이상 있으면(html_segments) 온 순서대로 글은 본문
   줄, 표는 각각 표로 옮기고 table_outside_lines·extra_tables_in_element로 센다(버리지 않는다).
@@ -199,14 +205,48 @@ class HtmlSegment:
         return self.rows is not None
 
 
-class _TableExtractor(HTMLParser):
-    """맨 바깥 `<table>`마다 행·칸(rowspan/colspan 포함)과 `<caption>`을, 표 밖은 글을 모은다.
-
-    표 안의 표는 바깥 칸의 글로 편다(안쪽 칸 끝은 공백, 안쪽 행 끝은 줄바꿈).
-    """
+class _HostScan(HTMLParser):
+    """다른 표를 품은 표가 몇 번째 `<table>`인지(여는 순서, 0부터) 찾는다."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
+        self.hosts: set[int] = set()
+        self._open: list[int] = []
+        self._count = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "table":
+            if self._open:
+                self.hosts.add(self._open[-1])
+            self._open.append(self._count)
+            self._count += 1
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "table" and self._open:
+            self._open.pop()
+
+
+def host_tables(html: str) -> frozenset[int]:
+    """html에서 다른 표를 품은 `<table>`의 번호(여는 순서, 0부터)."""
+    scan = _HostScan()
+    scan.feed(html)
+    scan.close()
+    return frozenset(scan.hosts)
+
+
+class _TableExtractor(HTMLParser):
+    """표마다 행·칸(rowspan/colspan 포함)과 `<caption>`을, 표 밖은 글을 모은다.
+
+    다른 표를 품은 바깥 표(hosts)는 표로 모으지 않는다: 그 칸의 글은 표 밖 글처럼 온 순서대로
+    줄이 되고(칸·행 끝 = 줄 끝), 안쪽 표가 각각 표 토막이 된다. parse_pdf._usable_tables가
+    바깥 상자 표를 버리고 그 글을 본문 줄로 남기는 것과 같은 규칙이다.
+    """
+
+    def __init__(self, hosts: frozenset[int] = frozenset()) -> None:
+        super().__init__(convert_charrefs=True)
+        self._hosts = hosts
+        self._index = 0  # 지금까지 열린 `<table>` 수
+        self._kinds: list[bool] = []  # 열려 있는 표가 바깥 표(True)인지
         self.segments: list[HtmlSegment] = []
         self.rows: list[list[_Cell]] = []
         self.caption: list[str] = []
@@ -238,6 +278,12 @@ class _TableExtractor(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag == "table":
+            host = self._depth == 0 and self._index in self._hosts
+            self._index += 1
+            self._kinds.append(host)
+            if host:  # 바깥 표: 표로 모으지 않고 글을 흘려보낸다
+                self._outside.append("\n")
+                return
             if self._depth == 0:
                 self._flush_outside()
             self._depth += 1
@@ -264,16 +310,20 @@ class _TableExtractor(HTMLParser):
         self.handle_starttag(tag, attrs)
 
     def handle_endtag(self, tag: str) -> None:
-        if self._depth == 0:
-            if tag in _LINE_BREAK_TAGS:
-                self._outside.append("\n")
-            return
         if tag == "table":
+            host = self._kinds.pop() if self._kinds else False
+            if host or self._depth == 0:
+                self._outside.append("\n")
+                return
             self._depth -= 1
             if self._depth == 0:
                 self._flush_table()
             else:
                 self._text("\n")
+        elif self._depth == 0:
+            # 표 밖, 또는 바깥 표의 칸 안: 문단 끝과 (바깥 표의) 칸 끝이 줄 끝이다
+            if tag in _LINE_BREAK_TAGS or (self._kinds and tag in _CELL_TAGS):
+                self._outside.append("\n")
         elif self._depth == 1 and tag in _CELL_TAGS:
             self._cell = None
         elif self._depth == 1 and tag == "caption":
@@ -326,8 +376,11 @@ def _grid(rows: Sequence[Sequence[_Cell]]) -> list[list[str | None]]:
 
 
 def html_segments(html: str) -> list[HtmlSegment]:
-    """HTML 조각 → 온 순서대로 표 밖 글 토막과 맨 바깥 표 토막. 빈 글 토막은 없다."""
-    parser = _TableExtractor()
+    """HTML 조각 → 온 순서대로 글 토막과 표 토막. 빈 글 토막은 없다.
+
+    다른 표를 품은 바깥 표는 글 토막(칸의 글)과 안쪽 표 토막들로 풀린다.
+    """
+    parser = _TableExtractor(host_tables(html))
     parser.feed(html)
     return parser.finish()
 
@@ -363,6 +416,7 @@ class AdapterStats:
     section_like_single_row_tables: int = 0  # 장 제목 상자일 수 있는 한 행짜리 표
     table_outside_lines: int = 0  # 표가 든 element의 표 밖 글 줄 (본문 줄로 옮겼다)
     extra_tables_in_element: int = 0  # 한 element 안의 둘째 이후 표 (각각 표로 옮겼다)
+    host_tables_unwrapped: int = 0  # 다른 표를 품어 표로 쓰지 않고 글로 푼 바깥 표
     page_number_elements_dropped: int = 0  # '- 12 -' 꼴 쪽 번호뿐인 header/footer
     header_footer_kept: int = 0  # 본문 줄로 둔 header/footer
     page_number_like_kept: int = 0  # 그 가운데 '12', '12 / 94' 꼴 (현재 파서도 버리지 않는다)
@@ -429,6 +483,7 @@ def elements_to_pages(
         has_table = category == TABLE or "<table" in html.lower()
         segments = html_segments(html) if has_table else []
         if any(s.is_table for s in segments):
+            stats.host_tables_unwrapped += len(host_tables(html))
             stats.extra_tables_in_element += sum(s.is_table for s in segments) - 1
             for segment in segments:
                 rows = segment.rows

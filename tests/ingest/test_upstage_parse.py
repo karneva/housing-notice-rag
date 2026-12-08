@@ -23,6 +23,7 @@ from housing_rag.ingest.upstage_parse import (
     element_lines,
     elements_to_pages,
     font_size,
+    host_tables,
     html_lines,
     html_segments,
     html_table_rows,
@@ -156,16 +157,53 @@ def test_trailing_rowspan_and_broken_span_values() -> None:
     assert rows == [["a", "b"], ["c", None], ["d", "e"]]
 
 
-def test_cell_line_breaks_caption_sections_and_nested_table() -> None:
+def test_cell_line_breaks_and_caption() -> None:
     html = (
         "<table><caption>[단위 : 원]</caption><thead><tr><th>항목</th><th>내용</th></tr></thead>"
-        "<tbody><tr><td>계약금<br>(10%)</td>"
-        "<td><table><tr><td>안1</td><td>안2</td></tr><tr><td>안3</td></tr></table></td></tr>"
-        "</tbody></table>"
+        "<tbody><tr><td>계약금<br>(10%)</td><td>1,000</td></tr></tbody></table>"
     )
     rows, caption = html_table_rows(html)
     assert caption == ["[단위 : 원]"]
-    assert rows == [["항목", "내용"], ["계약금\n(10%)", "안1 안2\n안3"]]
+    assert rows == [["항목", "내용"], ["계약금\n(10%)", "1,000"]]
+
+
+def test_host_table_becomes_text_and_nested_tables_become_tables() -> None:
+    # 실제 응답 모양(2026000573 15쪽): 쪽 상자가 바깥 표, 소득기준 표가 칸 안의 안쪽 표
+    html = (
+        "<table id='56' style='font-size:14px'><thead></thead><tbody>"
+        "<tr><td>입주자모집공고일</td><td>확인 시점</td></tr>"
+        '<tr><td colspan="2">- 2025년도 월평균 소득 기준 '
+        "<table data-nested-id='16'><thead><tr><td rowspan=\"2\">소득구분</td>"
+        '<td colspan="2">소득금액</td></tr><tr><td>3인 이하</td><td>4인</td></tr></thead>'
+        "<tbody><tr><td>우선공급</td><td>~7,533,763원</td><td>~8,802,202원</td></tr></tbody>"
+        "</table> ※ 9인 이상 가구 소득기준<br>※ 가구원수 산정 기준"
+        "<table data-nested-id='17'><tr><td>가</td><td>나</td></tr></table></td></tr>"
+        "</tbody></table>"
+    )
+    assert host_tables(html) == frozenset({0})
+    segments = html_segments(html)
+    assert [s.is_table for s in segments] == [False, True, False, True]
+    assert segments[0].lines == ("입주자모집공고일", "확인 시점", "- 2025년도 월평균 소득 기준")
+    assert segments[1].rows == [
+        ["소득구분", "소득금액", None],
+        [None, "3인 이하", "4인"],
+        ["우선공급", "~7,533,763원", "~8,802,202원"],
+    ]
+    assert segments[2].lines == ("※ 9인 이상 가구 소득기준", "※ 가구원수 산정 기준")
+    assert segments[3].rows == [["가", "나"]]
+
+    pages, tables, stats = elements_to_pages([table(html, page=15)])
+    assert len(tables) == 2 and stats.tables == 2
+    assert stats.host_tables_unwrapped == 1 and stats.extra_tables_in_element == 1
+    texts = [ln.text for ln in pages[14]]
+    assert texts[:3] == ["입주자모집공고일", "확인 시점", "- 2025년도 월평균 소득 기준"]
+    assert texts[3] == table_marker(0) and texts[-1] == table_marker(1)
+
+
+def test_table_without_nested_table_is_not_a_host() -> None:
+    html = "<table><tr><td>a</td></tr></table><table><tr><td>b</td></tr></table>"
+    assert host_tables(html) == frozenset()
+    assert [s.rows for s in html_segments(html)] == [[["a"]], [["b"]]]
 
 
 def test_no_table_tag_returns_none() -> None:
