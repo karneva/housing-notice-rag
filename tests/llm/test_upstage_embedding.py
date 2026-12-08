@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from pathlib import Path
 from typing import Any
 
@@ -12,9 +13,13 @@ from openai.types import CreateEmbeddingResponse
 
 from housing_rag.eval.retrievers import TimedEmbedder
 from housing_rag.eval.run import (
+    LEDGER_FILE,
     build_eval_embedders,
+    corpus_load_failure,
     embed_latency_warning,
+    embedded_texts,
     embedding_config,
+    update_ledger,
     with_query_usage,
 )
 from housing_rag.llm.settings import LLMSettings, build_embedder, build_usage_meter
@@ -437,3 +442,92 @@ def test_missing_key_ends_with_a_message_not_a_traceback(
     env_file = _eval_env(tmp_path, monkeypatch, key="")
     with pytest.raises(SystemExit, match="--embedder upstage: .*UPSTAGE_API_KEY"):
         build_eval_embedders("upstage", None, env_file=env_file, client=None)
+
+
+# --- 실패한 적재와 임베딩 장부 --------------------------------------------------
+
+
+def _ledger_after_load(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, client: FakeClient, documents: list[list[str]]
+) -> tuple[dict[str, Any], dict[str, Any], Path]:
+    """eval.run.main이 적재 뒤에 하는 장부 갱신을 그대로 따라 한다(문서 단위 실패는 삼킨다)."""
+    embedders = build_eval_embedders(
+        "upstage", None, env_file=_eval_env(tmp_path, monkeypatch), client=client
+    )
+    embedders.query._sleep = lambda _seconds: None
+    embedders.corpus.inner._sleep = lambda _seconds: None
+    mark = embedders.mark()
+    for texts in documents:
+        # retrievers._load_each처럼 실패한 문서는 skipped로 넘기고 계속한다
+        with contextlib.suppress(EmbeddingRequestError):
+            embedders.corpus.embed(texts)
+    load_usage = embedders.usage_since(mark)
+    config = embedding_config(embedders, "halfvec", load_usage)
+    path = tmp_path / "results" / LEDGER_FILE
+    entry = update_ledger(
+        path,
+        config["cache_namespace"],
+        run="emb-upstage2-1024-halfvec",
+        texts=embedded_texts(config["cache_stats"]),
+        usage=load_usage,
+        seconds=load_usage["latency_ms_total"] / 1000,
+    )
+    embedders.corpus.cache.close()
+    return entry, config, path
+
+
+def test_all_documents_denied_leaves_no_ledger_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    documents = [["청크 가", "청크 나"], ["청크 다"], ["청크 라", "청크 마", "청크 바"]]
+    denied = [status_error(openai.PermissionDeniedError, 403, CREDIT_BODY) for _ in documents]
+    client = FakeClient(failures=denied)
+    entry, config, path = _ledger_after_load(tmp_path, monkeypatch, client, documents)
+
+    assert len(client.embeddings.calls) == 3  # 문서당 한 번, 재시도 없음
+    # misses는 호출 전에 올라가므로 실패한 묶음도 센다. 장부는 그 값을 쓰지 않는다.
+    assert config["cache_stats"]["misses"] == 6 and config["cache_stats"]["writes"] == 0
+    assert embedded_texts(config["cache_stats"]) == 0
+    assert (entry["texts_embedded"], entry["input_tokens"], entry["ledger_runs"]) == (0, 0, 0)
+    assert not path.exists()  # 크레딧을 채운 뒤의 실제 실행에 얹힐 유령 기록이 없다
+    assert "적재된 문서가 없다" in corpus_load_failure("upstage", [], {"d1": "UpstageAccessDenied"})
+
+
+def test_partial_failure_records_only_vectors_that_were_computed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    documents = [["청크 가", "청크 나"], ["청크 다"]]
+    denied = status_error(openai.PermissionDeniedError, 403, CREDIT_BODY)
+    client = FakeClient()
+    create = client.embeddings.create
+
+    def second_document_denied(**kwargs: Any) -> CreateEmbeddingResponse:
+        if kwargs["input"] == ["청크 다"]:
+            client.embeddings.failures.append(denied)
+        return create(**kwargs)
+
+    client.embeddings.create = second_document_denied  # type: ignore[method-assign]
+    entry, config, path = _ledger_after_load(tmp_path, monkeypatch, client, documents)
+
+    assert config["cache_stats"]["misses"] == 3
+    assert (entry["texts_embedded"], entry["ledger_runs"]) == (2, 1)  # 실제로 돈을 낸 것만
+    assert entry["input_tokens"] == len("청크 가") + len("청크 나")
+    assert path.exists()
+
+
+def test_empty_cache_stats_count_as_nothing_embedded() -> None:
+    assert embedded_texts(None) == 0 and embedded_texts({}) == 0
+    assert embedded_texts({"misses": 9, "writes": 4}) == 4
+
+
+def test_upstage_refuses_a_partial_index_and_others_keep_going() -> None:
+    skipped = {"applyhome-1-1-1": "RateLimited: 429"}
+    message = corpus_load_failure("upstage", ["a", "b"], skipped)
+    assert message is not None and "1건" in message and "부분 색인" in message
+    assert corpus_load_failure("upstage", ["a", "b"], {}) is None
+    # 다른 임베더는 기존 동작 그대로: 빠진 문서를 기록하고 계속한다.
+    assert corpus_load_failure("openai", ["a"], skipped) is None
+    assert corpus_load_failure("hashing", ["a"], skipped) is None
+    # 적재된 것이 없으면 어떤 임베더든 멈춘다.
+    assert corpus_load_failure("openai", [], skipped) is not None
+    assert corpus_load_failure("hashing", [], {}) is not None

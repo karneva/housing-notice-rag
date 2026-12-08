@@ -46,6 +46,10 @@ DEFAULT_TARGETS = (
 )
 NEON_FREE_LIMIT_MB = 1024.0  # 프로젝트당 1 GB (neon-plan-1y.md, 2026-12-05 확인)
 DEFAULT_BUDGET_RATIO = 0.7  # publish 크기 상한(717 MiB)과 같은 여유
+# 한도 대비 여유가 이보다 작으면 '들어간다'가 아니라 '경계'로 적는다. 이 추정은 세종의 청크당
+# 차이를 행 구성이 다른 전국 색인에 그대로 더한 값이고 Neon 오버헤드·WAL이 빠져 있어, 몇 %의
+# 여유는 오차 안이다.
+BORDERLINE_MARGIN_RATIO = 0.05
 
 
 @dataclass(frozen=True)
@@ -114,11 +118,32 @@ class NationalEstimate:
     def fits_limit_no_hnsw(self) -> bool:
         return self.total_mb_no_hnsw <= self.limit_mb
 
+    @property
+    def limit_margin_ratio(self) -> float:
+        """한도 대비 남는 비율 (음수면 초과)."""
+        return (self.limit_mb - self.total_mb) / self.limit_mb
+
+    @property
+    def limit_margin_ratio_no_hnsw(self) -> float:
+        return (self.limit_mb - self.total_mb_no_hnsw) / self.limit_mb
+
+    @property
+    def borderline(self) -> bool:
+        """한도 안이지만 여유가 BORDERLINE_MARGIN_RATIO 미만: 들어간다고 볼 수 없다."""
+        return 0 <= self.limit_margin_ratio < BORDERLINE_MARGIN_RATIO
+
+    @property
+    def borderline_no_hnsw(self) -> bool:
+        return 0 <= self.limit_margin_ratio_no_hnsw < BORDERLINE_MARGIN_RATIO
+
     def as_dict(self) -> dict[str, Any]:
         return asdict(self) | {
             "fits_limit": self.fits_limit,
             "fits_budget": self.fits_budget,
             "fits_limit_no_hnsw": self.fits_limit_no_hnsw,
+            "limit_margin_ratio": round(self.limit_margin_ratio, 4),
+            "borderline": self.borderline,
+            "borderline_no_hnsw": self.borderline_no_hnsw,
         }
 
 
@@ -183,6 +208,9 @@ def format_table(anchor: NationalAnchor, estimates: Sequence[NationalEstimate]) 
     def yes(flag: bool) -> str:
         return "yes" if flag else "no"
 
+    def within(fits: bool, borderline: bool) -> str:
+        return "경계" if borderline else yes(fits)
+
     base_total = anchor.chunks * anchor.bytes_per_chunk / MIB + anchor.other_mb
     lines = [
         f"전국 {anchor.chunks:,}청크, 청크 밖 고정분 {anchor.other_mb} MiB. "
@@ -197,15 +225,18 @@ def format_table(anchor: NationalAnchor, estimates: Sequence[NationalEstimate]) 
     for e in estimates:
         lines.append(
             f"| {e.storage} | {e.dim} | {yes(e.hnsw_indexable)} | {e.bytes_per_chunk:,.0f} "
-            f"| {e.total_mb:,.1f} | {yes(e.fits_limit)} | {yes(e.fits_budget)} "
+            f"| {e.total_mb:,.1f} | {within(e.fits_limit, e.borderline)} | {yes(e.fits_budget)} "
             f"| {e.bytes_per_chunk_no_hnsw:,.0f} | {e.total_mb_no_hnsw:,.1f} "
-            f"| {yes(e.fits_limit_no_hnsw)} | {e.fit_total_mb:,.1f} | {e.source} |"
+            f"| {within(e.fits_limit_no_hnsw, e.borderline_no_hnsw)} | {e.fit_total_mb:,.1f} "
+            f"| {e.source} |"
         )
     if estimates:
         lines += [
             "",
             f"한도 {estimates[0].limit_mb:,.0f} MiB (Neon Free), "
             f"예산 {estimates[0].budget_mb:,.0f} MiB (publish 크기 상한과 같은 여유).",
+            f"'경계'는 한도 안이지만 여유가 {BORDERLINE_MARGIN_RATIO:.0%} 미만이라는 뜻이다. 추정 "
+            "오차(행 구성 차이, Neon 오버헤드·WAL 제외) 안이므로 들어간다고 보지 않는다.",
             "'세종 실측' 열은 B/청크를 가져온 평가 결과 파일이다. 그 파일의 임베딩 모델이 예측 "
             "대상 모델(예: Upstage)과 다르면 같은 차원·저장 형식의 실측을 대신 쓴 추정이지 대상 "
             "모델로 잰 값이 아니다.",

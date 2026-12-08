@@ -26,7 +26,10 @@ PostgreSQL 검색기는 임시 스키마(eval_xxxx)를 만들어 manifest의 PDF
              python -m housing_rag.eval.run --retriever hybrid,vector --embedder upstage
                  --storage halfvec --name emb-upstage2-1024-halfvec  (한 줄로)
            1024차원은 halfvec HNSW 한도(4000) 안이라 기존 스키마·검색을 그대로 쓴다. 크레딧이
-           없으면 첫 요청에서 UpstageAccessDenied(HTTP 403)로 바로 끝난다(재시도 없음).
+           없으면 문서마다 요청 한 번씩 UpstageAccessDenied(HTTP 403)로 실패하고(재시도 없음),
+           적재가 끝난 자리에서 결과 파일·장부를 쓰지 않고 끝난다. upstage는 문서가 하나라도
+           빠지면(429 재시도 소진 등) 부분 색인으로 재지 않고 끝낸다(corpus_load_failure).
+           성공한 묶음은 캐시에 남으므로 다시 돌리면 빠진 문서만 임베딩한다.
 openai·upstage·local은 영속 캐시(store.embedding_cache, EMBEDDING_CACHE_PATH)를 거쳐 말뭉치를
 임베딩하므로 다시 돌리면 돈·시간이 들지 않는다. 질의는 캐시를 거치지 않는 임베더(upstage는 질의
 모델)로 임베딩해 실제 질의 임베딩 지연을 잰다(결과의 embed_ms).
@@ -40,7 +43,9 @@ API 호출만의 지연(대기·실패한 시도 제외)이므로, 표시가 붙
 결과 config.embedding에 캐시 적중, 말뭉치 적재·질의 임베딩의 실제 토큰·비용(UsageMeter),
 config.corpus.storage_stats에 표·HNSW 인덱스 크기가 남는다. 말뭉치 임베딩 비용은 캐시 namespace별
 누적 장부(<results-dir>/embedding-ledger.json, update_ledger)에 쌓고 그 값을
-config.embedding.corpus_ledger로 남긴다(캐시 적중 재실행이 0원으로 보고되지 않게).
+config.embedding.corpus_ledger로 남긴다(캐시 적중 재실행이 0원으로 보고되지 않게). 장부의
+texts는 실제로 계산해 캐시에 쓴 벡터 수(CacheStats.writes)다. 실패한 묶음은 세지 않는다.
+어떤 임베더든 적재된 문서가 하나도 없으면 결과 파일을 쓰지 않고 끝난다.
 
 --merge-short-chunks (실험): 정정 박스 표시 뒤 이웃한 짧은 글 청크(200자 미만)를 800자 안에서
 합친다(ingest.chunking.merge_short_text_chunks). 서비스 적재 경로의 기본값은 꺼짐이다. 결과 설정의
@@ -283,9 +288,9 @@ def update_ledger(
     """임베딩 장부(캐시 namespace별 누적 실제 사용량)를 갱신하고 그 namespace 항목을 돌려준다.
 
     캐시가 있어 같은 텍스트는 한 번만 돈이 든다. 그래서 '이 말뭉치를 이 설정으로 임베딩하는
-    비용'은 namespace별로 캐시 미적중(texts)·실제 토큰·비용을 실행마다 더한 값이다. 캐시
-    적중 재실행(0원)이나 같은 벡터를 쓰는 다른 저장 형식(vector/halfvec)도 이 값을 본다.
-    texts가 0이면 갱신하지 않는다.
+    비용'은 namespace별로 새로 계산한 텍스트 수(texts)·실제 토큰·비용을 실행마다 더한 값이다.
+    캐시 적중 재실행(0원)이나 같은 벡터를 쓰는 다른 저장 형식(vector/halfvec)도 이 값을 본다.
+    texts가 0이면 갱신하지 않는다(파일도 만들지 않는다).
     """
     ledger: dict[str, Any] = {}
     if path.exists():
@@ -317,6 +322,37 @@ def update_ledger(
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(ledger, ensure_ascii=False, indent=1), encoding="utf-8")
     return {k: v for k, v in entry.items() if k != "runs"} | {"ledger_runs": len(entry["runs"])}
+
+
+def embedded_texts(cache_stats: dict[str, Any] | None) -> int:
+    """장부에 올릴 텍스트 수 = 실제로 계산해 캐시에 쓴 벡터 수(CacheStats.writes).
+
+    misses는 inner를 부르기 전에 올라가므로 실패한 묶음(403, 재시도 소진)까지 센다. 그 값을
+    쓰면 임베딩하지 않은 텍스트가 장부에 남는다.
+    """
+    return int((cache_stats or {}).get("writes", 0))
+
+
+def corpus_load_failure(
+    kind: str, loaded: Sequence[str], skipped: dict[str, str]
+) -> str | None:
+    """이 적재 결과로 평가를 계속하면 안 되는 이유. 계속해도 되면 None.
+
+    - 적재된 문서가 없으면 잴 것이 없다(모든 임베더).
+    - upstage는 문서가 하나라도 빠지면 멈춘다. 속도 제한(RPM 100 / TPM 300,000)이나 크레딧
+      소진으로 일부 문서만 실패하면 부분 색인의 MRR이 온전한 실행과 같은 이름으로 남기
+      때문이다. 다른 임베더의 기존 동작(빠진 문서를 config.corpus.skipped에 남기고 계속)은
+      그대로 둔다.
+    """
+    if not loaded:
+        return f"적재된 문서가 없다(skipped {len(skipped)}). 결과 파일을 쓰지 않는다"
+    if kind == "upstage" and skipped:
+        return (
+            f"upstage 적재에서 문서 {len(skipped)}건이 빠졌다(loaded {len(loaded)}). "
+            "부분 색인으로는 재지 않는다. 성공한 묶음은 캐시에 있으니 원인을 없앤 뒤 같은 명령을 "
+            "다시 돌린다"
+        )
+    return None
 
 
 def parse_keyword_options(strategy: str, items: Sequence[str]) -> Any:
@@ -557,12 +593,15 @@ def main(argv: Sequence[str] | None = None) -> int:
                     Path(args.results_dir) / LEDGER_FILE,
                     embedding_info["cache_namespace"],
                     run=args.name,
-                    texts=int(cache_stats.get("misses", 0)),
+                    texts=embedded_texts(cache_stats),
                     usage=load_usage,
                     seconds=float(local_stats.get("seconds") or 0.0)
                     or load_usage.get("latency_ms_total", 0.0) / 1000,
                 )
             )
+            failure = corpus_load_failure(args.embedder, report.loaded, report.skipped)
+            if failure:
+                raise SystemExit(f"--embedder {args.embedder}: {failure}")
             if args.embedder != "hashing":
                 embedders.query.embed([WARMUP_QUERY])  # 모델 로드·연결 수립은 지연에서 뺀다
             keyword_options = parse_keyword_options(args.keyword_strategy, args.keyword_option)

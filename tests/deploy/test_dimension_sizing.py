@@ -21,6 +21,7 @@ def test_base_config_reproduces_the_measured_national_index() -> None:
     assert e.bytes_per_chunk == 3977.0 and e.bytes_per_chunk_no_hnsw == 3076.0
     assert e.total_mb == 652.9  # neon-plan-1y.md의 실측 합계
     assert e.fits_limit and e.fits_budget and e.budget_mb == 716.8
+    assert not e.borderline  # 여유 36%
 
 
 def test_halfvec_1024_adds_the_per_chunk_difference() -> None:
@@ -33,12 +34,17 @@ def test_halfvec_1024_adds_the_per_chunk_difference() -> None:
     assert e.hnsw_indexable
     assert e.fits_limit and not e.fits_budget  # 1 GB 안이지만 70% 예산은 넘는다
     assert e.fits_limit_no_hnsw
+    # 여유 약 1%(10 MiB): 들어간다고 적지 않고 '경계'로 적는다. HNSW가 없으면 여유 29%.
+    assert e.borderline and 0 < e.limit_margin_ratio < 0.02
+    assert not e.borderline_no_hnsw
+    assert "| 1,013.9 | 경계 | no |" in ds.format_table(ds.NationalAnchor(), [e])
     assert e.fit_total_mb > e.total_mb  # 맞춤 계수는 상한
 
 
 def test_vector_1024_does_not_fit_even_without_hnsw() -> None:
     e = ds.scale_to_national(BASE, VEC_1024)
     assert e.total_mb > 1900 and not e.fits_limit and not e.fits_limit_no_hnsw
+    assert not e.borderline and not e.borderline_no_hnsw  # 초과는 경계가 아니라 no
 
 
 def test_hnsw_limit_flag_and_custom_limit() -> None:
@@ -91,6 +97,7 @@ def test_cli_reads_eval_results(tmp_path: Path, capsys: pytest.CaptureFixture[st
     (estimate,) = out["estimates"]
     assert estimate["storage"] == "halfvec" and estimate["dim"] == 1024
     assert estimate["fits_limit"] is True and estimate["fits_budget"] is False
+    assert estimate["borderline"] is True
 
     assert ds.main(["--base", base, "--target", target]) == 0
     assert "| halfvec | 1024 | yes |" in capsys.readouterr().out
