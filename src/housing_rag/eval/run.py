@@ -30,6 +30,12 @@ PostgreSQL 검색기는 임시 스키마(eval_xxxx)를 만들어 manifest의 PDF
 openai·upstage·local은 영속 캐시(store.embedding_cache, EMBEDDING_CACHE_PATH)를 거쳐 말뭉치를
 임베딩하므로 다시 돌리면 돈·시간이 들지 않는다. 질의는 캐시를 거치지 않는 임베더(upstage는 질의
 모델)로 임베딩해 실제 질의 임베딩 지연을 잰다(결과의 embed_ms).
+embed_ms는 embed() 한 번의 벽시계 시간이라 429·5xx 재시도의 백오프 대기도 들어간다(upstage는
+모델당 RPM 100인데 hybrid,vector 한 번 실행이 질의 모델을 약 151회 부른다). 그래서 질의 중
+실패·재시도가 한 번이라도 있으면 경고를 찍고 config.embedding.query_latency에
+embed_ms_contaminated=true와 재시도 횟수를 남긴다. 같은 자리의 ok_call_p50_ms/p95_ms는 성공한
+API 호출만의 지연(대기·실패한 시도 제외)이므로, 표시가 붙은 실행의 질의 임베딩 지연은 이 값을
+쓴다(.md에도 같은 줄이 붙는다).
 --storage vector|halfvec는 chunks.embedding 열 형식이다.
 결과 config.embedding에 캐시 적중, 말뭉치 적재·질의 임베딩의 실제 토큰·비용(UsageMeter),
 config.corpus.storage_stats에 표·HNSW 인덱스 크기가 남는다. 말뭉치 임베딩 비용은 캐시 namespace별
@@ -60,6 +66,7 @@ from typing import Any
 
 from housing_rag.eval import corpus as corpus_mod
 from housing_rag.eval.dataset import dataset_hash, load_dataset
+from housing_rag.eval.metrics import percentile
 from housing_rag.eval.report import blocked_list, category_table, summary_table
 from housing_rag.eval.retrievers import (
     KeywordBM25Retriever,
@@ -112,6 +119,32 @@ class EvalEmbedders:
 
     def mark(self) -> int:
         return 0 if self.meter is None else len(self.meter.records)
+
+    def query_latency_since(self, start: int) -> dict[str, Any] | None:
+        """meter 기록 start번째 이후 질의 임베딩 호출의 지연 건전성. meter가 없으면 None.
+
+        ItemOutcome.embed_ms(TimedEmbedder)는 재시도 사이의 백오프 대기까지 더한 값이다. 실패한
+        시도가 하나라도 있으면 embed/latency 분위수가 그만큼 부풀었다는 뜻이므로 표시를 남긴다.
+        ok_call_*는 성공한 API 호출 한 번의 지연만 모은 값이다(대기·실패한 시도 제외).
+        """
+        if self.meter is None:
+            return None
+        records = self.meter.records[start:]
+        failed = [r for r in records if not r.ok]
+        ok_ms = [r.latency_ms for r in records if r.ok]
+        errors: dict[str, int] = {}
+        for r in failed:
+            key = r.error_type or "unknown"
+            errors[key] = errors.get(key, 0) + 1
+        p50, p95 = percentile(ok_ms, 50), percentile(ok_ms, 95)
+        return {
+            "embed_ms_contaminated": bool(failed),
+            "failed_attempts": len(failed),
+            "failed_error_types": dict(sorted(errors.items())),
+            "ok_calls": len(ok_ms),
+            "ok_call_p50_ms": None if p50 is None else round(p50, 1),
+            "ok_call_p95_ms": None if p95 is None else round(p95, 1),
+        }
 
 
 def build_eval_embedders(
@@ -170,12 +203,15 @@ def _upstage_eval_embedders(
     except ValueError as exc:
         raise SystemExit(f"--embedder upstage: {exc}") from exc
     meter = build_usage_meter(settings)
-    return EvalEmbedders(
-        build_embedder(settings, client, meter=meter, role="passage"),
-        build_embedder(settings, client, meter=meter, role="query"),
-        meter,
-        repr(settings),
-    )
+    try:
+        return EvalEmbedders(
+            build_embedder(settings, client, meter=meter, role="passage"),
+            build_embedder(settings, client, meter=meter, role="query"),
+            meter,
+            repr(settings),
+        )
+    except ValueError as exc:  # 예: UPSTAGE_API_KEY가 비어 있다
+        raise SystemExit(f"--embedder upstage: {exc}") from exc
 
 
 def embedding_config(
@@ -210,6 +246,32 @@ def embedding_config(
         else None,
         "corpus_load_usage": load_usage,
     }
+
+
+def with_query_usage(
+    embedding: dict[str, Any], embedders: EvalEmbedders, mark: int
+) -> dict[str, Any]:
+    """검색기 하나를 돌린 뒤 config.embedding에 질의 사용량과 지연 건전성을 붙인다."""
+    out = {**embedding, "query_usage": embedders.usage_since(mark)}
+    latency = embedders.query_latency_since(mark)
+    if latency is not None:
+        out["query_latency"] = latency
+    return out
+
+
+def embed_latency_warning(result_json: dict[str, Any]) -> str | None:
+    """질의 임베딩 중 재시도가 있었던 실행의 경고 한 줄. 없으면 None."""
+    embedding = (result_json.get("config") or {}).get("embedding") or {}
+    info = embedding.get("query_latency") or {}
+    if not info.get("embed_ms_contaminated"):
+        return None
+    kinds = ", ".join(f"{k} {v}" for k, v in info.get("failed_error_types", {}).items())
+    return (
+        f"경고: 질의 임베딩 중 실패한 시도 {info['failed_attempts']}회({kinds}). 재시도 전 백오프 "
+        "대기가 embed/latency p50·p95에 섞였으므로 그 값을 질의 임베딩 지연으로 쓰지 않는다. "
+        f"성공한 호출만의 지연: p50 {info['ok_call_p50_ms']} ms, p95 {info['ok_call_p95_ms']} ms "
+        f"({info['ok_calls']}회, config.embedding.query_latency). MRR·R@k에는 영향이 없다."
+    )
 
 
 LEDGER_FILE = "embedding-ledger.json"
@@ -277,11 +339,13 @@ def parse_keyword_options(strategy: str, items: Sequence[str]) -> Any:
 
 
 def _markdown(result_json: dict[str, Any]) -> str:
+    warning = embed_latency_warning(result_json)
     return (
         "\n\n".join(
             [
                 f"# {result_json['name']}",
                 summary_table([result_json]),
+                *([f"> {warning}"] if warning else []),
                 "## By category",
                 category_table(result_json),
                 "## Blocked items",
@@ -399,7 +463,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         describe = retriever.describe() if hasattr(retriever, "describe") else {}
         extra = dict(extra)
         if embedders is not None and "embedding" in extra:
-            extra["embedding"] = {**extra["embedding"], "query_usage": embedders.usage_since(mark)}
+            extra["embedding"] = with_query_usage(extra["embedding"], embedders, mark)
         result = build_result(
             name, outcomes, run_config, {**base_config, **extra, "retriever": describe}
         )
@@ -409,6 +473,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         md.write_text(_markdown(data), encoding="utf-8")
         print(f"\nwrote {path} and {md}")
         print(summary_table([data]))
+        warning = embed_latency_warning(data)
+        if warning:
+            print(warning)
 
     def run_name(retriever_name: str) -> str:
         return args.name if len(names) == 1 else f"{args.name}-{NAME_SUFFIX[retriever_name]}"

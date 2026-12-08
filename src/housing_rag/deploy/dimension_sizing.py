@@ -206,6 +206,9 @@ def format_table(anchor: NationalAnchor, estimates: Sequence[NationalEstimate]) 
             "",
             f"한도 {estimates[0].limit_mb:,.0f} MiB (Neon Free), "
             f"예산 {estimates[0].budget_mb:,.0f} MiB (publish 크기 상한과 같은 여유).",
+            "'세종 실측' 열은 B/청크를 가져온 평가 결과 파일이다. 그 파일의 임베딩 모델이 예측 "
+            "대상 모델(예: Upstage)과 다르면 같은 차원·저장 형식의 실측을 대신 쓴 추정이지 대상 "
+            "모델로 잰 값이 아니다.",
         ]
     return "\n".join(lines)
 
@@ -219,12 +222,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--target", nargs="+", default=list(DEFAULT_TARGETS), help="대상 평가 결과 JSON (여러 개)"
     )
     parser.add_argument("--chunks", type=int, default=NationalAnchor.chunks)
+    parser.add_argument(
+        "--other-mb",
+        type=float,
+        default=NationalAnchor.other_mb,
+        help="청크 밖 고정분 MiB (문서 빈도 표·경쟁률 등). --chunks를 바꾸면 이 값도 다시 잰다",
+    )
     parser.add_argument("--limit-mb", type=float, default=NEON_FREE_LIMIT_MB)
     parser.add_argument("--budget-ratio", type=float, default=DEFAULT_BUDGET_RATIO)
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
 
-    anchor = NationalAnchor(chunks=args.chunks)
+    anchor = NationalAnchor(chunks=args.chunks, other_mb=args.other_mb)
     base = sample_from_result(args.base)
     estimates = [
         scale_to_national(

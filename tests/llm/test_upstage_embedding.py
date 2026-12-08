@@ -10,7 +10,13 @@ import openai
 import pytest
 from openai.types import CreateEmbeddingResponse
 
-from housing_rag.eval.run import build_eval_embedders, embedding_config
+from housing_rag.eval.retrievers import TimedEmbedder
+from housing_rag.eval.run import (
+    build_eval_embedders,
+    embed_latency_warning,
+    embedding_config,
+    with_query_usage,
+)
 from housing_rag.llm.settings import LLMSettings, build_embedder, build_usage_meter
 from housing_rag.llm.upstage_embedding import (
     INSUFFICIENT_CREDIT_CODE,
@@ -346,3 +352,88 @@ def test_eval_embedders_route_corpus_to_passage_and_questions_to_query(
 def test_existing_embedders_report_no_query_model() -> None:
     embedders = build_eval_embedders("hashing", 16)
     assert "query_model" not in embedding_config(embedders, "vector", {})
+
+
+def _eval_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, key: str = SECRET) -> Path:
+    for name in ("EMBEDDING_PROVIDER", "UPSTAGE_EMBEDDING_DIM", "EMBEDDING_CACHE_PATH"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("UPSTAGE_API_KEY", key)
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        f"EMBEDDING_CACHE_PATH={(tmp_path / 'emb.sqlite').as_posix()}\n", encoding="utf-8"
+    )
+    return env_file
+
+
+def test_query_429_backoff_is_flagged_and_kept_out_of_ok_call_latency(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """질의 중 429: 백오프 대기가 embed_ms에 섞인다. 결과에 표시와 깨끗한 지연이 따로 남는다."""
+    client = FakeClient()
+    embedders = build_eval_embedders(
+        "upstage", None, env_file=_eval_env(tmp_path, monkeypatch), client=client
+    )
+    now = [0.0]
+    sleeps: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+        now[0] += seconds
+
+    embedders.query._clock = lambda: now[0]
+    embedders.query._sleep = sleep
+    timed = TimedEmbedder(embedders.query, clock=lambda: now[0])
+
+    mark = embedders.mark()
+    timed.embed(["질문 하나"])
+    clean = with_query_usage({"provider": "upstage"}, embedders, mark)
+    assert clean["query_latency"] == {
+        "embed_ms_contaminated": False,
+        "failed_attempts": 0,
+        "failed_error_types": {},
+        "ok_calls": 1,
+        "ok_call_p50_ms": 0.0,
+        "ok_call_p95_ms": 0.0,
+    }
+    assert embed_latency_warning({"config": {"embedding": clean}}) is None
+
+    mark = embedders.mark()
+    client.embeddings.failures.append(
+        openai.RateLimitError(
+            "rl", response=httpx2.Response(429, request=REQ), body={"code": "too_many_requests"}
+        )
+    )
+    timed.reset()
+    timed.embed(["질문 둘"])
+    timed.embed(["질문 셋"])
+    # 대기가 embed_ms에 들어갔다
+    assert sleeps == [0.5] and timed.elapsed_ms == pytest.approx(500.0)
+
+    flagged = with_query_usage({"provider": "upstage"}, embedders, mark)
+    assert flagged["query_usage"]["failed"] == 1
+    latency = flagged["query_latency"]
+    assert latency["embed_ms_contaminated"] is True
+    assert latency["failed_attempts"] == 1
+    assert latency["failed_error_types"] == {"RateLimitError": 1}
+    assert latency["ok_calls"] == 2
+    assert latency["ok_call_p95_ms"] == 0.0  # 성공한 호출만: 0.5초 대기가 들어 있지 않다
+    warning = embed_latency_warning({"config": {"embedding": flagged}})
+    assert warning is not None and "1회" in warning and "RateLimitError 1" in warning
+    assert "질문" not in warning and SECRET not in warning
+    embedders.corpus.cache.close()
+
+
+def test_unmetered_embedders_get_no_query_latency_block() -> None:
+    embedders = build_eval_embedders("hashing", 16)
+    out = with_query_usage({}, embedders, embedders.mark())
+    assert "query_latency" not in out
+    assert embed_latency_warning({"config": {"embedding": out}}) is None
+    assert embed_latency_warning({"config": {}}) is None
+
+
+def test_missing_key_ends_with_a_message_not_a_traceback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env_file = _eval_env(tmp_path, monkeypatch, key="")
+    with pytest.raises(SystemExit, match="--embedder upstage: .*UPSTAGE_API_KEY"):
+        build_eval_embedders("upstage", None, env_file=env_file, client=None)
