@@ -1,0 +1,18 @@
+{
+ "upstage|api.upstage.ai|passage|solar-embedding-2-passage|1024": {
+  "texts_embedded": 4014,
+  "input_tokens": 1384300,
+  "cost_usd": null,
+  "embed_seconds": 29.2,
+  "runs": [
+   {
+    "run": "emb-upstage2-1024-halfvec",
+    "at": "2026-12-08T11:27:29+00:00",
+    "texts": 4014,
+    "input_tokens": 1384300,
+    "cost_usd": null,
+    "seconds": 29.2
+   }
+  ]
+ }
+}
