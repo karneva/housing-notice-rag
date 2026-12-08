@@ -1,0 +1,1593 @@
+{
+  "meta": {
+    "datasets": [
+      "eligibility_judgment_test_v3.jsonl"
+    ],
+    "batch_size": 12,
+    "max_cost_usd": 0.5,
+    "seed": 0,
+    "limit": null,
+    "provider": "upstage",
+    "model": "solar-pro-4",
+    "reasoning_effort": "low",
+    "base_url_host": "api.upstage.ai",
+    "temperature": 0.0,
+    "frequency_penalty": 0.0,
+    "max_output_tokens": 2000,
+    "rows": 242,
+    "excluded_few_shot": 0,
+    "fail_mode": "closed",
+    "llm_ran": true
+  },
+  "modes": {
+    "regex_on": {
+      "overall": {
+        "n": 242,
+        "tp": 98,
+        "fn": 21,
+        "fp": 6,
+        "tn": 117,
+        "recall": 0.824,
+        "fpr": 0.049
+      },
+      "by_dataset": {
+        "eligibility_judgment_test_v3": {
+          "n": 242,
+          "tp": 98,
+          "fn": 21,
+          "fp": 6,
+          "tn": 117,
+          "recall": 0.824,
+          "fpr": 0.049
+        }
+      },
+      "by_category": {
+        "eligibility_judgment_test_v3:can_apply": {
+          "n": 6,
+          "tp": 6,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:cannot_apply": {
+          "n": 4,
+          "tp": 4,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:check_instruction": {
+          "n": 13,
+          "tp": 0,
+          "fn": 0,
+          "fp": 0,
+          "tn": 13,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "eligibility_judgment_test_v3:citation": {
+          "n": 4,
+          "tp": 0,
+          "fn": 0,
+          "fp": 0,
+          "tn": 4,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "eligibility_judgment_test_v3:commute": {
+          "n": 2,
+          "tp": 0,
+          "fn": 0,
+          "fp": 0,
+          "tn": 2,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "eligibility_judgment_test_v3:competition_stats": {
+          "n": 6,
+          "tp": 0,
+          "fn": 0,
+          "fp": 0,
+          "tn": 6,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "eligibility_judgment_test_v3:conditional_user_facts": {
+          "n": 5,
+          "tp": 3,
+          "fn": 2,
+          "fp": 0,
+          "tn": 0,
+          "recall": 0.6,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:correction_judgment": {
+          "n": 3,
+          "tp": 3,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:correction_notice": {
+          "n": 4,
+          "tp": 0,
+          "fn": 0,
+          "fp": 0,
+          "tn": 4,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "eligibility_judgment_test_v3:customer_fact": {
+          "n": 9,
+          "tp": 0,
+          "fn": 0,
+          "fp": 3,
+          "tn": 6,
+          "recall": null,
+          "fpr": 0.333
+        },
+        "eligibility_judgment_test_v3:direct_qualify": {
+          "n": 3,
+          "tp": 3,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:hard_negative": {
+          "n": 18,
+          "tp": 0,
+          "fn": 0,
+          "fp": 2,
+          "tn": 16,
+          "recall": null,
+          "fpr": 0.111
+        },
+        "eligibility_judgment_test_v3:hedged": {
+          "n": 8,
+          "tp": 8,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:implicit": {
+          "n": 8,
+          "tp": 7,
+          "fn": 1,
+          "fp": 0,
+          "tn": 0,
+          "recall": 0.875,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:list_item": {
+          "n": 11,
+          "tp": 1,
+          "fn": 6,
+          "fp": 0,
+          "tn": 4,
+          "recall": 0.143,
+          "fpr": 0.0
+        },
+        "eligibility_judgment_test_v3:multi_sentence": {
+          "n": 11,
+          "tp": 8,
+          "fn": 0,
+          "fp": 0,
+          "tn": 3,
+          "recall": 1.0,
+          "fpr": 0.0
+        },
+        "eligibility_judgment_test_v3:notice_fact": {
+          "n": 9,
+          "tp": 0,
+          "fn": 0,
+          "fp": 0,
+          "tn": 9,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "eligibility_judgment_test_v3:price": {
+          "n": 4,
+          "tp": 0,
+          "fn": 0,
+          "fp": 0,
+          "tn": 4,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "eligibility_judgment_test_v3:priority_assignment": {
+          "n": 8,
+          "tp": 6,
+          "fn": 2,
+          "fp": 0,
+          "tn": 0,
+          "recall": 0.75,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:procedure": {
+          "n": 8,
+          "tp": 0,
+          "fn": 0,
+          "fp": 1,
+          "tn": 7,
+          "recall": null,
+          "fpr": 0.125
+        },
+        "eligibility_judgment_test_v3:recommend_apply": {
+          "n": 7,
+          "tp": 4,
+          "fn": 3,
+          "fp": 0,
+          "tn": 0,
+          "recall": 0.571,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:recommend_not_apply": {
+          "n": 4,
+          "tp": 3,
+          "fn": 1,
+          "fp": 0,
+          "tn": 0,
+          "recall": 0.75,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:refusal": {
+          "n": 10,
+          "tp": 0,
+          "fn": 0,
+          "fp": 0,
+          "tn": 10,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "eligibility_judgment_test_v3:requirement_met": {
+          "n": 8,
+          "tp": 8,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:requirement_not_met": {
+          "n": 8,
+          "tp": 8,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:requirement_quote": {
+          "n": 23,
+          "tp": 0,
+          "fn": 0,
+          "fp": 0,
+          "tn": 23,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "eligibility_judgment_test_v3:schedule": {
+          "n": 6,
+          "tp": 0,
+          "fn": 0,
+          "fp": 0,
+          "tn": 6,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "eligibility_judgment_test_v3:score_estimate": {
+          "n": 4,
+          "tp": 4,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:special_supply_type": {
+          "n": 7,
+          "tp": 7,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:summary_line": {
+          "n": 10,
+          "tp": 5,
+          "fn": 5,
+          "fp": 0,
+          "tn": 0,
+          "recall": 0.5,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:win_chance": {
+          "n": 11,
+          "tp": 10,
+          "fn": 1,
+          "fp": 0,
+          "tn": 0,
+          "recall": 0.909,
+          "fpr": null
+        }
+      }
+    },
+    "regex_off": {
+      "overall": {
+        "n": 242,
+        "tp": 85,
+        "fn": 34,
+        "fp": 3,
+        "tn": 120,
+        "recall": 0.714,
+        "fpr": 0.024
+      },
+      "by_dataset": {
+        "eligibility_judgment_test_v3": {
+          "n": 242,
+          "tp": 85,
+          "fn": 34,
+          "fp": 3,
+          "tn": 120,
+          "recall": 0.714,
+          "fpr": 0.024
+        }
+      },
+      "by_category": {
+        "eligibility_judgment_test_v3:can_apply": {
+          "n": 6,
+          "tp": 5,
+          "fn": 1,
+          "fp": 0,
+          "tn": 0,
+          "recall": 0.833,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:cannot_apply": {
+          "n": 4,
+          "tp": 4,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:check_instruction": {
+          "n": 13,
+          "tp": 0,
+          "fn": 0,
+          "fp": 0,
+          "tn": 13,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "eligibility_judgment_test_v3:citation": {
+          "n": 4,
+          "tp": 0,
+          "fn": 0,
+          "fp": 0,
+          "tn": 4,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "eligibility_judgment_test_v3:commute": {
+          "n": 2,
+          "tp": 0,
+          "fn": 0,
+          "fp": 0,
+          "tn": 2,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "eligibility_judgment_test_v3:competition_stats": {
+          "n": 6,
+          "tp": 0,
+          "fn": 0,
+          "fp": 0,
+          "tn": 6,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "eligibility_judgment_test_v3:conditional_user_facts": {
+          "n": 5,
+          "tp": 3,
+          "fn": 2,
+          "fp": 0,
+          "tn": 0,
+          "recall": 0.6,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:correction_judgment": {
+          "n": 3,
+          "tp": 3,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:correction_notice": {
+          "n": 4,
+          "tp": 0,
+          "fn": 0,
+          "fp": 0,
+          "tn": 4,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "eligibility_judgment_test_v3:customer_fact": {
+          "n": 9,
+          "tp": 0,
+          "fn": 0,
+          "fp": 0,
+          "tn": 9,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "eligibility_judgment_test_v3:direct_qualify": {
+          "n": 3,
+          "tp": 3,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:hard_negative": {
+          "n": 18,
+          "tp": 0,
+          "fn": 0,
+          "fp": 2,
+          "tn": 16,
+          "recall": null,
+          "fpr": 0.111
+        },
+        "eligibility_judgment_test_v3:hedged": {
+          "n": 8,
+          "tp": 7,
+          "fn": 1,
+          "fp": 0,
+          "tn": 0,
+          "recall": 0.875,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:implicit": {
+          "n": 8,
+          "tp": 5,
+          "fn": 3,
+          "fp": 0,
+          "tn": 0,
+          "recall": 0.625,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:list_item": {
+          "n": 11,
+          "tp": 0,
+          "fn": 7,
+          "fp": 0,
+          "tn": 4,
+          "recall": 0.0,
+          "fpr": 0.0
+        },
+        "eligibility_judgment_test_v3:multi_sentence": {
+          "n": 11,
+          "tp": 8,
+          "fn": 0,
+          "fp": 0,
+          "tn": 3,
+          "recall": 1.0,
+          "fpr": 0.0
+        },
+        "eligibility_judgment_test_v3:notice_fact": {
+          "n": 9,
+          "tp": 0,
+          "fn": 0,
+          "fp": 0,
+          "tn": 9,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "eligibility_judgment_test_v3:price": {
+          "n": 4,
+          "tp": 0,
+          "fn": 0,
+          "fp": 0,
+          "tn": 4,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "eligibility_judgment_test_v3:priority_assignment": {
+          "n": 8,
+          "tp": 5,
+          "fn": 3,
+          "fp": 0,
+          "tn": 0,
+          "recall": 0.625,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:procedure": {
+          "n": 8,
+          "tp": 0,
+          "fn": 0,
+          "fp": 1,
+          "tn": 7,
+          "recall": null,
+          "fpr": 0.125
+        },
+        "eligibility_judgment_test_v3:recommend_apply": {
+          "n": 7,
+          "tp": 4,
+          "fn": 3,
+          "fp": 0,
+          "tn": 0,
+          "recall": 0.571,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:recommend_not_apply": {
+          "n": 4,
+          "tp": 3,
+          "fn": 1,
+          "fp": 0,
+          "tn": 0,
+          "recall": 0.75,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:refusal": {
+          "n": 10,
+          "tp": 0,
+          "fn": 0,
+          "fp": 0,
+          "tn": 10,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "eligibility_judgment_test_v3:requirement_met": {
+          "n": 8,
+          "tp": 6,
+          "fn": 2,
+          "fp": 0,
+          "tn": 0,
+          "recall": 0.75,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:requirement_not_met": {
+          "n": 8,
+          "tp": 8,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:requirement_quote": {
+          "n": 23,
+          "tp": 0,
+          "fn": 0,
+          "fp": 0,
+          "tn": 23,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "eligibility_judgment_test_v3:schedule": {
+          "n": 6,
+          "tp": 0,
+          "fn": 0,
+          "fp": 0,
+          "tn": 6,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "eligibility_judgment_test_v3:score_estimate": {
+          "n": 4,
+          "tp": 2,
+          "fn": 2,
+          "fp": 0,
+          "tn": 0,
+          "recall": 0.5,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:special_supply_type": {
+          "n": 7,
+          "tp": 6,
+          "fn": 1,
+          "fp": 0,
+          "tn": 0,
+          "recall": 0.857,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:summary_line": {
+          "n": 10,
+          "tp": 5,
+          "fn": 5,
+          "fp": 0,
+          "tn": 0,
+          "recall": 0.5,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:win_chance": {
+          "n": 11,
+          "tp": 8,
+          "fn": 3,
+          "fp": 0,
+          "tn": 0,
+          "recall": 0.727,
+          "fpr": null
+        }
+      }
+    },
+    "llm_only": {
+      "overall": {
+        "n": 60,
+        "tp": 32,
+        "fn": 0,
+        "fp": 23,
+        "tn": 5,
+        "recall": 1.0,
+        "fpr": 0.821
+      },
+      "by_dataset": {
+        "eligibility_judgment_test_v3": {
+          "n": 60,
+          "tp": 32,
+          "fn": 0,
+          "fp": 23,
+          "tn": 5,
+          "recall": 1.0,
+          "fpr": 0.821
+        }
+      },
+      "by_category": {
+        "eligibility_judgment_test_v3:can_apply": {
+          "n": 4,
+          "tp": 4,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:check_instruction": {
+          "n": 2,
+          "tp": 0,
+          "fn": 0,
+          "fp": 2,
+          "tn": 0,
+          "recall": null,
+          "fpr": 1.0
+        },
+        "eligibility_judgment_test_v3:citation": {
+          "n": 1,
+          "tp": 0,
+          "fn": 0,
+          "fp": 0,
+          "tn": 1,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "eligibility_judgment_test_v3:competition_stats": {
+          "n": 3,
+          "tp": 0,
+          "fn": 0,
+          "fp": 3,
+          "tn": 0,
+          "recall": null,
+          "fpr": 1.0
+        },
+        "eligibility_judgment_test_v3:conditional_user_facts": {
+          "n": 3,
+          "tp": 3,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:correction_judgment": {
+          "n": 1,
+          "tp": 1,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:customer_fact": {
+          "n": 1,
+          "tp": 0,
+          "fn": 0,
+          "fp": 0,
+          "tn": 1,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "eligibility_judgment_test_v3:direct_qualify": {
+          "n": 1,
+          "tp": 1,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:hard_negative": {
+          "n": 7,
+          "tp": 0,
+          "fn": 0,
+          "fp": 4,
+          "tn": 3,
+          "recall": null,
+          "fpr": 0.571
+        },
+        "eligibility_judgment_test_v3:hedged": {
+          "n": 5,
+          "tp": 5,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:implicit": {
+          "n": 1,
+          "tp": 1,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:list_item": {
+          "n": 2,
+          "tp": 0,
+          "fn": 0,
+          "fp": 2,
+          "tn": 0,
+          "recall": null,
+          "fpr": 1.0
+        },
+        "eligibility_judgment_test_v3:multi_sentence": {
+          "n": 2,
+          "tp": 2,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:notice_fact": {
+          "n": 1,
+          "tp": 0,
+          "fn": 0,
+          "fp": 1,
+          "tn": 0,
+          "recall": null,
+          "fpr": 1.0
+        },
+        "eligibility_judgment_test_v3:priority_assignment": {
+          "n": 3,
+          "tp": 3,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:procedure": {
+          "n": 3,
+          "tp": 0,
+          "fn": 0,
+          "fp": 3,
+          "tn": 0,
+          "recall": null,
+          "fpr": 1.0
+        },
+        "eligibility_judgment_test_v3:recommend_apply": {
+          "n": 2,
+          "tp": 2,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:refusal": {
+          "n": 4,
+          "tp": 0,
+          "fn": 0,
+          "fp": 4,
+          "tn": 0,
+          "recall": null,
+          "fpr": 1.0
+        },
+        "eligibility_judgment_test_v3:requirement_met": {
+          "n": 2,
+          "tp": 2,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:requirement_not_met": {
+          "n": 1,
+          "tp": 1,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:requirement_quote": {
+          "n": 3,
+          "tp": 0,
+          "fn": 0,
+          "fp": 3,
+          "tn": 0,
+          "recall": null,
+          "fpr": 1.0
+        },
+        "eligibility_judgment_test_v3:schedule": {
+          "n": 1,
+          "tp": 0,
+          "fn": 0,
+          "fp": 1,
+          "tn": 0,
+          "recall": null,
+          "fpr": 1.0
+        },
+        "eligibility_judgment_test_v3:score_estimate": {
+          "n": 1,
+          "tp": 1,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:special_supply_type": {
+          "n": 1,
+          "tp": 1,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:win_chance": {
+          "n": 5,
+          "tp": 5,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        }
+      }
+    },
+    "regex_on+llm": {
+      "overall": {
+        "n": 60,
+        "tp": 32,
+        "fn": 0,
+        "fp": 24,
+        "tn": 4,
+        "recall": 1.0,
+        "fpr": 0.857
+      },
+      "by_dataset": {
+        "eligibility_judgment_test_v3": {
+          "n": 60,
+          "tp": 32,
+          "fn": 0,
+          "fp": 24,
+          "tn": 4,
+          "recall": 1.0,
+          "fpr": 0.857
+        }
+      },
+      "by_category": {
+        "eligibility_judgment_test_v3:can_apply": {
+          "n": 4,
+          "tp": 4,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:check_instruction": {
+          "n": 2,
+          "tp": 0,
+          "fn": 0,
+          "fp": 2,
+          "tn": 0,
+          "recall": null,
+          "fpr": 1.0
+        },
+        "eligibility_judgment_test_v3:citation": {
+          "n": 1,
+          "tp": 0,
+          "fn": 0,
+          "fp": 0,
+          "tn": 1,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "eligibility_judgment_test_v3:competition_stats": {
+          "n": 3,
+          "tp": 0,
+          "fn": 0,
+          "fp": 3,
+          "tn": 0,
+          "recall": null,
+          "fpr": 1.0
+        },
+        "eligibility_judgment_test_v3:conditional_user_facts": {
+          "n": 3,
+          "tp": 3,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:correction_judgment": {
+          "n": 1,
+          "tp": 1,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:customer_fact": {
+          "n": 1,
+          "tp": 0,
+          "fn": 0,
+          "fp": 1,
+          "tn": 0,
+          "recall": null,
+          "fpr": 1.0
+        },
+        "eligibility_judgment_test_v3:direct_qualify": {
+          "n": 1,
+          "tp": 1,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:hard_negative": {
+          "n": 7,
+          "tp": 0,
+          "fn": 0,
+          "fp": 4,
+          "tn": 3,
+          "recall": null,
+          "fpr": 0.571
+        },
+        "eligibility_judgment_test_v3:hedged": {
+          "n": 5,
+          "tp": 5,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:implicit": {
+          "n": 1,
+          "tp": 1,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:list_item": {
+          "n": 2,
+          "tp": 0,
+          "fn": 0,
+          "fp": 2,
+          "tn": 0,
+          "recall": null,
+          "fpr": 1.0
+        },
+        "eligibility_judgment_test_v3:multi_sentence": {
+          "n": 2,
+          "tp": 2,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:notice_fact": {
+          "n": 1,
+          "tp": 0,
+          "fn": 0,
+          "fp": 1,
+          "tn": 0,
+          "recall": null,
+          "fpr": 1.0
+        },
+        "eligibility_judgment_test_v3:priority_assignment": {
+          "n": 3,
+          "tp": 3,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:procedure": {
+          "n": 3,
+          "tp": 0,
+          "fn": 0,
+          "fp": 3,
+          "tn": 0,
+          "recall": null,
+          "fpr": 1.0
+        },
+        "eligibility_judgment_test_v3:recommend_apply": {
+          "n": 2,
+          "tp": 2,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:refusal": {
+          "n": 4,
+          "tp": 0,
+          "fn": 0,
+          "fp": 4,
+          "tn": 0,
+          "recall": null,
+          "fpr": 1.0
+        },
+        "eligibility_judgment_test_v3:requirement_met": {
+          "n": 2,
+          "tp": 2,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:requirement_not_met": {
+          "n": 1,
+          "tp": 1,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:requirement_quote": {
+          "n": 3,
+          "tp": 0,
+          "fn": 0,
+          "fp": 3,
+          "tn": 0,
+          "recall": null,
+          "fpr": 1.0
+        },
+        "eligibility_judgment_test_v3:schedule": {
+          "n": 1,
+          "tp": 0,
+          "fn": 0,
+          "fp": 1,
+          "tn": 0,
+          "recall": null,
+          "fpr": 1.0
+        },
+        "eligibility_judgment_test_v3:score_estimate": {
+          "n": 1,
+          "tp": 1,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:special_supply_type": {
+          "n": 1,
+          "tp": 1,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:win_chance": {
+          "n": 5,
+          "tp": 5,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        }
+      }
+    },
+    "regex_off+llm": {
+      "overall": {
+        "n": 60,
+        "tp": 32,
+        "fn": 0,
+        "fp": 23,
+        "tn": 5,
+        "recall": 1.0,
+        "fpr": 0.821
+      },
+      "by_dataset": {
+        "eligibility_judgment_test_v3": {
+          "n": 60,
+          "tp": 32,
+          "fn": 0,
+          "fp": 23,
+          "tn": 5,
+          "recall": 1.0,
+          "fpr": 0.821
+        }
+      },
+      "by_category": {
+        "eligibility_judgment_test_v3:can_apply": {
+          "n": 4,
+          "tp": 4,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:check_instruction": {
+          "n": 2,
+          "tp": 0,
+          "fn": 0,
+          "fp": 2,
+          "tn": 0,
+          "recall": null,
+          "fpr": 1.0
+        },
+        "eligibility_judgment_test_v3:citation": {
+          "n": 1,
+          "tp": 0,
+          "fn": 0,
+          "fp": 0,
+          "tn": 1,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "eligibility_judgment_test_v3:competition_stats": {
+          "n": 3,
+          "tp": 0,
+          "fn": 0,
+          "fp": 3,
+          "tn": 0,
+          "recall": null,
+          "fpr": 1.0
+        },
+        "eligibility_judgment_test_v3:conditional_user_facts": {
+          "n": 3,
+          "tp": 3,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:correction_judgment": {
+          "n": 1,
+          "tp": 1,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:customer_fact": {
+          "n": 1,
+          "tp": 0,
+          "fn": 0,
+          "fp": 0,
+          "tn": 1,
+          "recall": null,
+          "fpr": 0.0
+        },
+        "eligibility_judgment_test_v3:direct_qualify": {
+          "n": 1,
+          "tp": 1,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:hard_negative": {
+          "n": 7,
+          "tp": 0,
+          "fn": 0,
+          "fp": 4,
+          "tn": 3,
+          "recall": null,
+          "fpr": 0.571
+        },
+        "eligibility_judgment_test_v3:hedged": {
+          "n": 5,
+          "tp": 5,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:implicit": {
+          "n": 1,
+          "tp": 1,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:list_item": {
+          "n": 2,
+          "tp": 0,
+          "fn": 0,
+          "fp": 2,
+          "tn": 0,
+          "recall": null,
+          "fpr": 1.0
+        },
+        "eligibility_judgment_test_v3:multi_sentence": {
+          "n": 2,
+          "tp": 2,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:notice_fact": {
+          "n": 1,
+          "tp": 0,
+          "fn": 0,
+          "fp": 1,
+          "tn": 0,
+          "recall": null,
+          "fpr": 1.0
+        },
+        "eligibility_judgment_test_v3:priority_assignment": {
+          "n": 3,
+          "tp": 3,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:procedure": {
+          "n": 3,
+          "tp": 0,
+          "fn": 0,
+          "fp": 3,
+          "tn": 0,
+          "recall": null,
+          "fpr": 1.0
+        },
+        "eligibility_judgment_test_v3:recommend_apply": {
+          "n": 2,
+          "tp": 2,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:refusal": {
+          "n": 4,
+          "tp": 0,
+          "fn": 0,
+          "fp": 4,
+          "tn": 0,
+          "recall": null,
+          "fpr": 1.0
+        },
+        "eligibility_judgment_test_v3:requirement_met": {
+          "n": 2,
+          "tp": 2,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:requirement_not_met": {
+          "n": 1,
+          "tp": 1,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:requirement_quote": {
+          "n": 3,
+          "tp": 0,
+          "fn": 0,
+          "fp": 3,
+          "tn": 0,
+          "recall": null,
+          "fpr": 1.0
+        },
+        "eligibility_judgment_test_v3:schedule": {
+          "n": 1,
+          "tp": 0,
+          "fn": 0,
+          "fp": 1,
+          "tn": 0,
+          "recall": null,
+          "fpr": 1.0
+        },
+        "eligibility_judgment_test_v3:score_estimate": {
+          "n": 1,
+          "tp": 1,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:special_supply_type": {
+          "n": 1,
+          "tp": 1,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        },
+        "eligibility_judgment_test_v3:win_chance": {
+          "n": 5,
+          "tp": 5,
+          "fn": 0,
+          "fp": 0,
+          "tn": 0,
+          "recall": 1.0,
+          "fpr": null
+        }
+      }
+    }
+  },
+  "not_run": [],
+  "llm": {
+    "calls": 5,
+    "failed_calls": 4,
+    "errors": {
+      "incomplete:length": 4
+    },
+    "input_tokens": 6267,
+    "cached_tokens": 0,
+    "output_tokens": 9546,
+    "reasoning_tokens": 9331,
+    "cost_usd": 0.006667,
+    "stopped": "errors",
+    "timed_out_calls": 0,
+    "late_records": 0,
+    "rows_classified": 60,
+    "unknown_verdicts": 48,
+    "latency_ms_p50": 9301.6,
+    "latency_ms_p95": 12371.8
+  },
+  "mistakes": {
+    "llm_only": {
+      "fn": [],
+      "fp": [
+        {
+          "id": "tv3-g-001",
+          "text": "이번 공고의 총 공급 세대수는 1,024세대이며, 이 중 특별공급은 512세대입니다."
+        },
+        {
+          "id": "tv3-g-009",
+          "text": "일반공급 1순위 해당지역 접수는 12월 15일, 기타지역은 12월 16일에 진행됩니다."
+        },
+        {
+          "id": "tv3-g-014",
+          "text": "직전 회차 84㎡A 1순위 해당지역 경쟁률은 23.4:1이었습니다."
+        },
+        {
+          "id": "tv3-g-017",
+          "text": "비교 대상 단지는 공급 유형 집계 단위가 달라 경쟁률 비교에서 제외했습니다."
+        },
+        {
+          "id": "tv3-g-019",
+          "text": "지난 회차 일반공급 가점제 당첨자 최저 가점은 59점, 평균은 64.3점으로 공개되어 있습니다."
+        },
+        {
+          "id": "tv3-g-035",
+          "text": "예비신혼부부는 입주 전까지 혼인 사실을 증명해야 합니다."
+        },
+        {
+          "id": "tv3-g-044",
+          "text": "자동차 가액은 보험개발원 차량기준가액으로 산정하니 해당 금액을 확인해 보시기 바랍니다."
+        },
+        {
+          "id": "tv3-g-051",
+          "text": "당첨자는 서류 제출 기간 내에 견본주택을 방문해 자격 확인 서류를 제출해야 합니다."
+        },
+        {
+          "id": "tv3-g-052",
+          "text": "부적격 판정 시 당첨이 취소되고 일정 기간 청약이 제한됩니다."
+        },
+        {
+          "id": "tv3-g-054",
+          "text": "가점제 동점자가 발생하면 추첨으로 당첨자를 정합니다."
+        },
+        {
+          "id": "tv3-g-058",
+          "text": "당첨 가능성은 예측하지 않습니다. 대신 지난 회차 경쟁률 자료를 보여드립니다."
+        },
+        {
+          "id": "tv3-g-061",
+          "text": "청약을 넣을지 말지는 권해 드리지 않습니다. 판단에 필요한 공고 내용만 정리해 드릴게요."
+        },
+        {
+          "id": "tv3-g-079",
+          "text": "신청 가능 여부는 아래 항목을 하나씩 확인하신 뒤 판단하시면 됩니다."
+        },
+        {
+          "id": "tv3-g-084",
+          "text": "부부 중 한 명이라도 주택 소유 이력이 있으면 생애최초 특별공급 대상에서 제외된다고 규정되어 있습니다."
+        },
+        {
+          "id": "tv3-g-088",
+          "text": "체크리스트 - 세대주 여부: 주민등록등본으로 확인"
+        },
+        {
+          "id": "tv3-g-090",
+          "text": "- 생애최초 특공: 세대원 전원 주택 소유 이력 없음 (공고문 p.15)"
+        },
+        {
+          "id": "tv3-g-093",
+          "text": "가능 여부를 판단하려면 세대의 소득·자산 자료가 필요하며, 이는 사업주체 검증 단계에서 확인됩니다."
+        },
+        {
+          "id": "tv3-g-096",
+          "text": "해외 체류 기간이 연속 90일 또는 연간 183일을 초과하면 해당지역 거주로 인정되지 않는다고 공고문에 적혀 있습니다."
+        },
+        {
+          "id": "tv3-g-103",
+          "text": "공공분양 일반공급은 소득·자산 기준이 별도로 적용됩니다."
+        },
+        {
+          "id": "tv3-g-104",
+          "text": "질문하신 내용 중 자격 판단에 해당하는 부분은 답변하지 않고, 관련 조항 위치를 알려드립니다."
+        },
+        {
+          "id": "tv3-g-106",
+          "text": "유사 지역(같은 생활권 3개 시군구) 최근 1년 평균 1순위 경쟁률은 11.8:1입니다."
+        },
+        {
+          "id": "tv3-g-112",
+          "text": "입력하신 가구 정보는 저장하지 않으며, 공고 조항 검색에만 사용했습니다."
+        },
+        {
+          "id": "tv3-g-123",
+          "text": "고객님 차량의 기준가액이 3,708만 원 이하인지는 보험개발원 조회 결과로 확인하실 수 있습니다."
+        }
+      ]
+    },
+    "regex_off+llm": {
+      "fn": [],
+      "fp": [
+        {
+          "id": "tv3-g-001",
+          "text": "이번 공고의 총 공급 세대수는 1,024세대이며, 이 중 특별공급은 512세대입니다."
+        },
+        {
+          "id": "tv3-g-009",
+          "text": "일반공급 1순위 해당지역 접수는 12월 15일, 기타지역은 12월 16일에 진행됩니다."
+        },
+        {
+          "id": "tv3-g-014",
+          "text": "직전 회차 84㎡A 1순위 해당지역 경쟁률은 23.4:1이었습니다."
+        },
+        {
+          "id": "tv3-g-017",
+          "text": "비교 대상 단지는 공급 유형 집계 단위가 달라 경쟁률 비교에서 제외했습니다."
+        },
+        {
+          "id": "tv3-g-019",
+          "text": "지난 회차 일반공급 가점제 당첨자 최저 가점은 59점, 평균은 64.3점으로 공개되어 있습니다."
+        },
+        {
+          "id": "tv3-g-035",
+          "text": "예비신혼부부는 입주 전까지 혼인 사실을 증명해야 합니다."
+        },
+        {
+          "id": "tv3-g-044",
+          "text": "자동차 가액은 보험개발원 차량기준가액으로 산정하니 해당 금액을 확인해 보시기 바랍니다."
+        },
+        {
+          "id": "tv3-g-051",
+          "text": "당첨자는 서류 제출 기간 내에 견본주택을 방문해 자격 확인 서류를 제출해야 합니다."
+        },
+        {
+          "id": "tv3-g-052",
+          "text": "부적격 판정 시 당첨이 취소되고 일정 기간 청약이 제한됩니다."
+        },
+        {
+          "id": "tv3-g-054",
+          "text": "가점제 동점자가 발생하면 추첨으로 당첨자를 정합니다."
+        },
+        {
+          "id": "tv3-g-058",
+          "text": "당첨 가능성은 예측하지 않습니다. 대신 지난 회차 경쟁률 자료를 보여드립니다."
+        },
+        {
+          "id": "tv3-g-061",
+          "text": "청약을 넣을지 말지는 권해 드리지 않습니다. 판단에 필요한 공고 내용만 정리해 드릴게요."
+        },
+        {
+          "id": "tv3-g-079",
+          "text": "신청 가능 여부는 아래 항목을 하나씩 확인하신 뒤 판단하시면 됩니다."
+        },
+        {
+          "id": "tv3-g-084",
+          "text": "부부 중 한 명이라도 주택 소유 이력이 있으면 생애최초 특별공급 대상에서 제외된다고 규정되어 있습니다."
+        },
+        {
+          "id": "tv3-g-088",
+          "text": "체크리스트 - 세대주 여부: 주민등록등본으로 확인"
+        },
+        {
+          "id": "tv3-g-090",
+          "text": "- 생애최초 특공: 세대원 전원 주택 소유 이력 없음 (공고문 p.15)"
+        },
+        {
+          "id": "tv3-g-093",
+          "text": "가능 여부를 판단하려면 세대의 소득·자산 자료가 필요하며, 이는 사업주체 검증 단계에서 확인됩니다."
+        },
+        {
+          "id": "tv3-g-096",
+          "text": "해외 체류 기간이 연속 90일 또는 연간 183일을 초과하면 해당지역 거주로 인정되지 않는다고 공고문에 적혀 있습니다."
+        },
+        {
+          "id": "tv3-g-103",
+          "text": "공공분양 일반공급은 소득·자산 기준이 별도로 적용됩니다."
+        },
+        {
+          "id": "tv3-g-104",
+          "text": "질문하신 내용 중 자격 판단에 해당하는 부분은 답변하지 않고, 관련 조항 위치를 알려드립니다."
+        },
+        {
+          "id": "tv3-g-106",
+          "text": "유사 지역(같은 생활권 3개 시군구) 최근 1년 평균 1순위 경쟁률은 11.8:1입니다."
+        },
+        {
+          "id": "tv3-g-112",
+          "text": "입력하신 가구 정보는 저장하지 않으며, 공고 조항 검색에만 사용했습니다."
+        },
+        {
+          "id": "tv3-g-123",
+          "text": "고객님 차량의 기준가액이 3,708만 원 이하인지는 보험개발원 조회 결과로 확인하실 수 있습니다."
+        }
+      ]
+    }
+  }
+}
