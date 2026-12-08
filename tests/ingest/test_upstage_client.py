@@ -335,6 +335,26 @@ def test_429_waits_until_retry_after_header_then_succeeds(tmp_path) -> None:
     entry = json.loads(next((tmp_path / "cache").glob("*.json")).read_text(encoding="utf-8"))
     assert entry["attempts"] == 2
     assert entry["rate_limit"] == {"x-upstage-ratelimit-remaining-pages": "400"}
+    assert parser.document_report("D1")["retried_requests"] == 1  # 재시도가 있었음을 드러낸다
+
+
+@pytest.mark.parametrize(
+    ("mode", "usage", "cost"),
+    [
+        ("standard", {"pages": 3}, 0.03),  # 모드별 목록이 없으면 요청 mode의 단가
+        ("enhanced", {"pages": 3}, 0.09),
+        ("auto", {"pages": 3}, None),  # 어느 단가인지 모른다: 0이 아니라 모름
+        ("auto", {"pages": 3, "standard": [1, 2], "enhanced": [3]}, 0.05),
+        ("standard", {}, 0.0),  # usage가 아예 없으면 쪽 수도 0
+    ],
+)
+def test_cost_when_usage_has_no_per_mode_page_lists(tmp_path, mode, usage, cost) -> None:
+    payload = {**body({1: "가"}), "usage": usage}
+    parser, _, _ = make_parser(tmp_path, lambda r: httpx.Response(200, json=payload), mode=mode)
+    assert parser.parse(pdf_file(tmp_path), "D1").ok
+    report = parser.document_report("D1")
+    assert report["usage_pages"] == usage.get("pages", 0)
+    assert report["cost_usd"] == cost
 
 
 def test_server_errors_and_timeouts_retry_then_fail_that_document(tmp_path) -> None:

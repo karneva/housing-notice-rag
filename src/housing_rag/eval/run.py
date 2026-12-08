@@ -28,11 +28,19 @@ config.embedding.corpus_ledger로 남긴다(캐시 적중 재실행이 0원으�
 
 --parser pdfplumber|upstage (기본 pdfplumber = 현재 파서): PDF → 블록 파서만 바꾼다
 (ingest.pdf_parsers). 청킹·정정 박스 표시·적재·검색·채점은 같은 코드다. 결과 config.corpus에
-parser(이름·지문·요청 설정), parse_documents(문서별 파싱 시간·과금 쪽 수·응답 모델),
-parse_pages_billed가 남고, 블록 캐시 키에도 파서 종류가 들어가 두 색인이 섞이지 않는다.
+parser(이름·지문·요청 설정), parse_documents(문서별 파싱 시간·usage 쪽 수·응답 모델)가 남고,
+블록 캐시 키에도 파서 종류가 들어가 두 색인이 섞이지 않는다. 과금 쪽 수는 두 값으로 남긴다.
+parse_pages_usage·parse_cost_usd는 말뭉치를 한 번 파싱하는 데 드는 쪽 수(응답 usage.pages 합)와
+비용(설정 단가 기준 추정)이고 캐시 적중 여부와 무관하다. parse_pages_billed_this_run은 이번
+실행이 실제로 새로 호출해 과금된 쪽 수다(응답·블록 캐시에서 읽은 문서는 0).
 upstage는 UPSTAGE_API_KEY가 필요하다(--env-file로 다른 위치의 .env를 읽을 수 있다). 응답 원본을
 --upstage-cache-dir(기본 data/cache/upstage_parse)에 저장해 다시 돌릴 때는 호출하지 않는다.
 --upstage-offline이면 캐시만 쓴다. 401/403(크레딧 부족 등)은 재시도 없이 종료 코드 2로 멈춘다.
+기본 파서가 아닐 때 문서가 하나라도 파싱에 실패하면 결과 파일을 쓰지 않고 종료 코드 3으로
+멈춘다(빠진 문서의 질문이 blocked로 빠져 분모가 기준선과 달라지기 때문). 그래도 돌리려면
+--allow-parse-errors를 준다. 시간 초과·5xx 뒤 재시도는 서버가 앞 요청을 이미 처리했다면 같은
+쪽이 두 번 과금될 수 있다(확인 못 함). 피하려면 UPSTAGE_PARSE_MAX_RETRIES=0으로 돌린다. 재시도한
+요청 수는 parse_documents의 retried_requests에 남는다.
 
     # 기준선과 같은 설정에서 파서만 바꾼 실행 (세종 15건 856쪽, 표준 모드 쪽당 단가는 설정 참고)
     python -m housing_rag.eval.run --parser upstage --retriever hybrid --embedder openai \
@@ -57,7 +65,7 @@ import dataclasses
 import json
 import os
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -265,13 +273,41 @@ def _markdown(result_json: dict[str, Any]) -> str:
     )
 
 
+def _parse_usage(reports: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
+    """문서별 기록 → 과금 쪽 수 합계.
+
+    parse_pages_usage / parse_cost_usd: 말뭉치를 한 번 파싱하는 데 드는 쪽 수와 비용. 응답의
+    usage.pages에서 온 값이라 응답 캐시·블록 캐시 적중과 무관하게 같다. 쪽이 있는데 비용을
+    모르는 문서가 하나라도 있으면 비용은 None(모름)이다.
+    parse_pages_billed_this_run: 이번 실행이 새로 호출해 과금된 쪽 수. 블록 캐시에서 읽은
+    문서는 파서를 부르지 않았으므로 세지 않는다.
+    """
+    pages = 0
+    cost: float | None = 0.0
+    this_run = 0
+    for report in reports.values():
+        usage = int(report.get("usage_pages") or 0)
+        pages += usage
+        if usage and report.get("cost_usd") is None:
+            cost = None
+        elif cost is not None:
+            cost += float(report.get("cost_usd") or 0.0)
+        if not report.get("from_cache"):
+            this_run += int(report.get("pages_billed") or 0)
+    return {
+        "parse_pages_usage": pages,
+        "parse_cost_usd": None if cost is None else round(cost, 4),
+        "parse_pages_billed_this_run": this_run,
+    }
+
+
 def _corpus_config(parsed: corpus_mod.ParsedCorpus) -> dict[str, Any]:
     reports = parsed.document_reports
     return {
         "parser": parsed.parser_config,
         "parser_fingerprint": parsed.parser_fingerprint,
         "parse_documents": reports,
-        "parse_pages_billed": sum(int(r.get("pages_billed") or 0) for r in reports.values()),
+        **_parse_usage(reports),
         "chunking_fingerprint": corpus_mod.chunking_fingerprint(),
         "documents": len(parsed.documents),
         "parse_errors": parsed.parse_errors,
@@ -349,6 +385,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--upstage-offline", action="store_true", help="Document Parse를 부르지 않고 캐시만 쓴다"
     )
     parser.add_argument(
+        "--allow-parse-errors",
+        action="store_true",
+        help="기본 파서가 아닐 때 파싱에 실패한 문서가 있어도 평가를 계속한다 (분모가 달라진다)",
+    )
+    parser.add_argument(
         "--merge-short-chunks",
         action="store_true",
         help="실험: 이웃한 짧은 글 청크를 합쳐 적재 (ingest.chunking.merge_short_text_chunks)",
@@ -396,6 +437,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     for document_id, reason in parsed.parse_errors.items():
         print(f"  parse failed {document_id}: {reason}")
+    if parsed.parse_errors and args.parser != DEFAULT_PARSER and not args.allow_parse_errors:
+        print(
+            f"parser {args.parser}: {len(parsed.parse_errors)}/{len(documents)} documents failed; "
+            "기준선과 분모가 달라지므로 결과를 쓰지 않는다 (--allow-parse-errors로 계속)",
+            file=sys.stderr,
+        )
+        return 3
 
     def finish(
         name: str, retriever: Any, extra: dict[str, Any], embedders: EvalEmbedders | None = None

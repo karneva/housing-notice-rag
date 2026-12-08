@@ -265,6 +265,9 @@ def classify_group(
     elif hidden:
         cause = "nonciteable"
     elif wrong_page:
+        # 어림 규칙의 한계: 공고문은 같은 문구가 여러 쪽에 되풀이된다. 다른 쪽 청크가 0.7 이상
+        # 겹치면 여기서 'page'가 되므로, 실제로는 금본 쪽의 표기 차이(notation)나 누락(missing)인
+        # 질문이 'page'로 잡힐 수 있다. presence_on_page가 낮은 'page'는 사람이 원문을 본다
         cause = "page"
     elif here >= PRESENT_SHARE:
         cause = "notation"

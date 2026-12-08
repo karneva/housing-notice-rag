@@ -7,8 +7,11 @@
   (ingest/parse_pdf.py)의 해시라서, 파서를 고치면 캐시가 저절로 무효가 된다. 파일 이름은
   pdfplumber가 '<문서>-<체크섬>-<지문>.pkl'(예전 그대로), 다른 파서는
   '<문서>-<체크섬>-<파서 이름>-<지문>.pkl'이라 두 파서의 블록이 섞이지 않는다.
-- 문서별 기록(파싱 시간, 파서가 알려 준 과금 쪽 수 등)은 같은 이름의 '.report.json'에 함께 두어
-  캐시에서 읽은 실행에도 남는다(ParsedCorpus.document_reports).
+- 문서별 기록(파싱 시간, 파서가 알려 준 usage 쪽 수·비용 등)은 같은 이름의 '.report.json'에
+  함께 두어 캐시에서 읽은 실행에도 남는다(ParsedCorpus.document_reports). 다만 '이번 실행'에만
+  해당하는 값(THIS_RUN_REPORT_KEYS: 보낸 요청 수, 새로 과금된 쪽 수 등)은 블록 캐시에서 읽은
+  실행에서는 0으로 둔다. 그 실행은 파서를 부르지 않았기 때문이다. 문서를 한 번 파싱하는 데 드는
+  쪽 수·비용(usage_pages, cost_usd)은 캐시와 무관하게 그대로 남는다.
 - 청킹은 매번 새로 한다(빠르다). 적재 경로(wiring)와 같은 크기(800자, 겹침 100자)를 쓰고,
   ingest.correction_notice가 있으면 정정 안내 박스를 나누고 구역 표시(section)를 붙인다.
 """
@@ -35,6 +38,8 @@ from housing_rag.ingest.chunking import CHUNK_MAX_CHARS, CHUNK_OVERLAP_CHARS
 
 DEFAULT_CACHE_DIR = Path("eval/.cache")
 REGION_NAMES = {"세종": "세종특별자치시"}
+# 문서별 기록 가운데 '이번 실행에서 한 일'을 세는 키. 블록 캐시 적중 실행에서는 0이다
+THIS_RUN_REPORT_KEYS = ("requests", "cache_hits", "pages_billed", "retried_requests")
 
 
 @dataclass
@@ -178,7 +183,8 @@ def parse_documents(
             report: dict[str, Any] = {}
             if _report_file(cache_file).exists():
                 report = json.loads(_report_file(cache_file).read_text(encoding="utf-8"))
-            corpus.document_reports[document_id] = {**report, "from_cache": True}
+            idle = {key: 0 for key in THIS_RUN_REPORT_KEYS if key in report}
+            corpus.document_reports[document_id] = {**report, **idle, "from_cache": True}
             continue
         if not doc.pdf_path.exists():
             corpus.parse_errors[document_id] = f"PDF 없음: {doc.pdf_path}"

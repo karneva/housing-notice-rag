@@ -24,6 +24,7 @@ from housing_rag.ingest.upstage_parse import (
     elements_to_pages,
     font_size,
     html_lines,
+    html_segments,
     html_table_rows,
     merge_parts,
     usage_pages,
@@ -203,9 +204,40 @@ def test_page_number_header_footer_dropped_other_header_kept() -> None:
     ]
     pages, _, stats = elements_to_pages(elements)
     assert [ln.text for ln in pages[0]] == ["입주자모집공고", "본문"]
-    assert [ln.text for ln in pages[1]] == ["문의 1866-0000"]
-    assert stats.page_number_elements_dropped == 2
-    assert stats.header_footer_kept == 2
+    # 현재 파서가 버리는 '- 12 -' 꼴만 버린다. '3 / 94'는 현재 파서처럼 본문 줄로 남는다
+    assert [ln.text for ln in pages[1]] == ["3 / 94", "문의 1866-0000"]
+    assert stats.page_number_elements_dropped == 1
+    assert stats.header_footer_kept == 3 and stats.page_number_like_kept == 1
+
+
+def test_page_number_rule_is_the_current_parsers_rule() -> None:
+    from housing_rag.ingest import parse_pdf, upstage_parse
+
+    assert upstage_parse._PAGE_NUMBER_TEXT.pattern == parse_pdf._PAGE_NUMBER.pattern
+    assert upstage_parse._PAGE_NUMBER_TEXT.flags == parse_pdf._PAGE_NUMBER.flags
+
+
+def test_text_outside_table_and_second_table_in_one_element_are_kept_in_order() -> None:
+    html = (
+        "<p>앞 글</p><table><tr><td>a</td></tr></table>"
+        "<p>뒤 글<br>둘째 줄</p><table><tr><td>b</td><td>c</td></tr></table>꼬리"
+    )
+    segments = html_segments(html)
+    assert [s.is_table for s in segments] == [False, True, False, True, False]
+    assert segments[0].lines == ("앞 글",) and segments[2].lines == ("뒤 글", "둘째 줄")
+    assert segments[1].rows == [["a"]] and segments[3].rows == [["b", "c"]]
+    assert html_table_rows(html) == ([["a"]], [])  # 첫 표만 보는 함수는 그대로다
+
+    pages, tables, stats = elements_to_pages([table(html), el("paragraph", html, page=2)])
+    assert [ln.text for ln in pages[0]] == [
+        "앞 글", table_marker(0), "뒤 글", "둘째 줄", table_marker(1), "꼬리"
+    ]  # fmt: skip
+    assert tables == [[["a"]], [["b", "c"]]] * 2  # category가 table이 아니어도 같다
+    assert (stats.tables, stats.extra_tables_in_element, stats.table_outside_lines) == (4, 2, 8)
+
+
+def test_unclosed_table_keeps_rows_received_so_far() -> None:
+    assert html_table_rows("<table><tr><td>a</td><td>b") == ([["a", "b"]], [])
 
 
 def test_table_without_html_becomes_text_lines_and_is_counted() -> None:

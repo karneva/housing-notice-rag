@@ -34,12 +34,16 @@
   규칙이 그대로 돈다. 칸 안의 `<br>`은 줄바꿈으로 남긴다(긴 제목 행을 본문 줄로 돌릴 때 줄 단위로
   쓴다). `<caption>`은 표 바로 앞 본문 줄로 둔다. 표 안의 표는 바깥 칸의 글로 편다.
   html에 표가 없으면(요청하지 않았거나 깨짐) 글 줄로 두고 tables_without_html로 센다.
+  한 element의 html에 표 밖 글이나 표가 둘 이상 있으면(html_segments) 온 순서대로 글은 본문
+  줄, 표는 각각 표로 옮기고 table_outside_lines·extra_tables_in_element로 센다(버리지 않는다).
 - 쪽을 넘는 표: 요청은 merge_multipage_tables=false다. 쪽마다 따로 온 표 조각을 split_items의
   기존 이어짐 규칙(다음 쪽, 사이에 글 없음, 열 수 같음)이 합치고 end_page를 채운다. API가 합치면
   표가 첫 쪽 번호만 갖게 되어 뒤쪽 행의 쪽 인용을 잃는다.
-- header / footer: 글 전체가 쪽 번호('- 12 -', '12', '12 / 94')면 버린다. 나머지는 본문 줄로
-  둔다. 현재 파서가 쪽 번호 줄만 버리고 다른 머리말·꼬리말은 본문으로 두는 것과 같다
-  (그래서 표 사이에 낀 머리말이 표 이어짐을 끊는 것도 같다). API의 exclude_categories는 쓰지
+- header / footer: 글 전체가 현재 파서가 버리는 쪽 번호 줄 꼴('- 12 -', parse_pdf의
+  _PAGE_NUMBER와 같은 정규식)일 때만 버린다. 맨 숫자('12')나 '12 / 94' 꼴 쪽 번호와 다른
+  머리말·꼬리말은 현재 파서와 똑같이 본문 줄로 둔다(그래서 표 사이에 낀 머리말이 표 이어짐을
+  끊는 것도 같다). 버리는 규칙을 더 넓히면 pdfplumber 쪽에만 그 줄이 남아 비교가 기운다.
+  본문으로 남긴 쪽 번호 꼴 줄은 page_number_like_kept로 센다. API의 exclude_categories는 쓰지
   않는다: 응답 원본을 캐시에 그대로 두고 여기서 고른다.
 - 그 밖의 category(paragraph, list, caption, footnote, index, equation, code, 모르는 값)는 모두
   글 줄이다. 모르는 category도 버리지 않는다.
@@ -83,8 +87,11 @@ UNKNOWN_CHAR = "�"  # OCR이 읽지 못한 글자 (문서: '�'로 온다)
 
 _FONT_SIZE = re.compile(r"font-size:\s*(\d+(?:\.\d+)?)\s*px", re.IGNORECASE)
 _FIRST_TAG = re.compile(r"<[^>]*>")
-# header/footer element의 글 전체가 쪽 번호일 때만 버린다
-_PAGE_NUMBER_TEXT = re.compile(r"^(?:[-–—]\s*)?\d{1,4}(?:\s*/\s*\d{1,4})?(?:\s*[-–—])?$")
+# header/footer element의 글 전체가 이 꼴일 때만 버린다. parse_pdf._PAGE_NUMBER와 같은 정규식
+# (현재 파서가 버리는 쪽 번호 줄 '- 12 -'). test_upstage_parse가 둘이 같은지 확인한다
+_PAGE_NUMBER_TEXT = re.compile(r"^[-–]\s*\d{1,4}\s*[-–]$")
+# 현재 파서도 버리지 않는 쪽 번호 꼴('12', '12 / 94'). 버리지 않고 세기만 한다
+_PAGE_NUMBER_LIKE = re.compile(r"^(?:[-–—]\s*)?\d{1,4}(?:\s*/\s*\d{1,4})?(?:\s*[-–—])?$")
 _SECTION_LIKE = re.compile(r"^(?:\d{1,2}\s+[가-힣]|[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ](?:\.|\s|$))")
 _LINE_BREAK_TAGS = frozenset(
     {"br", "p", "div", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "caption", "figcaption"}
@@ -179,30 +186,65 @@ def _span(value: str | None) -> int:
     return min(max(n, 1), _MAX_SPAN)  # rowspan=0('끝까지')은 1로 본다
 
 
+@dataclass(frozen=True)
+class HtmlSegment:
+    """element html의 한 토막: 표 밖 글(lines) 또는 맨 바깥 표 하나(rows + caption)."""
+
+    lines: tuple[str, ...] = ()
+    rows: list[list[str | None]] | None = None  # None이면 글 토막
+    caption: tuple[str, ...] = ()
+
+    @property
+    def is_table(self) -> bool:
+        return self.rows is not None
+
+
 class _TableExtractor(HTMLParser):
-    """맨 바깥 `<table>` 하나의 행·칸(rowspan/colspan 포함)과 `<caption>`을 모은다.
+    """맨 바깥 `<table>`마다 행·칸(rowspan/colspan 포함)과 `<caption>`을, 표 밖은 글을 모은다.
 
     표 안의 표는 바깥 칸의 글로 편다(안쪽 칸 끝은 공백, 안쪽 행 끝은 줄바꿈).
     """
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
+        self.segments: list[HtmlSegment] = []
         self.rows: list[list[_Cell]] = []
         self.caption: list[str] = []
-        self.found = False
+        self._outside: list[str] = []
         self._depth = 0
         self._cell: _Cell | None = None
         self._in_caption = False
-        self._done = False
+
+    def _flush_outside(self) -> None:
+        lines = _tidy_lines("".join(self._outside))
+        self._outside = []
+        if lines:
+            self.segments.append(HtmlSegment(lines=tuple(lines)))
+
+    def _flush_table(self) -> None:
+        rows = _grid([r for r in self.rows if r])
+        caption = tuple(_tidy_lines("".join(self.caption)))
+        self.segments.append(HtmlSegment(rows=rows, caption=caption))
+        self.rows, self.caption = [], []
+        self._cell, self._in_caption = None, False
+
+    def finish(self) -> list[HtmlSegment]:
+        self.close()
+        if self._depth:  # `</table>` 없이 끝난 표도 받은 데까지 쓴다
+            self._depth = 0
+            self._flush_table()
+        self._flush_outside()
+        return self.segments
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if self._done:
-            return
         if tag == "table":
+            if self._depth == 0:
+                self._flush_outside()
             self._depth += 1
-            self.found = True
             return
         if self._depth == 0:
+            if tag == "br":
+                self._outside.append("\n")
             return
         if self._depth == 1 and tag == "tr":
             self.rows.append([])
@@ -222,12 +264,14 @@ class _TableExtractor(HTMLParser):
         self.handle_starttag(tag, attrs)
 
     def handle_endtag(self, tag: str) -> None:
-        if self._done or self._depth == 0:
+        if self._depth == 0:
+            if tag in _LINE_BREAK_TAGS:
+                self._outside.append("\n")
             return
         if tag == "table":
             self._depth -= 1
             if self._depth == 0:
-                self._done = True
+                self._flush_table()
             else:
                 self._text("\n")
         elif self._depth == 1 and tag in _CELL_TAGS:
@@ -240,8 +284,10 @@ class _TableExtractor(HTMLParser):
             self._text("\n")
 
     def handle_data(self, data: str) -> None:
-        if not self._done and self._depth:
+        if self._depth:
             self._text(data)
+        else:
+            self._outside.append(data)
 
     def _text(self, data: str) -> None:
         if self._in_caption:
@@ -279,19 +325,23 @@ def _grid(rows: Sequence[Sequence[_Cell]]) -> list[list[str | None]]:
     return out
 
 
+def html_segments(html: str) -> list[HtmlSegment]:
+    """HTML 조각 → 온 순서대로 표 밖 글 토막과 맨 바깥 표 토막. 빈 글 토막은 없다."""
+    parser = _TableExtractor()
+    parser.feed(html)
+    return parser.finish()
+
+
 def html_table_rows(html: str) -> tuple[list[list[str | None]], list[str]] | None:
-    """HTML 표 → (행 목록, 캡션 줄). 표가 없으면 None.
+    """HTML의 첫 표 → (행 목록, 캡션 줄). 표가 없으면 None. 표 밖 글·둘째 표는 html_segments.
 
     행 목록은 pdfplumber `Table.extract()`와 같은 약속이다: 칸 글, 빈 칸 '', 덮인 자리 None.
     행 길이는 맞추지 않는다(짧은 행은 table_from_rows의 _clean_rows가 None으로 채운다).
     """
-    parser = _TableExtractor()
-    parser.feed(html)
-    parser.close()
-    if not parser.found:
-        return None
-    rows = _grid([r for r in parser.rows if r])
-    return rows, _tidy_lines("".join(parser.caption))
+    for segment in html_segments(html):
+        if segment.rows is not None:
+            return segment.rows, list(segment.caption)
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -311,8 +361,11 @@ class AdapterStats:
     tables_with_spans: int = 0  # rowspan/colspan으로 덮인 자리가 있는 표
     tables_without_html: int = 0  # html에 `<table>`이 없어 글 줄로 둔 표 element
     section_like_single_row_tables: int = 0  # 장 제목 상자일 수 있는 한 행짜리 표
-    page_number_elements_dropped: int = 0  # 쪽 번호뿐인 header/footer
+    table_outside_lines: int = 0  # 표가 든 element의 표 밖 글 줄 (본문 줄로 옮겼다)
+    extra_tables_in_element: int = 0  # 한 element 안의 둘째 이후 표 (각각 표로 옮겼다)
+    page_number_elements_dropped: int = 0  # '- 12 -' 꼴 쪽 번호뿐인 header/footer
     header_footer_kept: int = 0  # 본문 줄로 둔 header/footer
+    page_number_like_kept: int = 0  # 그 가운데 '12', '12 / 94' 꼴 (현재 파서도 버리지 않는다)
     figure_lines: int = 0  # figure·chart에서 나온 줄 (pdfplumber에는 없을 수 있다)
     lines: int = 0
     styled_lines: int = 0  # 글자 크기를 아는 줄
@@ -373,11 +426,19 @@ def elements_to_pages(
                 stats.styled_lines += size > 0
                 stats.unknown_chars += text.count(UNKNOWN_CHAR)
 
-        table = html_table_rows(html) if (category == TABLE or "<table" in html.lower()) else None
-        if table is not None:
-            rows, caption = table
-            add(caption)
-            if rows:
+        has_table = category == TABLE or "<table" in html.lower()
+        segments = html_segments(html) if has_table else []
+        if any(s.is_table for s in segments):
+            stats.extra_tables_in_element += sum(s.is_table for s in segments) - 1
+            for segment in segments:
+                rows = segment.rows
+                if rows is None:  # 표 밖 글: 버리지 않고 온 자리의 본문 줄로 둔다
+                    stats.table_outside_lines += len(segment.lines)
+                    add(segment.lines)
+                    continue
+                add(segment.caption)
+                if not rows:
+                    continue
                 stats.tables += 1
                 stats.tables_with_spans += any(c is None for row in rows for c in row)
                 stats.unknown_chars += sum(c.count(UNKNOWN_CHAR) for row in rows for c in row if c)
@@ -394,6 +455,7 @@ def elements_to_pages(
                 stats.page_number_elements_dropped += 1
                 continue
             stats.header_footer_kept += bool(lines)
+            stats.page_number_like_kept += bool(_PAGE_NUMBER_LIKE.match(" ".join(lines)))
         elif category in FIGURES:
             stats.figure_lines += len(lines)
         add(lines)

@@ -26,7 +26,8 @@ dependencies = [
 [project.optional-dependencies]
 # 적재(PDF 파싱·Parquet) 전용. API 이미지(Dockerfile)는 기본 의존성만 설치한다.
 # 코드에서는 쓰는 함수 안에서만 import한다 → API import 경로에 들어가지 않는다.
-ingest = ["pdfplumber>=0.11", "pyarrow>=16"]
+# pypdfium2: Upstage Document Parse 실험에서 100쪽 넘는 PDF를 쪽 범위로 나눌 때 직접 쓴다
+ingest = ["pdfplumber>=0.11", "pypdfium2>=4", "pyarrow>=16"]
 # setuptools: wheel 빌드 테스트가 --no-build-isolation으로 빌드한다 (3.13 venv에는 없다)
 dev = ["housing-rag[ingest]", "pytest>=8", "pytest-asyncio>=0.23", "ruff>=0.6", "setuptools>=68"]
 spark = ["pyspark>=3.5"]

@@ -79,7 +79,15 @@ class FakeParser:
         return ParseOutcome(document_id, [text_block(f"{self.name} 본문")])
 
     def document_report(self, document_id: str) -> dict:
-        return {"pages_billed": 7, "models": ["m-1"]} if self.name == "upstage" else {}
+        if self.name != "upstage":
+            return {}
+        return {
+            "requests": 1,
+            "pages_billed": 7,
+            "usage_pages": 7,
+            "cost_usd": 0.07,
+            "models": ["m-1"],
+        }
 
 
 # --- 블록 캐시 키·문서별 기록 --------------------------------------------------------
@@ -107,7 +115,10 @@ def test_two_parsers_with_same_fingerprint_never_share_cached_blocks(tmp_path) -
     again = parse_documents([doc], cache_dir=cache, parser=FakeParser("upstage"))
     assert again.cache_hits == 1 and again.blocks[DOC][0].text == "upstage 본문"
     report = again.document_reports[DOC]  # 캐시 적중 실행에도 처음 파싱한 기록이 남는다
-    assert report["from_cache"] is True and report["pages_billed"] == 7 and "seconds" in report
+    assert report["from_cache"] is True and "seconds" in report
+    assert (report["usage_pages"], report["cost_usd"], report["models"]) == (7, 0.07, ["m-1"])
+    # 이번 실행은 파서를 부르지 않았다: '이번 실행' 값은 0이다
+    assert (report["requests"], report["pages_billed"]) == (0, 0)
 
 
 def test_parse_failure_is_recorded_and_not_cached(tmp_path) -> None:
@@ -125,8 +136,109 @@ def test_corpus_config_records_parser_and_billed_pages(tmp_path) -> None:
     config = run_mod._corpus_config(parsed)
     assert config["parser"] == {"name": "upstage", "fingerprint": "f" * 16}
     assert config["parser_fingerprint"] == "f" * 16
-    assert config["parse_pages_billed"] == 7
+    assert "parse_pages_billed" not in config  # 뜻이 둘로 읽히던 예전 이름은 쓰지 않는다
+    assert config["parse_pages_usage"] == 7 and config["parse_cost_usd"] == 0.07
+    assert config["parse_pages_billed_this_run"] == 7
     assert config["parse_documents"][DOC]["models"] == ["m-1"]
+
+
+def _upstage_parser(tmp_path: Path, served: list[int], *, pages: int = 18, **env: str):
+    """가짜 HTTP 뒤의 실제 UpstageDocumentParser. served에 응답한 호출마다 쪽 수를 쌓는다."""
+    import httpx
+
+    from housing_rag.ingest.upstage_client import (
+        UpstageDocumentParser,
+        UpstageParseClient,
+        UpstageParseSettings,
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        served.append(pages)
+        usage = {"pages": pages, "standard": list(range(1, pages + 1)), "enhanced": []}
+        element = {
+            "category": "paragraph",
+            "content": {"html": "<p id='0'>본문</p>", "markdown": "", "text": ""},
+            "id": 0,
+            "page": 1,
+        }
+        payload = {"api": "2.0", "elements": [element], "model": "m-1", "usage": usage}
+        return httpx.Response(200, json=payload)
+
+    settings = UpstageParseSettings.from_env(
+        {
+            "UPSTAGE_API_KEY": "up_test_key_for_unit_tests",
+            "UPSTAGE_PARSE_CACHE_DIR": str(tmp_path / "responses"),
+            **env,
+        }
+    )
+    client = UpstageParseClient(settings, httpx.Client(transport=httpx.MockTransport(handler)))
+    return UpstageDocumentParser(settings, client, count_pages=lambda pdf: pages)
+
+
+def test_billed_pages_after_smoke_run_then_block_cache_rerun(tmp_path) -> None:
+    """합성 응답. 스모크(응답 캐시만 생김) → 본 실행 → 블록 캐시 적중 재실행의 과금 쪽 수 기록."""
+    doc = manifest_document(tmp_path)
+    blocks = tmp_path / "blocks"
+    served: list[int] = []
+
+    # 1) 스모크: 파서를 직접 불러 한 건만 받는다. 응답 캐시만 생기고 블록 캐시는 없다
+    assert _upstage_parser(tmp_path, served).parse(doc.pdf_path, DOC).ok
+    assert served == [18] and not blocks.exists()
+
+    # 2) 본 실행: 응답 캐시 적중 + 블록 캐시 미적중. 새 호출은 없지만 말뭉치 쪽 수는 18이다
+    main_run = parse_documents([doc], cache_dir=blocks, parser=_upstage_parser(tmp_path, served))
+    assert served == [18] and main_run.cache_hits == 0
+    config = run_mod._corpus_config(main_run)
+    assert config["parse_pages_usage"] == 18 and config["parse_cost_usd"] == 0.18
+    assert config["parse_pages_billed_this_run"] == 0
+    report = config["parse_documents"][DOC]
+    assert (report["requests"], report["cache_hits"], report["from_cache"]) == (0, 1, False)
+
+    # 3) 재실행: 블록 캐시 적중. 호출 0건이고, 말뭉치 쪽 수·비용은 그대로 남는다
+    rerun = parse_documents([doc], cache_dir=blocks, parser=_upstage_parser(tmp_path, served))
+    assert served == [18] and rerun.cache_hits == 1
+    config = run_mod._corpus_config(rerun)
+    assert config["parse_pages_usage"] == 18 and config["parse_cost_usd"] == 0.18
+    assert config["parse_pages_billed_this_run"] == 0
+    report = config["parse_documents"][DOC]
+    assert report["from_cache"] is True
+    assert (report["requests"], report["cache_hits"], report["pages_billed"]) == (0, 0, 0)
+
+
+def test_billed_pages_of_first_run_and_block_cache_rerun_without_smoke(tmp_path) -> None:
+    """합성 응답. 첫 실행은 새로 과금된 쪽 수가 남고, 블록 캐시 재실행은 0으로 남는다."""
+    doc = manifest_document(tmp_path)
+    blocks = tmp_path / "blocks"
+    served: list[int] = []
+    first = run_mod._corpus_config(
+        parse_documents([doc], cache_dir=blocks, parser=_upstage_parser(tmp_path, served))
+    )
+    assert served == [18]
+    assert (first["parse_pages_usage"], first["parse_pages_billed_this_run"]) == (18, 18)
+    again = run_mod._corpus_config(
+        parse_documents([doc], cache_dir=blocks, parser=_upstage_parser(tmp_path, served))
+    )
+    assert served == [18]
+    assert (again["parse_pages_usage"], again["parse_pages_billed_this_run"]) == (18, 0)
+    assert again["parse_cost_usd"] == first["parse_cost_usd"] == 0.18
+
+
+def test_parse_cost_is_unknown_when_a_document_has_pages_but_no_price(tmp_path) -> None:
+    served: list[int] = []
+    parser = _upstage_parser(tmp_path, served, UPSTAGE_PARSE_PRICE_STANDARD_USD="unknown")
+    config = run_mod._corpus_config(
+        parse_documents([manifest_document(tmp_path)], cache_dir=None, parser=parser)
+    )
+    assert config["parse_pages_usage"] == 18 and config["parse_cost_usd"] is None
+
+
+def test_default_parser_reports_no_billed_pages(tmp_path) -> None:
+    parsed = parse_documents(
+        [manifest_document(tmp_path)], cache_dir=None, parser=FakeParser("pdfplumber")
+    )
+    config = run_mod._corpus_config(parsed)
+    assert config["parse_pages_usage"] == 0 and config["parse_cost_usd"] == 0.0
+    assert config["parse_pages_billed_this_run"] == 0
 
 
 # --- CLI ------------------------------------------------------------------------
@@ -184,7 +296,8 @@ def test_run_cli_uses_selected_parser_and_records_it(tmp_path, monkeypatch) -> N
     swapped = json.loads((tmp_path / "results" / "swapped.json").read_text(encoding="utf-8"))
     assert default["config"]["corpus"]["parser"]["name"] == "pdfplumber"
     assert swapped["config"]["corpus"]["parser"]["name"] == "upstage"
-    assert swapped["config"]["corpus"]["parse_pages_billed"] == 7
+    assert swapped["config"]["corpus"]["parse_pages_usage"] == 7
+    assert swapped["config"]["corpus"]["parse_pages_billed_this_run"] == 7
     assert swapped["metrics"] != {} and swapped["items"][0]["groups_found_at"] == {DOC: 1}
 
 
@@ -219,6 +332,25 @@ def test_run_cli_stops_with_code_2_on_access_error(tmp_path, monkeypatch, capsys
     assert code == 2 and refused.calls == [DOC]
     assert "HTTP 403" in capsys.readouterr().err
     assert not (tmp_path / "results").exists()  # 숫자 없는 결과 파일을 만들지 않는다
+
+
+def test_run_cli_stops_with_code_3_when_swapped_parser_misses_documents(
+    tmp_path, monkeypatch, capsys
+) -> None:
+    manifest, dataset = _write_inputs(tmp_path)
+    failing = FakeParser("upstage", error="UpstageRequestError: HTTP 400")
+    monkeypatch.setattr(run_mod, "build_pdf_parser", lambda kind, **kwargs: failing)
+    common = [
+        "--dataset", str(dataset), "--manifest", str(manifest), "--retriever", "keyword",
+        "--results-dir", str(tmp_path / "results"), "--cache-dir", str(tmp_path / "cache"),
+        "--name", "partial", "--parser", "upstage",
+    ]  # fmt: skip
+    assert run_mod.main(common) == 3
+    assert "1/1 documents failed" in capsys.readouterr().err
+    assert not (tmp_path / "results").exists()  # 분모가 다른 결과 파일을 만들지 않는다
+    assert run_mod.main([*common, "--allow-parse-errors"]) == 0
+    result = json.loads((tmp_path / "results" / "partial.json").read_text(encoding="utf-8"))
+    assert result["config"]["corpus"]["parse_errors"] == {DOC: "UpstageRequestError: HTTP 400"}
 
 
 def test_env_file_fills_missing_environment_only(tmp_path, monkeypatch) -> None:

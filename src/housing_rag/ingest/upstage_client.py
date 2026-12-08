@@ -399,13 +399,20 @@ class DocumentReport:
 
     pages: int = 0
     requests: int = 0  # 이번 실행에서 실제로 보낸 요청 조각 수
-    cache_hits: int = 0  # 캐시에서 읽은 조각 수
-    pages_billed: int = 0  # 이번 실행에서 새로 과금된 쪽 수 (usage.pages 합)
-    usage_pages: int = 0  # 캐시 포함, 이 문서 응답들의 usage.pages 합
+    cache_hits: int = 0  # 이번 실행에서 응답 캐시에서 읽은 조각 수
+    pages_billed: int = 0  # 이번 실행에서 새로 받은 응답의 usage.pages 합 (캐시 조각은 0)
+    # 응답을 받을 때 재시도가 있었던 조각 수 (이번 실행). 시간 초과·5xx 뒤 재시도는 앞 요청이
+    # 서버에서 처리됐다면 두 번 과금됐을 수 있다
+    retried_requests: int = 0
+    # 캐시 포함, 이 문서 응답들의 usage.pages 합 = 문서를 한 번 파싱하는 데 과금되는 쪽 수.
+    # 결과 파일의 합계(parse_pages_usage)는 이 값을 쓴다
+    usage_pages: int = 0
     usage_by_mode: dict[str, int] = field(default_factory=dict)
     api_seconds: float = 0.0  # 응답을 받는 데 걸린 시간 합 (캐시 조각은 처음 받을 때의 시간)
     models: list[str] = field(default_factory=list)  # 응답의 model (스냅샷 이름)
-    cost_usd: float | None = None  # usage_by_mode × 설정 단가 (이 문서를 한 번 파싱하는 비용)
+    # usage_by_mode × 설정 단가 (이 문서를 한 번 파싱하는 비용, 추정). 단가를 모르거나 응답에
+    # 모드별 쪽 목록이 없는데 요청 mode가 auto라 어느 단가인지 모르면 None
+    cost_usd: float | None = None
     adapter: dict[str, Any] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, Any]:
@@ -496,6 +503,7 @@ class UpstageDocumentParser:
         ranges = page_ranges(report.pages, self.settings.pages_per_request)
         parts: list[ResponsePart] = []
         by_mode = {"standard": 0, "enhanced": 0}
+        mode_unknown = False
         for start, end in ranges:
             path = self.cache_path(sha, start, end)
             entry = self._read_cache(path)
@@ -522,20 +530,29 @@ class UpstageDocumentParser:
                 }
                 self._write_cache(path, entry)
                 report.requests += 1
+                report.retried_requests += fetched.attempts > 1
                 report.pages_billed += usage_pages(fetched.response) or 0
             else:
                 report.cache_hits += 1
             response = entry["response"]
             report.api_seconds += float(entry.get("seconds") or 0.0)
-            report.usage_pages += usage_pages(response) or 0
-            for mode, pages in usage_pages_by_mode(response).items():
+            part_pages = usage_pages(response) or 0
+            report.usage_pages += part_pages
+            part_by_mode = usage_pages_by_mode(response)
+            if part_pages and not any(part_by_mode.values()):
+                # usage.pages는 있는데 모드별 목록이 없다: 요청 mode의 단가로 본다. auto면 모른다
+                if self.settings.mode in by_mode:
+                    part_by_mode = {self.settings.mode: part_pages}
+                else:
+                    mode_unknown = True
+            for mode, pages in part_by_mode.items():
                 by_mode[mode] += pages
             model = str(response.get("model") or "")
             if model and model not in report.models:
                 report.models.append(model)
             parts.append(ResponsePart(start, end, response))
         report.usage_by_mode = by_mode
-        report.cost_usd = self.settings.cost_usd(by_mode)
+        report.cost_usd = None if mode_unknown else self.settings.cost_usd(by_mode)
         return parts
 
     def load_elements(
