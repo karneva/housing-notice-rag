@@ -18,9 +18,19 @@ PostgreSQL 검색기는 임시 스키마(eval_xxxx)를 만들어 manifest의 PDF
            --embed-dim으로 API dimensions를 준다(기본 1536)
   local    sentence-transformers (LOCAL_EMBEDDING_MODEL, 기본 BAAI/bge-m3, 1024). HF_HUB_OFFLINE이
            비어 있으면 1로 둔다(로컬 캐시의 모델만 쓴다)
-openai·local은 영속 캐시(store.embedding_cache, EMBEDDING_CACHE_PATH)를 거쳐 말뭉치를 임베딩하므로
-다시 돌리면 돈·시간이 들지 않는다. 질의는 캐시를 거치지 않는 inner 임베더로 임베딩해 실제 질의
-임베딩 지연을 잰다(결과의 embed_ms). --storage vector|halfvec는 chunks.embedding 열 형식이다.
+  upstage  Solar Embedding (llm.upstage_embedding, UPSTAGE_API_KEY). 말뭉치는 문서 모델
+           (UPSTAGE_EMBEDDING_PASSAGE_MODEL, 기본 solar-embedding-2-passage), 질문은 질의 모델
+           (UPSTAGE_EMBEDDING_QUERY_MODEL, 기본 solar-embedding-2-query)로 임베딩한다. 1024차원
+           고정(dimensions 미지원)이라 --embed-dim은 1024만, --embedding-model은 받지 않는다
+           (모델은 환경 변수로). 미리 정한 설정은 하나다:
+             python -m housing_rag.eval.run --retriever hybrid,vector --embedder upstage
+                 --storage halfvec --name emb-upstage2-1024-halfvec  (한 줄로)
+           1024차원은 halfvec HNSW 한도(4000) 안이라 기존 스키마·검색을 그대로 쓴다. 크레딧이
+           없으면 첫 요청에서 UpstageAccessDenied(HTTP 403)로 바로 끝난다(재시도 없음).
+openai·upstage·local은 영속 캐시(store.embedding_cache, EMBEDDING_CACHE_PATH)를 거쳐 말뭉치를
+임베딩하므로 다시 돌리면 돈·시간이 들지 않는다. 질의는 캐시를 거치지 않는 임베더(upstage는 질의
+모델)로 임베딩해 실제 질의 임베딩 지연을 잰다(결과의 embed_ms).
+--storage vector|halfvec는 chunks.embedding 열 형식이다.
 결과 config.embedding에 캐시 적중, 말뭉치 적재·질의 임베딩의 실제 토큰·비용(UsageMeter),
 config.corpus.storage_stats에 표·HNSW 인덱스 크기가 남는다. 말뭉치 임베딩 비용은 캐시 namespace별
 누적 장부(<results-dir>/embedding-ledger.json, update_ledger)에 쌓고 그 값을
@@ -71,8 +81,8 @@ NAME_SUFFIX = {
     "pg-keyword": "keyword",
 }
 DEFAULT_DATABASE_URL = "postgresql://housing:housing@localhost:5432/housing"
-EMBEDDERS = ("hashing", "openai", "local")
-DEFAULT_DIMS = {"hashing": 256, "openai": 1536, "local": 1024}
+EMBEDDERS = ("hashing", "openai", "local", "upstage")
+DEFAULT_DIMS = {"hashing": 256, "openai": 1536, "local": 1024, "upstage": 1024}
 WARMUP_QUERY = "청약 공고 평가 워밍업"
 
 
@@ -104,10 +114,23 @@ class EvalEmbedders:
         return 0 if self.meter is None else len(self.meter.records)
 
 
-def build_eval_embedders(kind: str, dim: int | None, model: str | None = None) -> EvalEmbedders:
-    """평가용 임베더. openai·local은 llm.settings.build_embedder(캐시 포함)로 만든다."""
+def build_eval_embedders(
+    kind: str,
+    dim: int | None,
+    model: str | None = None,
+    *,
+    env_file: str | Path | None = ".env",
+    client: Any = None,
+) -> EvalEmbedders:
+    """평가용 임베더. openai·local·upstage는 llm.settings.build_embedder(캐시 포함)로 만든다.
+
+    upstage는 말뭉치(문서 모델, 캐시)와 질의(질의 모델, 캐시 없음)를 따로 만든다.
+    client는 테스트용 가짜 클라이언트(upstage만 쓴다).
+    """
     from housing_rag.store.embedding import HashingEmbedder
 
+    if kind == "upstage":
+        return _upstage_eval_embedders(dim, model, env_file, client)
     dim = dim or DEFAULT_DIMS[kind]
     if kind == "hashing":
         embedder = HashingEmbedder(dimension=dim)
@@ -119,11 +142,40 @@ def build_eval_embedders(kind: str, dim: int | None, model: str | None = None) -
     changes: dict[str, Any] = {"embedding_provider": kind, "embedding_dim": dim}
     if model:
         changes["openai_embedding_model" if kind == "openai" else "local_embedding_model"] = model
-    settings = dataclasses.replace(LLMSettings.from_env(), **changes)
+    settings = dataclasses.replace(LLMSettings.from_env(env_file=env_file), **changes)
     meter = build_usage_meter(settings)
     corpus = build_embedder(settings, meter=meter)
     query = getattr(corpus, "inner", corpus)  # CachedEmbedder.inner: 캐시 없이 실제 호출
     return EvalEmbedders(corpus, query, meter, repr(settings))
+
+
+def _upstage_eval_embedders(
+    dim: int | None, model: str | None, env_file: str | Path | None, client: Any
+) -> EvalEmbedders:
+    """말뭉치 = 문서 모델(캐시), 질의 = 질의 모델(캐시 없음). dim을 주지 않으면 설정
+    (UPSTAGE_EMBEDDING_DIM, 기본 1024)을 따른다."""
+    from housing_rag.llm.settings import LLMSettings, build_embedder, build_usage_meter, load_env
+
+    if model:
+        raise SystemExit(
+            "--embedding-model: upstage는 문서·질의 모델이 따로다. "
+            "UPSTAGE_EMBEDDING_PASSAGE_MODEL / UPSTAGE_EMBEDDING_QUERY_MODEL로 준다"
+        )
+    # .env의 EMBEDDING_PROVIDER(예: openai)와 무관하게 upstage 설정으로 읽는다.
+    env = {**load_env(env_file), "EMBEDDING_PROVIDER": "upstage"}
+    if dim:
+        env["UPSTAGE_EMBEDDING_DIM"] = str(dim)
+    try:
+        settings = LLMSettings.from_env(env, env_file=None)
+    except ValueError as exc:
+        raise SystemExit(f"--embedder upstage: {exc}") from exc
+    meter = build_usage_meter(settings)
+    return EvalEmbedders(
+        build_embedder(settings, client, meter=meter, role="passage"),
+        build_embedder(settings, client, meter=meter, role="query"),
+        meter,
+        repr(settings),
+    )
 
 
 def embedding_config(
@@ -139,6 +191,12 @@ def embedding_config(
     return {
         "provider": getattr(corpus, "provider", type(corpus).__name__),
         "model": getattr(corpus, "model", ""),
+        # 문서·질의 모델이 다른 공급자(upstage)만 질의 모델을 따로 적는다.
+        **(
+            {"query_model": query.model}
+            if getattr(query, "model", None) not in (None, getattr(corpus, "model", ""))
+            else {}
+        ),
         "dimension": corpus.dimension,
         "storage": storage,
         "corpus_embedder": type(corpus).__name__,
@@ -268,12 +326,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--embed-dim",
         type=int,
         default=None,
-        help="임베딩 차원 (기본: hashing 256, openai 1536, local 1024)",
+        help="임베딩 차원 (기본: hashing 256, openai 1536, local 1024, upstage 1024)",
     )
     parser.add_argument(
         "--embedding-model", default=None, help="openai·local 모델 이름 (기본: 설정)"
     )
     parser.add_argument("--storage", choices=("vector", "halfvec"), default="vector")
+    parser.add_argument(
+        "--env-file", default=".env", help="키·모델 설정을 읽을 .env (환경 변수가 이긴다)"
+    )
     parser.add_argument(
         "--scope-strategy",
         choices=("prefilter", "postfilter"),
@@ -373,7 +434,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     if pg_names:
         from housing_rag.eval.retrievers import vector_storage_stats
 
-        embedders = build_eval_embedders(args.embedder, args.embed_dim, args.embedding_model)
+        embedders = build_eval_embedders(
+            args.embedder, args.embed_dim, args.embedding_model, env_file=args.env_file
+        )
         embedder = embedders.corpus
         conn = connect(args.database_url)
         schema = create_temp_schema(conn)

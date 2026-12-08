@@ -15,9 +15,9 @@
   ANTHROPIC_EXTRACT_MODEL   ClaudeExtractor 모델 (기본 agent.conditions.CLAUDE_MODEL)
   LLM_EXTRACT_TIMEOUT_S     조건 추출 전체 마감 시간 (기본 3.5초, 그래프 extractor_timeout_s 4초 안)
   LLM_EXTRACT_MAX_RETRIES   조건 추출 일시 오류 재시도 횟수 (기본 1, 마감 안에서만)
-  EMBEDDING_PROVIDER        openai | openai_compatible | local | hashing
+  EMBEDDING_PROVIDER        openai | openai_compatible | upstage | local | hashing
                             (미지정: OPENAI_API_KEY 있으면 openai, 없으면 hashing.
-                            openai_compatible·local은 명시만)
+                            openai_compatible·upstage·local은 명시만)
   OPENAI_EMBEDDING_MODEL    기본 text-embedding-3-small
   EMBEDDING_DIM             기본 1536(local은 1024). openai에서 더 작게(예: 512) 주면 API
                             dimensions로 줄여 받는다. local은 모델 차원과 같아야 한다.
@@ -39,7 +39,20 @@
                             켤 수 없다(bge-m3는 MRL 학습이 아니라 잘라 받으면 품질이 무너지고,
                             더 크게 주면 DeepInfra는 0으로 채운다)
   EMBEDDING_MAX_INPUTS      요청당 입력 수 (기본 64. 공급자 배치 한도에 맞춘다)
-  EMBEDDING_CACHE_PATH      영속 임베딩 캐시(SQLite). openai·openai_compatible·local에만 쓴다.
+  -- upstage: Solar Embedding (llm.upstage_embedding). 문서와 질의의 모델 id가 달라
+     build_embedder(..., role="passage"|"query")로 역할을 정해야 한다. 지금은 평가
+     (eval.run --embedder upstage)만 두 역할을 연결한다. 서빙·적재 경로는 연결하지 않았다.
+  UPSTAGE_API_KEY           키. 임베더를 만들 때 없으면 설정 오류
+  UPSTAGE_BASE_URL          기본 https://api.upstage.ai/v1
+  UPSTAGE_EMBEDDING_PASSAGE_MODEL  문서(적재)용. 기본 solar-embedding-2-passage
+  UPSTAGE_EMBEDDING_QUERY_MODEL    질의(검색)용. 기본 solar-embedding-2-query
+  UPSTAGE_EMBEDDING_DIM     기본 1024. 이 공급자는 EMBEDDING_DIM을 읽지 않는다(.env의 OpenAI용
+                            값과 섞이지 않게). 차원이 문서화된 모델은 다른 값이면 거절하고,
+                            두 모델의 차원이 서로 다르면 거절한다. dimensions는 보내지 않는다
+  UPSTAGE_EMBEDDING_MAX_INPUTS   요청당 입력 수 (기본 100 = API 한도)
+  UPSTAGE_EMBEDDING_MAX_RETRIES  429·5xx·연결 오류 재시도 (기본 8: 분당 한도 창 하나를 넘긴다)
+  EMBEDDING_CACHE_PATH      영속 임베딩 캐시(SQLite). openai·openai_compatible·upstage·local에만
+                            쓴다. upstage 캐시 namespace에는 역할(passage|query)이 들어간다.
                             openai_compatible 캐시 namespace에는 base_url 호스트가 들어간다
                             (같은 모델 이름이라도 호스팅마다 수치가 조금 다를 수 있다).
                             비움: 실제 클라이언트로 만들 때 data/cache/embeddings.sqlite,
@@ -75,8 +88,14 @@ from housing_rag.store.embedding import OpenAIEmbedder
 from housing_rag.store.schema import canonical_embedding_model
 
 LLMProvider = Literal["openai", "anthropic", "rule"]
-EmbeddingProvider = Literal["openai", "openai_compatible", "local", "hashing"]
-EMBEDDING_PROVIDERS: tuple[str, ...] = ("openai", "openai_compatible", "local", "hashing")
+EmbeddingProvider = Literal["openai", "openai_compatible", "upstage", "local", "hashing"]
+EMBEDDING_PROVIDERS: tuple[str, ...] = (
+    "openai",
+    "openai_compatible",
+    "upstage",
+    "local",
+    "hashing",
+)
 
 DEFAULT_OPENAI_EXTRACT_MODEL = "gpt-5.4-mini"
 DEFAULT_OPENAI_ANSWER_MODEL = "gpt-5.5"
@@ -86,6 +105,13 @@ DEFAULT_LOCAL_EMBEDDING_MODEL = "BAAI/bge-m3"
 DEFAULT_LOCAL_EMBEDDING_DIM = 1024
 DEFAULT_EMBEDDING_API_KEY_ENV = "EMBEDDING_API_KEY"
 DEFAULT_COMPATIBLE_MAX_INPUTS = 64
+# upstage 기본값 (llm.upstage_embedding이 이 모듈을 import하므로 여기 둔다)
+DEFAULT_UPSTAGE_BASE_URL = "https://api.upstage.ai/v1"
+DEFAULT_UPSTAGE_PASSAGE_MODEL = "solar-embedding-2-passage"
+DEFAULT_UPSTAGE_QUERY_MODEL = "solar-embedding-2-query"
+DEFAULT_UPSTAGE_EMBEDDING_DIM = 1024
+DEFAULT_UPSTAGE_MAX_INPUTS = 100
+DEFAULT_UPSTAGE_MAX_RETRIES = 8
 # 출력 차원이 고정이고 dimensions(차원 축소)를 지원하지 않는 공개 모델. 키는
 # store.schema.canonical_embedding_model 형식 (소문자, '@cf/' 같은 호스팅 접두어 없음).
 FIXED_DIM_EMBEDDING_MODELS: dict[str, int] = {"baai/bge-m3": 1024}
@@ -141,17 +167,19 @@ def base_url_host(base_url: str) -> str:
     return f"{host}:{parts.port}" if parts.port else host
 
 
-def check_base_url(base_url: str) -> str:
+def check_base_url(base_url: str, name: str = "EMBEDDING_BASE_URL") -> str:
     """OpenAI 호환 base_url 검사. 사용자 정보·쿼리·조각은 거절한다(키는 API 키 변수로만)."""
     url = base_url.strip()
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.hostname:
-        raise ValueError("EMBEDDING_BASE_URL은 http(s)://호스트[/경로] 형식이어야 한다")
+        raise ValueError(f"{name}은 http(s)://호스트[/경로] 형식이어야 한다")
     if parts.username or parts.password or parts.query or parts.fragment:
-        raise ValueError(
-            "EMBEDDING_BASE_URL에 사용자 정보·쿼리·조각을 넣지 않는다 "
-            "(키는 EMBEDDING_API_KEY_ENV가 가리키는 변수에)"
+        key_hint = (
+            "EMBEDDING_API_KEY_ENV가 가리키는 변수에"
+            if name == "EMBEDDING_BASE_URL"
+            else "API 키 변수에"
         )
+        raise ValueError(f"{name}에 사용자 정보·쿼리·조각을 넣지 않는다 (키는 {key_hint})")
     return url.rstrip("/")
 
 
@@ -213,6 +241,13 @@ class LLMSettings:
     compatible_embedding_model: str | None = None
     embedding_send_dimensions: bool = False
     embedding_max_inputs: int = DEFAULT_COMPATIBLE_MAX_INPUTS
+    # upstage 전용 (차원은 embedding_dim을 쓴다: from_env가 UPSTAGE_EMBEDDING_DIM에서 채운다)
+    upstage_api_key: SecretStr | None = field(default=None, repr=False)
+    upstage_base_url: str = DEFAULT_UPSTAGE_BASE_URL
+    upstage_embedding_passage_model: str = DEFAULT_UPSTAGE_PASSAGE_MODEL
+    upstage_embedding_query_model: str = DEFAULT_UPSTAGE_QUERY_MODEL
+    upstage_embedding_max_inputs: int = DEFAULT_UPSTAGE_MAX_INPUTS
+    upstage_embedding_max_retries: int = DEFAULT_UPSTAGE_MAX_RETRIES
     embedding_timeout_s: float = 60.0
     embedding_max_retries: int = 5
     embedding_max_concurrency: int = 1
@@ -243,6 +278,32 @@ class LLMSettings:
             raise ValueError("EMBEDDING_MAX_INPUTS는 양수")
         if self.embedding_provider == "openai_compatible":
             self._check_compatible()
+        if self.embedding_provider == "upstage":
+            self._check_upstage()
+
+    def _check_upstage(self) -> None:
+        from housing_rag.llm.upstage_embedding import UPSTAGE_MAX_INPUTS, upstage_fixed_dim
+
+        object.__setattr__(
+            self, "upstage_base_url", check_base_url(self.upstage_base_url, "UPSTAGE_BASE_URL")
+        )
+        if not 0 < self.upstage_embedding_max_inputs <= UPSTAGE_MAX_INPUTS:
+            raise ValueError(f"UPSTAGE_EMBEDDING_MAX_INPUTS는 1~{UPSTAGE_MAX_INPUTS}")
+        if self.upstage_embedding_max_retries < 0:
+            raise ValueError("UPSTAGE_EMBEDDING_MAX_RETRIES는 0 이상")
+        for name, model in (
+            ("UPSTAGE_EMBEDDING_PASSAGE_MODEL", self.upstage_embedding_passage_model),
+            ("UPSTAGE_EMBEDDING_QUERY_MODEL", self.upstage_embedding_query_model),
+        ):
+            if not model.strip():
+                raise ValueError(f"EMBEDDING_PROVIDER=upstage: {name}이 비어 있다")
+            fixed = upstage_fixed_dim(model)
+            if fixed is not None and fixed != self.embedding_dim:
+                raise ValueError(
+                    f"{model}의 출력 차원은 {fixed}로 고정이다 "
+                    f"(UPSTAGE_EMBEDDING_DIM={self.embedding_dim}). Upstage 임베딩은 "
+                    "dimensions(차원 축소)를 문서화하지 않았다"
+                )
 
     def _check_compatible(self) -> None:
         if not self.embedding_base_url:
@@ -272,6 +333,8 @@ class LLMSettings:
             return self.openai_embedding_model
         if self.embedding_provider == "openai_compatible":
             return (self.compatible_embedding_model or "").strip()
+        if self.embedding_provider == "upstage":
+            return self.upstage_embedding_passage_model  # 색인에 들어가는 쪽(문서 모델)
         if self.embedding_provider == "local":
             return self.local_embedding_model
         # store.repository.embedding_identity_of(HashingEmbedder(d))와 같은 규칙 (차원은 따로 비교)
@@ -291,7 +354,8 @@ class LLMSettings:
         keys = (
             f"openai_api_key={'<set>' if self.openai_api_key else None}, "
             f"anthropic_api_key={'<set>' if self.anthropic_api_key else None}, "
-            f"embedding_api_key={'<set>' if self.embedding_api_key else None}"
+            f"embedding_api_key={'<set>' if self.embedding_api_key else None}, "
+            f"upstage_api_key={'<set>' if self.upstage_api_key else None}"
         )
         return f"LLMSettings({shown}, {keys})"
 
@@ -323,6 +387,20 @@ class LLMSettings:
                 raise ValueError(
                     "EMBEDDING_PROVIDER=openai_compatible: 이 모델은 EMBEDDING_DIM이 필요하다"
                 )
+        dim_name = "EMBEDDING_DIM"
+        if emb == "upstage":
+            from housing_rag.llm.upstage_embedding import upstage_fixed_dim
+
+            dim_name = "UPSTAGE_EMBEDDING_DIM"
+            passage = _str(env, "UPSTAGE_EMBEDDING_PASSAGE_MODEL", DEFAULT_UPSTAGE_PASSAGE_MODEL)
+            fixed = upstage_fixed_dim(passage)
+            if fixed is not None:
+                default_dim = fixed
+            elif not (env.get(dim_name) or "").strip():
+                raise ValueError(
+                    f"EMBEDDING_PROVIDER=upstage: {passage}는 차원이 문서화되지 않은 모델이라 "
+                    "UPSTAGE_EMBEDDING_DIM이 필요하다"
+                )
         cache_raw = (env.get("EMBEDDING_CACHE_PATH") or "").strip()
         seq_raw = (env.get("LOCAL_EMBEDDING_MAX_SEQ_LENGTH") or "").strip()
 
@@ -344,13 +422,27 @@ class LLMSettings:
             openai_embedding_model=_str(
                 env, "OPENAI_EMBEDDING_MODEL", DEFAULT_OPENAI_EMBEDDING_MODEL
             ),
-            embedding_dim=_int(env, "EMBEDDING_DIM", default_dim),
+            embedding_dim=_int(env, dim_name, default_dim),
             embedding_base_url=(env.get("EMBEDDING_BASE_URL") or "").strip() or None,
             embedding_api_key=(_secret(env.get(key_env)) if _ENV_NAME.fullmatch(key_env) else None),
             embedding_api_key_env=key_env,
             compatible_embedding_model=compatible_model,
             embedding_send_dimensions=_bool(env, "EMBEDDING_SEND_DIMENSIONS", False),
             embedding_max_inputs=_int(env, "EMBEDDING_MAX_INPUTS", DEFAULT_COMPATIBLE_MAX_INPUTS),
+            upstage_api_key=_secret(env.get("UPSTAGE_API_KEY")),
+            upstage_base_url=_str(env, "UPSTAGE_BASE_URL", DEFAULT_UPSTAGE_BASE_URL),
+            upstage_embedding_passage_model=_str(
+                env, "UPSTAGE_EMBEDDING_PASSAGE_MODEL", DEFAULT_UPSTAGE_PASSAGE_MODEL
+            ),
+            upstage_embedding_query_model=_str(
+                env, "UPSTAGE_EMBEDDING_QUERY_MODEL", DEFAULT_UPSTAGE_QUERY_MODEL
+            ),
+            upstage_embedding_max_inputs=_int(
+                env, "UPSTAGE_EMBEDDING_MAX_INPUTS", DEFAULT_UPSTAGE_MAX_INPUTS
+            ),
+            upstage_embedding_max_retries=_int(
+                env, "UPSTAGE_EMBEDDING_MAX_RETRIES", DEFAULT_UPSTAGE_MAX_RETRIES
+            ),
             embedding_timeout_s=_float(env, "EMBEDDING_TIMEOUT_S", 60.0),
             embedding_max_retries=_int(env, "EMBEDDING_MAX_RETRIES", 5),
             embedding_max_concurrency=_int(env, "EMBEDDING_MAX_CONCURRENCY", 1),
@@ -401,6 +493,20 @@ def _compatible_client(settings: LLMSettings) -> Any:
     )
 
 
+def _upstage_client(settings: LLMSettings) -> Any:
+    if settings.upstage_api_key is None:
+        raise ValueError(
+            "EMBEDDING_PROVIDER=upstage: UPSTAGE_API_KEY가 비어 있다 (.env 또는 환경 변수)"
+        )
+    import openai
+
+    return openai.OpenAI(
+        api_key=settings.upstage_api_key.get_secret_value(),
+        base_url=settings.upstage_base_url,
+        max_retries=0,
+    )
+
+
 def build_extractor(settings: LLMSettings, client: Any = None, meter: Any = None):
     """설정의 LLM 공급자로 ConditionExtractor를 만든다. client를 주면 그것을 쓴다(테스트)."""
     from housing_rag.agent import conditions
@@ -433,8 +539,15 @@ def build_extractor(settings: LLMSettings, client: Any = None, meter: Any = None
     raise ValueError(f"알 수 없는 LLM_PROVIDER: {settings.llm_provider}")
 
 
-def build_embedder(settings: LLMSettings, client: Any = None, meter: Any = None) -> Embedder:
+def build_embedder(
+    settings: LLMSettings, client: Any = None, meter: Any = None, *, role: str | None = None
+) -> Embedder:
     """설정의 임베딩 공급자로 Embedder를 만든다. client를 주면 그것을 쓴다(테스트).
+
+    role은 upstage 전용이고 필수다: "passage"(문서 모델, 캐시로 감싼다) | "query"(질의 모델,
+    캐시 없음 — 질의는 매번 실제로 호출해 지연을 잰다). 다른 공급자에 role을 주면 거절한다.
+    role 없이 upstage를 만들 수 없으므로, 문서 모델로 질문을 임베딩하는 실수가 조용히 지나가지
+    않는다(서빙·적재 경로는 role을 주지 않는다 = 아직 upstage를 쓸 수 없다).
 
     openai·local은 영속 캐시(store.embedding_cache.CachedEmbedder)로 감싼다. 캐시 경로 규칙:
     EMBEDDING_CACHE_PATH=off → 없음 / 경로 → 그 파일 / 비움 → client를 주입하지 않았으면
@@ -443,6 +556,12 @@ def build_embedder(settings: LLMSettings, client: Any = None, meter: Any = None)
     """
     from housing_rag.store import embedding
 
+    if settings.embedding_provider == "upstage":
+        return _build_upstage_embedder(settings, client, meter, role)
+    if role is not None:
+        raise ValueError(
+            f"role은 upstage 전용이다 (EMBEDDING_PROVIDER={settings.embedding_provider})"
+        )
     if settings.embedding_provider == "hashing":
         return embedding.HashingEmbedder(dimension=settings.embedding_dim)
     if settings.embedding_provider == "local":
@@ -491,6 +610,36 @@ def build_embedder(settings: LLMSettings, client: Any = None, meter: Any = None)
             max_retries=0,
         )
     raise ValueError(f"알 수 없는 EMBEDDING_PROVIDER: {settings.embedding_provider}")
+
+
+def _build_upstage_embedder(
+    settings: LLMSettings, client: Any, meter: Any, role: str | None
+) -> Embedder:
+    from housing_rag.llm.upstage_embedding import UPSTAGE_ROLES, UpstageEmbedder
+
+    if role not in UPSTAGE_ROLES:
+        raise ValueError(
+            "EMBEDDING_PROVIDER=upstage: 문서와 질의의 모델이 달라 build_embedder(..., role=) "
+            f"({', '.join(UPSTAGE_ROLES)})이 필요하다. 서빙·적재 경로에는 아직 연결하지 않았다"
+        )
+    inner = UpstageEmbedder(
+        client if client is not None else _upstage_client(settings),
+        role=role,  # type: ignore[arg-type]
+        base_url=settings.upstage_base_url,
+        model=(
+            settings.upstage_embedding_passage_model
+            if role == "passage"
+            else settings.upstage_embedding_query_model
+        ),
+        dimension=settings.embedding_dim,
+        max_inputs=settings.upstage_embedding_max_inputs,
+        max_retries=settings.upstage_embedding_max_retries,
+        timeout_s=settings.embedding_timeout_s,
+        meter=meter,
+    )
+    if role == "query":
+        return inner
+    return _with_cache(settings, inner, injected=client is not None)
 
 
 def embedding_cache_path(settings: LLMSettings, *, injected: bool) -> Path | None:
